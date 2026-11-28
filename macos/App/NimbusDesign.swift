@@ -427,6 +427,9 @@ final class StatusGlyphAnimator: NSObject {
     private var sweepHeld = false
     private var debounceWork: DispatchWorkItem?
     private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
+    private var windowObservation: NSKeyValueObservation?
+    private var occlusionToken: NSObjectProtocol?
+    private weak var occlusionWindow: NSWindow?
 
     private var occluded: Bool {
         button?.window?.occlusionState.contains(.visible) == false
@@ -441,20 +444,60 @@ final class StatusGlyphAnimator: NSObject {
         super.init()
         button.image = restImage(.off)
         button.imagePosition = .imageOnly
-        wasAnimating = animates
         let workspace = NSWorkspace.shared.notificationCenter
         observe(workspace, NSWorkspace.screensDidSleepNotification) { $0.screenAsleep = true }
         observe(workspace, NSWorkspace.screensDidWakeNotification) { $0.screenAsleep = false }
         observe(workspace, NSWorkspace.accessibilityDisplayOptionsDidChangeNotification) { _ in }
         observe(.default, .NSProcessInfoPowerStateDidChange) { _ in }
-        observe(.default, NSWindow.didChangeOcclusionStateNotification) { _ in }
+        watchButtonWindow()
     }
 
     deinit {
         timer?.cancel()
         ceilingWork?.cancel()
         debounceWork?.cancel()
+        windowObservation?.invalidate()
+        unbindOcclusion()
         for observer in observers { observer.center.removeObserver(observer.token) }
+    }
+
+    private func watchButtonWindow() {
+        windowObservation?.invalidate()
+        windowObservation = button?.observe(\.window, options: [.new, .initial]) { [weak self] _, _ in
+            self?.bindOcclusion()
+        }
+    }
+
+    private func bindOcclusion() {
+        let window = button?.window
+        if window === occlusionWindow { return }
+        unbindOcclusion()
+        occlusionWindow = window
+        if let window {
+            occlusionToken = NotificationCenter.default.addObserver(
+                forName: NSWindow.didChangeOcclusionStateNotification,
+                object: window,
+                queue: .main
+            ) { [weak self] _ in
+                self?.syncAnimation()
+            }
+        }
+        syncAnimation()
+    }
+
+    private func unbindOcclusion() {
+        if let token = occlusionToken {
+            NotificationCenter.default.removeObserver(token)
+            occlusionToken = nil
+        }
+        occlusionWindow = nil
+    }
+
+    private func syncAnimation() {
+        let now = animates
+        guard now != wasAnimating else { return }
+        wasAnimating = now
+        begin()
     }
 
     private func observe(_ center: NotificationCenter, _ name: Notification.Name, _ change: @escaping (StatusGlyphAnimator) -> Void) {
@@ -472,6 +515,7 @@ final class StatusGlyphAnimator: NSObject {
     /// While the panel is closed a continuous sweep stops after 20 s and holds a still frame
     /// until the glyph leaves `checking`. Opening the panel does not restart it.
     func setPanelActive(_ active: Bool) {
+        bindOcclusion()
         guard active != panelActive else { return }
         panelActive = active
         guard state == .checking, !sweepHeld else { return }
@@ -527,6 +571,7 @@ final class StatusGlyphAnimator: NSObject {
     }
 
     private func begin() {
+        bindOcclusion()
         cancelTimer()
         if !animates {
             current = staticParams(state)
