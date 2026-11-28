@@ -502,7 +502,7 @@ internal sealed class ArcSpinner : FrameworkElement, IAmbient
         if (run == spinning) return;
         spinning = run;
         rotation.BeginAnimation(RotateTransform.AngleProperty,
-            run ? new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.75)) { RepeatBehavior = RepeatBehavior.Forever } : null);
+            run ? Motion.Decorative(new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.75)) { RepeatBehavior = RepeatBehavior.Forever }) : null);
     }
 
     protected override void OnRender(DrawingContext dc)
