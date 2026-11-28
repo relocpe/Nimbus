@@ -118,6 +118,13 @@ internal static class Motion
         }
     }
 
+    /// <summary>Endless decorative loops (status pulse, skeleton) tick at 30 fps instead of the display rate.</summary>
+    public static T Decorative<T>(T timeline) where T : Timeline
+    {
+        Timeline.SetDesiredFrameRate(timeline, 30);
+        return timeline;
+    }
+
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern IntPtr GetDC(IntPtr hwnd);
 
@@ -185,7 +192,7 @@ internal sealed class SkeletonRow : DockPanel, IAmbient
         if (run == pulsing) return;
         pulsing = run;
         if (run)
-            BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0.55, TimeSpan.FromSeconds(0.8)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
+            BeginAnimation(OpacityProperty, Motion.Decorative(new DoubleAnimation(1, 0.55, TimeSpan.FromSeconds(0.8)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever }));
         else
         {
             BeginAnimation(OpacityProperty, null);
@@ -456,7 +463,7 @@ internal sealed class StatusDot : FrameworkElement, IAmbient
         if (run == pulsing) return;
         pulsing = run;
         if (run)
-            BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0.35, TimeSpan.FromSeconds(0.45)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } });
+            BeginAnimation(OpacityProperty, Motion.Decorative(new DoubleAnimation(1, 0.35, TimeSpan.FromSeconds(0.45)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } }));
         else
         {
             BeginAnimation(OpacityProperty, null);
