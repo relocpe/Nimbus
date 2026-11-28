@@ -122,6 +122,7 @@ internal partial class HudWindow : Window
             Root.Opacity = 0;
             Show();
         }
+        StartAmbient();
         UpdateLayout();
         Reposition();
         Activate();
@@ -139,6 +140,7 @@ internal partial class HudWindow : Window
 
     public void HideHud()
     {
+        StopAmbient();
         if (!IsVisible || hiding) return;
         hiding = true;
         hiddenAt = DateTime.UtcNow;
@@ -166,6 +168,11 @@ internal partial class HudWindow : Window
         }
         Root.BeginAnimation(OpacityProperty, fade);
     }
+
+    /// <summary>Pulses and spinners run only while the panel is open (motion spec §5).</summary>
+    private void StartAmbient() => Ambient.SetPaused(this, false);
+
+    private void StopAmbient() => Ambient.SetPaused(this, true);
 
     private static bool TaskbarOnTop
     {
@@ -553,7 +560,7 @@ internal partial class HudWindow : Window
     {
         foreach (var width in new[] { 96.0, 84, 52, 70, 76, 60 })
         {
-            var row = new DockPanel { Height = 32, Margin = new Thickness(16, 0, 16, 0) };
+            var row = new SkeletonRow { Height = 32, Margin = new Thickness(16, 0, 16, 0) };
             var spinner = new ArcSpinner { Margin = new Thickness(2, 0, 12, 0) };
             DockPanel.SetDock(spinner, Dock.Left);
             row.Children.Add(spinner);
@@ -564,11 +571,6 @@ internal partial class HudWindow : Window
             var bar = new Rectangle { Width = width, Height = 8, RadiusX = 3, RadiusY = 3, HorizontalAlignment = HorizontalAlignment.Left };
             bar.SetResourceReference(Shape.FillProperty, "Line2Brush");
             row.Children.Add(bar);
-            row.Loaded += (_, _) =>
-            {
-                if (!Motion.Reduce)
-                    row.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0.55, TimeSpan.FromSeconds(0.8)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
-            };
             Skeleton.Children.Add(row);
         }
     }
