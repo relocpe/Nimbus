@@ -41,6 +41,7 @@ internal sealed class AppController
         hud = new HudWindow(model);
         tray = new TrayIcon();
         tray.Clicked += ToggleHud;
+        hud.IsVisibleChanged += (_, _) => tray.PanelOpen = hud.IsVisible;
         Wire();
         Theme.Watch(() => Application.Current.Dispatcher.BeginInvoke(() =>
         {
