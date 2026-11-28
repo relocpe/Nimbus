@@ -581,20 +581,28 @@ final class StatusGlyphAnimator: NSObject {
         let last = Timing.morphFrames
         var frames: [(params: MarkParams, image: NSImage)] = []
         for k in 1...last {
-            if k == last {
-                frames.append((target, restImage(state == .checking ? .off : state)))
-                break
-            }
-            // critically damped spring, evaluated ahead of time
-            let t = CGFloat(k) * CGFloat(Timing.morphInterval)
-            let s = 1 - (1 + omega * t) * exp(-omega * t)
-            let params = MarkParams(
+            // evaluate the spring further along its curve so frame 7 is already ≈ 99.8 % of the way
+            let t = CGFloat(k) / CGFloat(last) * Timing.morphResponse * 1.5
+            let s = k == last ? 1 : 1 - (1 + omega * t) * exp(-omega * t)
+            var params = MarkParams(
                 fill: from.fill + (target.fill - from.fill) * s,
                 outline: from.outline + (target.outline - from.outline) * s,
                 gap: from.gap + (target.gap - from.gap) * s,
                 band: nil
             )
-            frames.append((params, MarkGeometry.templateImage(params)))
+            if k == last, state == .checking {
+                if sweepHeld {
+                    params.band = 5
+                    frames.append((params, restImage(.checking)))
+                } else {
+                    params.band = MarkGeometry.band(frame: 0)
+                    frames.append((params, sweepImage(0)))
+                }
+            } else if k == last {
+                frames.append((params, restImage(state)))
+            } else {
+                frames.append((params, MarkGeometry.templateImage(params)))
+            }
         }
         morphFrames = frames
         morphIndex = 0
@@ -612,13 +620,15 @@ final class StatusGlyphAnimator: NSObject {
         guard morphIndex == morphFrames.count else { return }
         morphFrames = []
         cancelTimer()
-        if state == .checking, !sweepHeld { startSweep() }
+        if state == .checking, !sweepHeld {
+            startSweep(from: 1, after: Timing.sweepInterval)
+        }
     }
 
-    private func startSweep() {
+    private func startSweep(from index: Int = 0, after delay: TimeInterval = 0) {
         guard !sweepHeld else { return }
-        sweepIndex = 0
-        schedule(after: 0, every: Timing.sweepInterval, leeway: Timing.sweepLeeway) { [weak self] in
+        sweepIndex = index
+        schedule(after: delay, every: Timing.sweepInterval, leeway: Timing.sweepLeeway) { [weak self] in
             self?.sweepTick()
         }
         armCeiling()
