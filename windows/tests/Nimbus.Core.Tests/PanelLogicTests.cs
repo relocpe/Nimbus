@@ -108,7 +108,6 @@ public class MarkTests
         var keys = Enumerable.Range(0, 1000).Select(TrayMotion.Sweep).Distinct().Count();
         Assert.Equal(TrayMotion.SweepFrames, keys);
         Assert.Equal(1.2, TrayMotion.SweepFrames * TrayMotion.SweepIntervalMs / 1000.0, 6);
-        Assert.Equal(200, TrayMotion.SweepCapTicks);
         Assert.Equal(20, TrayMotion.SweepCapSeconds);
     }
 

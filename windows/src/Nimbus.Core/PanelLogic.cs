@@ -196,7 +196,6 @@ public static class TrayMotion
     public const int MorphIntervalMs = 33;
     public const double MorphSeconds = 0.24;
     public const double MorphResponse = 0.30;
-    public const int SweepCapTicks = 20_000 / SweepIntervalMs;
     public const double SweepCapSeconds = 20;
     public const double StaticBand = 5;
 
