@@ -151,6 +151,11 @@ final class HUDModel: ObservableObject {
     @Published var paletteIndex = 0
     @Published var presented = true
     @Published var openEpoch = 0
+    /// True while the panel is shown and not closing; ambient animations run only then.
+    @Published var panelActive = false {
+        didSet { if panelActive != oldValue { panelActiveChanged(panelActive) } }
+    }
+    var panelActiveChanged: (Bool) -> Void = { _ in }
     /// Height of the visible panel as SwiftUI laid it out; the window follows it (HUDController).
     var onPanelHeight: (CGFloat) -> Void = { _ in }
 
@@ -554,6 +559,7 @@ final class HUDController {
     private func present() {
         let wasVisible = panel.isVisible && !closing
         closing = false
+        model.panelActive = true
         model.onShown()
         model.paletteOpen = false
         if !wasVisible {
@@ -637,6 +643,7 @@ final class HUDController {
 
     func close() {
         guard panel.isVisible, !closing else { return }
+        model.panelActive = false
         closing = true
         stopMonitors()
         statusButton?.highlight(false)
@@ -728,6 +735,7 @@ struct NimbusHUDView: View {
             .padding(HUDController.margin)
             .frame(width: NB.width + 2 * HUDController.margin)
             .frame(maxHeight: .infinity, alignment: .top)
+            .environment(\.panelActive, model.panelActive)
     }
 
     private var panel: some View {
@@ -1168,28 +1176,46 @@ struct MetaText: View {
 struct UptimeText: View {
     let started: Date?
     let running: Bool
+    @Environment(\.panelActive) private var panelActive
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            Text(running ? (started.map { EngineClock.format(context.date.timeIntervalSince($0)) } ?? "—") : "—")
-                .font(NB.mono(11))
-                .foregroundStyle(NB.t3)
-                .monospacedDigit()
+        if panelActive {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                clock(now: context.date)
+            }
+        } else {
+            clock(now: Date())
         }
+    }
+
+    private func clock(now: Date) -> some View {
+        Text(running ? (started.map { EngineClock.format(now.timeIntervalSince($0)) } ?? "—") : "—")
+            .font(NB.mono(11))
+            .foregroundStyle(NB.t3)
+            .monospacedDigit()
     }
 }
 
 struct SinceText: View {
     let date: Date?
     let checking: Bool
+    @Environment(\.panelActive) private var panelActive
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            Text(label(now: context.date))
-                .font(NB.mono(11))
-                .foregroundStyle(NB.t3)
-                .lineLimit(1)
+        if panelActive {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                text(now: context.date)
+            }
+        } else {
+            text(now: Date())
         }
+    }
+
+    private func text(now: Date) -> some View {
+        Text(label(now: now))
+            .font(NB.mono(11))
+            .foregroundStyle(NB.t3)
+            .lineLimit(1)
     }
 
     private func label(now: Date) -> String {
@@ -2116,7 +2142,32 @@ struct DiagnosticsPage: View {
 
 struct SkeletonRow: View {
     let width: CGFloat
+    @Environment(\.panelActive) private var panelActive
+
+    var body: some View {
+        if panelActive && !Motion.reduce {
+            PulsingSkeletonRow(width: width)
+        } else {
+            SkeletonRowContent(width: width)
+        }
+    }
+}
+
+private struct PulsingSkeletonRow: View {
+    let width: CGFloat
     @State private var dim = false
+
+    var body: some View {
+        SkeletonRowContent(width: width, dim: dim)
+            .onAppear {
+                withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { dim = true }
+            }
+    }
+}
+
+private struct SkeletonRowContent: View {
+    let width: CGFloat
+    var dim = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -2129,10 +2180,6 @@ struct SkeletonRow: View {
         .padding(.horizontal, 10)
         .frame(height: 32)
         .padding(.horizontal, 6)
-        .onAppear {
-            guard !Motion.reduce else { return }
-            withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { dim = true }
-        }
     }
 }
 

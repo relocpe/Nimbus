@@ -1,6 +1,11 @@
 import AppKit
 import QuartzCore
 import SwiftUI
+#if canImport(Darwin)
+import Darwin
+#else
+import Glibc
+#endif
 
 // Nimbus design system: colors, the offset-N mark, motion and small controls.
 // Dark first, 1 px hairlines, 8 pt grid, one accent. Icon sources are in docs/brand.
@@ -73,6 +78,18 @@ enum Motion {
     static var smooth: Animation { reduce ? .easeOut(duration: 0.14) : .spring(response: 0.34, dampingFraction: 1) }
     static var panel: Animation { reduce ? .easeOut(duration: 0.14) : .spring(response: 0.42, dampingFraction: 1) }
     static let staggerStep: Double = 0.022
+}
+
+private struct PanelActiveKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    /// False from the moment the panel starts closing until it is shown again.
+    var panelActive: Bool {
+        get { self[PanelActiveKey.self] }
+        set { self[PanelActiveKey.self] = newValue }
+    }
 }
 
 /// Fades + lifts a row in when its page appears; rows reveal one after another.
@@ -231,8 +248,18 @@ enum MarkGeometry {
     /// Band position for a sweep that started at `start`; eased left → right, repeating.
     static func band(at time: TimeInterval, start: TimeInterval) -> CGFloat {
         let u = ((time - start).truncatingRemainder(dividingBy: sweepPeriod)) / sweepPeriod
-        let e = u < 0.5 ? 4 * u * u * u : 1 - pow(-2 * u + 2, 3) / 2
-        return CGFloat(-6 + 22 * e)
+        return CGFloat(-6 + 22 * ease(u))
+    }
+
+    static let sweepFrames = 12
+
+    /// Band position of one prerendered sweep frame, 0 ..< `sweepFrames`.
+    static func band(frame: Int) -> CGFloat {
+        CGFloat(-6 + 22 * ease(Double(frame) / Double(sweepFrames)))
+    }
+
+    private static func ease(_ u: Double) -> Double {
+        u < 0.5 ? 4 * u * u * u : 1 - pow(-2 * u + 2, 3) / 2
     }
 
     /// Draws the mark into a y-down context whose 16×16 grid maps to `rect`.
@@ -279,15 +306,29 @@ enum MarkGeometry {
 
     /// Template image for the menu bar (macOS tints it for light/dark/highlighted bars).
     static func templateImage(_ params: MarkParams, pointSize: CGFloat = 16) -> NSImage {
-        let image = NSImage(size: NSSize(width: pointSize, height: pointSize), flipped: true) { rect in
-            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            let inset: CGFloat = pointSize * 0.03
-            draw(in: ctx, rect: rect.insetBy(dx: inset, dy: inset), color: NSColor.black.cgColor, params: params)
-            return true
+        let image = NSImage(size: NSSize(width: pointSize, height: pointSize))
+        for scale in [1, 2] as [CGFloat] {
+            if let rep = bitmapRep(params, pointSize: pointSize, scale: scale) { image.addRepresentation(rep) }
         }
         image.isTemplate = true
         image.accessibilityDescription = "Nimbus"
         return image
+    }
+
+    private static func bitmapRep(_ params: MarkParams, pointSize: CGFloat, scale: CGFloat) -> NSBitmapImageRep? {
+        let pixels = Int((pointSize * scale).rounded())
+        guard let ctx = CGContext(
+            data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        ctx.translateBy(x: 0, y: CGFloat(pixels))
+        ctx.scaleBy(x: 1, y: -1)
+        let rect = CGRect(x: 0, y: 0, width: pixels, height: pixels)
+        draw(in: ctx, rect: rect.insetBy(dx: rect.width * 0.03, dy: rect.height * 0.03), color: CGColor(gray: 0, alpha: 1), params: params)
+        guard let cgImage = ctx.makeImage() else { return nil }
+        let rep = NSBitmapImageRep(cgImage: cgImage)
+        rep.size = NSSize(width: pointSize, height: pointSize)
+        return rep
     }
 }
 
@@ -298,10 +339,11 @@ struct MarkView: View {
     var color: Color = NB.t1
 
     @State private var sweepStart = Date().timeIntervalSinceReferenceDate
+    @Environment(\.panelActive) private var panelActive
 
     var body: some View {
         let target = MarkParams.target(state)
-        TimelineView(.animation(minimumInterval: nil, paused: state != .checking || Motion.reduce)) { timeline in
+        TimelineView(.animation(minimumInterval: nil, paused: state != .checking || Motion.reduce || !panelActive)) { timeline in
             let now = timeline.date.timeIntervalSinceReferenceDate
             let band: CGFloat? = state == .checking ? (Motion.reduce ? 5 : MarkGeometry.band(at: now, start: sweepStart)) : nil
             MarkShapeView(fill: target.fill, outline: target.outline, gap: target.gap, band: band, color: color)
@@ -360,96 +402,382 @@ private struct MarkShapeView: View, Animatable {
     }
 }
 
-/// Drives the menu-bar glyph: springs between states at display rate, idles when settled.
-/// Ticks come from a display link on the status button, so frames line up with the screen's refresh
-/// (60 or 120 Hz) instead of drifting against it like a 60 Hz Timer did.
+enum MotionClock {
+    static var now: () -> TimeInterval = continuousSeconds
+    static var cap: TimeInterval = 20
+
+    static func continuousSeconds() -> TimeInterval {
+        #if canImport(Darwin)
+        var info = mach_timebase_info_data_t()
+        mach_timebase_info(&info)
+        let nanos = mach_continuous_time() * UInt64(info.numer) / UInt64(info.denom)
+        return TimeInterval(nanos) / 1_000_000_000
+        #else
+        var ts = timespec()
+        clock_gettime(CLOCK_MONOTONIC_RAW, &ts)
+        return TimeInterval(ts.tv_sec) + TimeInterval(ts.tv_nsec) / 1_000_000_000
+        #endif
+    }
+}
+
+/// Drives the menu-bar glyph from prerendered frames: an 8-frame morph between states and a
+/// 12-frame sweep while checking. A timer only exists while a morph or the sweep is running.
 final class StatusGlyphAnimator: NSObject {
+    private enum Timing {
+        static let sweepInterval: TimeInterval = 0.1
+        static let sweepLeeway: TimeInterval = 0.02
+        static let morphFrames = 8
+        static let morphInterval: TimeInterval = 0.03
+        static let morphLeeway: TimeInterval = 0.005
+        static let morphResponse: CGFloat = 0.30
+        static var closedPanelCeiling: TimeInterval { MotionClock.cap }
+        static let checkingDebounce: TimeInterval = 0.25
+    }
+
     private weak var button: NSStatusBarButton?
-    private var link: CADisplayLink?
+    private var timer: DispatchSourceTimer?
     private var current = MarkParams.target(.off)
-    private var velocity = (fill: CGFloat(0), outline: CGFloat(0), gap: CGFloat(0))
     private var state: MarkState = .off
-    private var sweepStart: TimeInterval = 0
-    private var lastTick: TimeInterval = 0
+    private var morphFrames: [(params: MarkParams, image: NSImage)] = []
+    private var morphIndex = 0
+    private var sweepIndex = 0
+    private var sweepImages = [NSImage?](repeating: nil, count: MarkGeometry.sweepFrames)
+    private var restImages: [MarkState: NSImage] = [:]
+    private var panelActive = false
+    private var screenAsleep = false
+    private var systemAsleep = false
+    private var sessionInactive = false
+    private var wasAnimating = true
+    private var ceilingWork: DispatchWorkItem?
+    private var checkingStarted: TimeInterval?
+    private var debounceWork: DispatchWorkItem?
+    private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
+    private var windowObservation: NSKeyValueObservation?
+    private var occlusionToken: NSObjectProtocol?
+    private weak var occlusionWindow: NSWindow?
+
+    private var occluded: Bool {
+        button?.window?.occlusionState.contains(.visible) == false
+    }
+
+    private var animates: Bool {
+        !Motion.reduce && !screenAsleep && !systemAsleep && !sessionInactive && !ProcessInfo.processInfo.isLowPowerModeEnabled && !occluded
+    }
 
     init(button: NSStatusBarButton) {
         self.button = button
         super.init()
-        button.image = MarkGeometry.templateImage(current)
+        button.image = restImage(.off)
         button.imagePosition = .imageOnly
+        let workspace = NSWorkspace.shared.notificationCenter
+        observe(workspace, NSWorkspace.screensDidSleepNotification) { $0.screenAsleep = true }
+        observe(workspace, NSWorkspace.screensDidWakeNotification) { $0.screenAsleep = false }
+        observe(workspace, NSWorkspace.willSleepNotification) { $0.systemAsleep = true }
+        observe(workspace, NSWorkspace.didWakeNotification) { $0.systemAsleep = false }
+        observe(workspace, NSWorkspace.sessionDidResignActiveNotification) { $0.sessionInactive = true }
+        observe(workspace, NSWorkspace.sessionDidBecomeActiveNotification) { $0.sessionInactive = false }
+        observe(workspace, NSWorkspace.accessibilityDisplayOptionsDidChangeNotification) { _ in }
+        observe(.default, .NSProcessInfoPowerStateDidChange) { _ in }
+        watchButtonWindow()
     }
 
-    func set(_ next: MarkState) {
+    deinit {
+        timer?.cancel()
+        ceilingWork?.cancel()
+        debounceWork?.cancel()
+        windowObservation?.invalidate()
+        unbindOcclusion()
+        for observer in observers { observer.center.removeObserver(observer.token) }
+    }
+
+    private func watchButtonWindow() {
+        windowObservation?.invalidate()
+        windowObservation = button?.observe(\.window, options: [.new, .initial]) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.bindOcclusion() }
+        }
+    }
+
+    private func bindOcclusion() {
+        let window = button?.window
+        if window === occlusionWindow { return }
+        unbindOcclusion()
+        occlusionWindow = window
+        if let window {
+            occlusionToken = NotificationCenter.default.addObserver(
+                forName: NSWindow.didChangeOcclusionStateNotification,
+                object: window,
+                queue: .main
+            ) { [weak self] _ in
+                self?.syncAnimation()
+            }
+        }
+        syncAnimation()
+    }
+
+    private func unbindOcclusion() {
+        if let token = occlusionToken {
+            NotificationCenter.default.removeObserver(token)
+            occlusionToken = nil
+        }
+        occlusionWindow = nil
+    }
+
+    private func syncAnimation() {
+        let now = animates
+        guard now != wasAnimating else { return }
+        wasAnimating = now
+        begin()
+    }
+
+    private func observe(_ center: NotificationCenter, _ name: Notification.Name, _ change: @escaping (StatusGlyphAnimator) -> Void) {
+        let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            change(self)
+            let now = self.animates
+            guard now != self.wasAnimating else { return }
+            self.wasAnimating = now
+            self.begin()
+        }
+        observers.append((center, token))
+    }
+
+    /// The 20 s cap is counted from the start of `checking`. Opening the panel runs the sweep;
+    /// closing it after the cap freezes the glyph immediately.
+    func setPanelActive(_ active: Bool) {
+        bindOcclusion()
+        guard active != panelActive else { return }
+        panelActive = active
+        guard state == .checking else { return }
+        if active {
+            cancelCeiling()
+            if shouldSweep, timer == nil { startSweep() }
+        } else {
+            armCeiling()
+        }
+    }
+
+    /// With `debounceChecking`, a switch into `checking` only shows if it is still current after 250 ms.
+    /// Repeating the current state does not restart the sweep or the 20 s cap; call `userRestartedChecking()` for that.
+    func set(_ next: MarkState, debounceChecking: Bool = false) {
+        if next != .checking || next == state { cancelDebounce() }
         guard next != state else { return }
+        if next == .checking, debounceChecking {
+            if debounceWork == nil {
+                let work = DispatchWorkItem { [weak self] in
+                    self?.debounceWork = nil
+                    self?.apply(.checking)
+                }
+                debounceWork = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + Timing.checkingDebounce, execute: work)
+            }
+            return
+        }
+        cancelDebounce()
+        apply(next)
+    }
+
+    private func cancelDebounce() {
+        debounceWork?.cancel()
+        debounceWork = nil
+    }
+
+    /// Starts a new 20 s cap and, if already checking, restarts the sweep. For explicit user actions only.
+    func userRestartedChecking() {
+        cancelDebounce()
+        markCheckingStart()
+        if state == .checking {
+            begin()
+        }
+    }
+
+    private func apply(_ next: MarkState) {
         let previous = state
         state = next
         if next == .checking {
-            sweepStart = CACurrentMediaTime()
+            markCheckingStart()
+        } else {
+            checkingStarted = nil
+            cancelCeiling()
         }
-        if previous == .checking, next != .checking, let band = current.band {
+        if previous == .checking, let band = current.band {
             // continue the wipe from where the sweep band currently is
             current.fill = max(current.fill, min(16, band + 6))
         }
         current.band = nil
-        if Motion.reduce {
-            current = MarkParams.target(next)
-            if next == .checking { current.band = 5 }
-            render()
-            stop()
+        begin()
+    }
+
+    private func begin() {
+        bindOcclusion()
+        cancelTimer()
+        if !animates {
+            current = staticParams(state)
+            button?.image = restImage(state)
             return
         }
-        start()
-    }
-
-    private func start() {
-        guard link == nil, let button else { return }
-        lastTick = CACurrentMediaTime()
-        let l = button.displayLink(target: self, selector: #selector(displayTick(_:)))
-        l.add(to: .main, forMode: .common)
-        link = l
-    }
-
-    private func stop() {
-        link?.invalidate()
-        link = nil
-    }
-
-    @objc private func displayTick(_ link: CADisplayLink) {
-        tick(now: link.targetTimestamp)
-    }
-
-    private func tick(now: TimeInterval) {
-        let dt = CGFloat(min(1.0 / 30.0, max(1.0 / 240.0, now - lastTick)))
-        lastTick = now
         let target = MarkParams.target(state)
-        // critically damped spring, response 0.34 s
-        let omega = 2 * CGFloat.pi / 0.34
-        func step(_ x: inout CGFloat, _ v: inout CGFloat, _ goal: CGFloat) {
-            let a = -omega * omega * (x - goal) - 2 * omega * v
-            v += a * dt
-            x += v * dt
-        }
-        step(&current.fill, &velocity.fill, target.fill)
-        step(&current.outline, &velocity.outline, target.outline)
-        step(&current.gap, &velocity.gap, target.gap)
-        current.band = state == .checking ? MarkGeometry.band(at: now, start: sweepStart) : nil
-        render()
-        let settled = abs(current.fill - target.fill) < 0.02 && abs(current.outline - target.outline) < 0.005
-            && abs(current.gap - target.gap) < 0.005 && abs(velocity.fill) < 0.05
-        if settled && state != .checking {
+        if isSettled(current, at: target) {
             current = target
-            velocity = (0, 0, 0)
-            render()
-            stop()
+            if shouldSweep {
+                startSweep()
+            } else if state == .checking {
+                current = staticParams(.checking)
+                button?.image = restImage(.checking)
+            } else {
+                button?.image = restImage(state)
+            }
+        } else {
+            startMorph(to: target)
         }
     }
 
-    private func render() {
-        var params = current
-        params.fill = max(0, min(16, params.fill))
-        params.outline = max(0, min(1, params.outline))
-        params.gap = max(0, min(1, params.gap))
-        button?.image = MarkGeometry.templateImage(params)
+    private func isSettled(_ a: MarkParams, at b: MarkParams) -> Bool {
+        abs(a.fill - b.fill) < 0.02 && abs(a.outline - b.outline) < 0.005 && abs(a.gap - b.gap) < 0.005
+    }
+
+    private func staticParams(_ state: MarkState) -> MarkParams {
+        var params = MarkParams.target(state)
+        if state == .checking { params.band = 5 }
+        return params
+    }
+
+    private func restImage(_ state: MarkState) -> NSImage {
+        if let image = restImages[state] { return image }
+        let image = MarkGeometry.templateImage(staticParams(state))
+        restImages[state] = image
+        return image
+    }
+
+    private func sweepImage(_ index: Int) -> NSImage {
+        if let image = sweepImages[index] { return image }
+        var params = MarkParams.target(.checking)
+        params.band = MarkGeometry.band(frame: index)
+        let image = MarkGeometry.templateImage(params)
+        sweepImages[index] = image
+        return image
+    }
+
+    private func startMorph(to target: MarkParams) {
+        let from = current
+        let omega = 2 * CGFloat.pi / Timing.morphResponse
+        let last = Timing.morphFrames
+        var frames: [(params: MarkParams, image: NSImage)] = []
+        for k in 1...last {
+            // evaluate the spring further along its curve so frame 7 is already ≈ 99.8 % of the way
+            let t = CGFloat(k) / CGFloat(last) * Timing.morphResponse * 1.5
+            let s = k == last ? 1 : 1 - (1 + omega * t) * exp(-omega * t)
+            var params = MarkParams(
+                fill: from.fill + (target.fill - from.fill) * s,
+                outline: from.outline + (target.outline - from.outline) * s,
+                gap: from.gap + (target.gap - from.gap) * s,
+                band: nil
+            )
+            if k == last, state == .checking {
+                if isCapped, !panelActive {
+                    params.band = 5
+                    frames.append((params, restImage(.checking)))
+                } else {
+                    params.band = MarkGeometry.band(frame: 0)
+                    frames.append((params, sweepImage(0)))
+                }
+            } else if k == last {
+                frames.append((params, restImage(state)))
+            } else {
+                frames.append((params, MarkGeometry.templateImage(params)))
+            }
+        }
+        morphFrames = frames
+        morphIndex = 0
+        schedule(after: Timing.morphInterval, every: Timing.morphInterval, leeway: Timing.morphLeeway) { [weak self] in
+            self?.morphTick()
+        }
+    }
+
+    private func morphTick() {
+        guard morphIndex < morphFrames.count else { return }
+        let frame = morphFrames[morphIndex]
+        morphIndex += 1
+        current = frame.params
+        button?.image = frame.image
+        guard morphIndex == morphFrames.count else { return }
+        morphFrames = []
+        cancelTimer()
+        if shouldSweep {
+            startSweep(from: 1, after: Timing.sweepInterval)
+        }
+    }
+
+    private var isCapped: Bool {
+        guard state == .checking, let start = checkingStarted else { return false }
+        return now() - start >= Timing.closedPanelCeiling
+    }
+
+    private var shouldSweep: Bool {
+        state == .checking && animates && (panelActive || !isCapped)
+    }
+
+    private func now() -> TimeInterval {
+        MotionClock.now()
+    }
+
+    private func markCheckingStart() {
+        checkingStarted = now()
+        cancelCeiling()
+    }
+
+    private func startSweep(from index: Int = 0, after delay: TimeInterval = 0) {
+        guard shouldSweep else { return }
+        sweepIndex = index
+        schedule(after: delay, every: Timing.sweepInterval, leeway: Timing.sweepLeeway) { [weak self] in
+            self?.sweepTick()
+        }
+        armCeiling()
+    }
+
+    private func armCeiling() {
+        cancelCeiling()
+        guard !panelActive, state == .checking else { return }
+        let remaining = Timing.closedPanelCeiling - (now() - (checkingStarted ?? now()))
+        if remaining <= 0 {
+            holdSweep()
+            return
+        }
+        let work = DispatchWorkItem { [weak self] in self?.holdSweep() }
+        ceilingWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + remaining, execute: work)
+    }
+
+    private func cancelCeiling() {
+        ceilingWork?.cancel()
+        ceilingWork = nil
+    }
+
+    private func holdSweep() {
+        guard state == .checking, !panelActive else { return }
+        cancelTimer()
+        current = staticParams(.checking)
+        button?.image = restImage(.checking)
+    }
+
+    private func sweepTick() {
+        current.band = MarkGeometry.band(frame: sweepIndex)
+        button?.image = sweepImage(sweepIndex)
+        sweepIndex = (sweepIndex + 1) % MarkGeometry.sweepFrames
+    }
+
+    private func schedule(after delay: TimeInterval, every interval: TimeInterval, leeway: TimeInterval, _ handler: @escaping () -> Void) {
+        cancelTimer()
+        let source = DispatchSource.makeTimerSource(queue: .main)
+        source.schedule(deadline: .now() + delay, repeating: interval, leeway: .milliseconds(Int(leeway * 1000)))
+        source.setEventHandler(handler: handler)
+        timer = source
+        source.resume()
+    }
+
+    private func cancelTimer() {
+        timer?.cancel()
+        timer = nil
+        cancelCeiling()
     }
 }
 
@@ -485,24 +813,35 @@ struct Hairline: View {
 struct StatusDot: View {
     let color: Color
     var pulsing = false
+    @Environment(\.panelActive) private var panelActive
+
+    private var pulse: Bool { pulsing && panelActive && !Motion.reduce }
+
+    var body: some View {
+        if pulse {
+            PulsingDot(color: color)
+        } else {
+            Circle()
+                .fill(color)
+                .frame(width: 6, height: 6)
+                .animation(Motion.snappy, value: color)
+        }
+    }
+}
+
+private struct PulsingDot: View {
+    let color: Color
     @State private var dim = false
 
     var body: some View {
         Circle()
             .fill(color)
             .frame(width: 6, height: 6)
-            .opacity(pulsing && dim ? 0.35 : 1)
+            .opacity(dim ? 0.35 : 1)
             .animation(Motion.snappy, value: color)
-            .onAppear { restartPulse() }
-            .onChange(of: pulsing) { _, _ in restartPulse() }
-    }
-
-    private func restartPulse() {
-        guard pulsing, !Motion.reduce else {
-            dim = false
-            return
-        }
-        withAnimation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true)) { dim = true }
+            .onAppear {
+                withAnimation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true)) { dim = true }
+            }
     }
 }
 
@@ -696,8 +1035,10 @@ private struct BarShape: Shape {
 
 /// Small arc spinner used while a diagnostic check is running.
 struct ArcSpinner: View {
+    @Environment(\.panelActive) private var panelActive
+
     var body: some View {
-        TimelineView(.animation(minimumInterval: nil, paused: Motion.reduce)) { t in
+        TimelineView(.animation(minimumInterval: nil, paused: Motion.reduce || !panelActive)) { t in
             let angle = Motion.reduce ? 0 : (t.date.timeIntervalSinceReferenceDate * 480).truncatingRemainder(dividingBy: 360)
             ZStack {
                 Circle().stroke(NB.line2, lineWidth: 1.5)

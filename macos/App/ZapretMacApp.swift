@@ -167,6 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.sendAction(on: [.leftMouseUp])
         }
         hud = HUDController(model: hudModel)
+        hudModel.panelActiveChanged = { [weak self] active in self?.glyph?.setPanelActive(active) }
         hudModel.toggleService = { [weak self] in self?.toggleService() }
         hudModel.selectStrategy = { [weak self] id in self?.selectStrategy(id: id) }
         hudModel.selectIPSet = { [weak self] mode in self?.selectIPSet(mode: mode) }
@@ -337,7 +338,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func updateStatusGlyph() {
-        glyph?.set(hudModel.phase)
+        let background = !hudModel.busy && !hudModel.testing && hudModel.switchIntent == nil
+        glyph?.set(hudModel.phase, debounceChecking: background)
         statusItem?.button?.toolTip = "Nimbus — " + hudModel.heroTitle.lowercased()
     }
 
@@ -395,6 +397,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if isRunning() {
             runPrivileged(script: "stop.sh", arguments: [])
         } else {
+            glyph?.userRestartedChecking()
             runPrivileged(script: "install.sh", arguments: [dataRoot.path])
         }
     }
@@ -403,6 +406,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             try writeState(id, to: dataRoot.appendingPathComponent("selected-strategy"))
             refreshHUD()
+            if isRunning() { glyph?.userRestartedChecking() }
             applyIfRunning()
         } catch {
             showError(error.localizedDescription)
@@ -413,6 +417,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             try writeState(mode, to: dataRoot.appendingPathComponent("ipset-mode"))
             refreshHUD()
+            if isRunning() { glyph?.userRestartedChecking() }
             applyIfRunning()
         } catch {
             showError(error.localizedDescription)
@@ -477,6 +482,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func restartService() {
         if isRunning() {
+            glyph?.userRestartedChecking()
             runPrivileged(script: "restart.sh", arguments: [])
         }
     }
@@ -773,6 +779,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hudModel.testIsSmart = false
         }
         startingSmartTest = false
+        glyph?.userRestartedChecking()
         writeTestPlan()
         try? fileManager.removeItem(at: report)
         try? fileManager.removeItem(at: live)
