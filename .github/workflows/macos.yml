@@ -2,7 +2,7 @@ name: Build macOS Universal
 
 on:
   push:
-    branches: [master, nimbus-minibar]
+    branches: [master]
     paths-ignore: ['**.md', 'docs/**', 'windows/**', '.github/workflows/windows.yml']
   pull_request:
     paths-ignore: ['**.md', 'docs/**', 'windows/**', '.github/workflows/windows.yml']
