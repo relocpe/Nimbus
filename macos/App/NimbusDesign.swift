@@ -709,24 +709,35 @@ struct Hairline: View {
 struct StatusDot: View {
     let color: Color
     var pulsing = false
-    @State private var dim = false
     @Environment(\.panelActive) private var panelActive
 
     private var pulse: Bool { pulsing && panelActive && !Motion.reduce }
 
     var body: some View {
+        if pulse {
+            PulsingDot(color: color)
+        } else {
+            Circle()
+                .fill(color)
+                .frame(width: 6, height: 6)
+                .animation(Motion.snappy, value: color)
+        }
+    }
+}
+
+private struct PulsingDot: View {
+    let color: Color
+    @State private var dim = false
+
+    var body: some View {
         Circle()
             .fill(color)
             .frame(width: 6, height: 6)
-            .opacity(pulse && dim ? 0.35 : 1)
+            .opacity(dim ? 0.35 : 1)
             .animation(Motion.snappy, value: color)
-            .id(pulse)
-            .onAppear { startPulse() }
-    }
-
-    private func startPulse() {
-        guard pulse else { return }
-        withAnimation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true)) { dim = true }
+            .onAppear {
+                withAnimation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true)) { dim = true }
+            }
     }
 }
 

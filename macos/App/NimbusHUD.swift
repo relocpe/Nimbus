@@ -2142,8 +2142,32 @@ struct DiagnosticsPage: View {
 
 struct SkeletonRow: View {
     let width: CGFloat
-    @State private var dim = false
     @Environment(\.panelActive) private var panelActive
+
+    var body: some View {
+        if panelActive && !Motion.reduce {
+            PulsingSkeletonRow(width: width)
+        } else {
+            SkeletonRowContent(width: width)
+        }
+    }
+}
+
+private struct PulsingSkeletonRow: View {
+    let width: CGFloat
+    @State private var dim = false
+
+    var body: some View {
+        SkeletonRowContent(width: width, dim: dim)
+            .onAppear {
+                withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { dim = true }
+            }
+    }
+}
+
+private struct SkeletonRowContent: View {
+    let width: CGFloat
+    var dim = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -2152,17 +2176,10 @@ struct SkeletonRow: View {
             Spacer()
             RoundedRectangle(cornerRadius: 3).fill(NB.line).frame(width: 64, height: 8)
         }
-        .opacity(panelActive && dim ? 0.55 : 1)
+        .opacity(dim ? 0.55 : 1)
         .padding(.horizontal, 10)
         .frame(height: 32)
         .padding(.horizontal, 6)
-        .id(panelActive)
-        .onAppear { startPulse() }
-    }
-
-    private func startPulse() {
-        guard panelActive, !Motion.reduce else { return }
-        withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { dim = true }
     }
 }
 
