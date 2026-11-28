@@ -261,15 +261,16 @@ internal partial class HudWindow : Window
     }
 
     /// <summary>
-    /// Region follows the panel plus its shadow margin, rounded as an outset of the 8 px corner.
-    /// The transparent tail above or below the panel is left out, so clicks go through.
+    /// Region follows the panel plus its shadow margin. It is computed from the layout (window size, Root height and
+    /// alignment), not through the visual tree: the open animation puts a scale/translate on Root and
+    /// TranslatePoint would follow it. The transparent tail above or below the panel is left out, so clicks go through.
     /// </summary>
     private void ApplyWindowShape()
     {
         if (!IsLoaded || Root.ActualWidth <= 0 || Root.ActualHeight <= 0) return;
-        var origin = Root.TranslatePoint(new Point(-ShadowMargin, -ShadowMargin), this);
-        var area = new Rect(origin, new Size(Root.ActualWidth + 2 * ShadowMargin, Root.ActualHeight + 2 * ShadowMargin));
-        Backdrop.SetShape(this, area, ShadowMargin + 8);
+        var height = Math.Min(ActualHeight, Root.ActualHeight + 2 * ShadowMargin);
+        var top = Root.VerticalAlignment == VerticalAlignment.Top ? 0 : ActualHeight - height;
+        Backdrop.SetShape(this, new Rect(0, top, ActualWidth, height), ShadowMargin + 8);
     }
 
     private void ClipPanel()
