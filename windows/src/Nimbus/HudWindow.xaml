@@ -873,7 +873,7 @@
                                     </Grid>
                                 </DockPanel>
                             </Border>
-                            <Grid Height="340">
+                            <Grid x:Name="LogsPane" Height="340">
                                 <TextBlock Text="{Binding LogsEmptyText}" Style="{StaticResource MonoT3}" FontSize="11" Margin="16,6" VerticalAlignment="Top" Visibility="{Binding LogsEmpty, Converter={StaticResource Vis}}" />
                                 <ListBox x:Name="LogsList" ItemsSource="{Binding VisibleLogRows}" Background="Transparent" BorderThickness="0" Padding="0,2,0,10"
                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel"

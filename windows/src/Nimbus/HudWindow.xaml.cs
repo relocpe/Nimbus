@@ -24,6 +24,8 @@ internal partial class HudWindow : Window
     private const double EdgeGap = 12;
     private const double MaxWindowHeight = 760;
     private const double DefaultTaskbarThickness = 48;
+    // fixed chrome of the Logs and Editor pages (header 43 + 1, footer 40, Logs filter row 32 + 16) and their body heights
+    private const double LogsChrome = 132, LogsBody = 340, EditorChrome = 84, EditorBody = 380, MinPageBody = 120;
 
     private readonly HudModel model;
     private readonly DispatcherTimer ticker = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -47,6 +49,7 @@ internal partial class HudWindow : Window
             if (IsVisible) Reposition();
             QueueWindowShape();
         };
+        NoticeBanner.SizeChanged += (_, _) => FitPages();
         PanelClip.SizeChanged += (_, _) =>
         {
             ClipPanel();
@@ -221,6 +224,7 @@ internal partial class HudWindow : Window
         Root.VerticalAlignment = edge == ScreenEdge.Top ? VerticalAlignment.Top : VerticalAlignment.Bottom;
         var fit = Math.Max(200, Math.Min(MaxWindowHeight, work.Height / scaleY - 2 * EdgeGap + 2 * ShadowMargin));
         if (Math.Abs(Height - fit) > 0.5) Height = fit;
+        FitPages();
         var width = ActualWidth > 0 ? ActualWidth : Width;
         var height = Height;
         var inset = EdgeGap - ShadowMargin;
@@ -232,6 +236,17 @@ internal partial class HudWindow : Window
         Left = Math.Max(work.Left / scaleX - ShadowMargin, left);
         Top = Math.Max(work.Top / scaleY - ShadowMargin, top);
         QueueWindowShape();
+    }
+
+    /// <summary>
+    /// Logs and Editor have fixed-height bodies; on a low work area (768p at 150%) they would run past the panel
+    /// and be cut off. Shrink the body to what is left so the list and the editor scroll instead.
+    /// </summary>
+    private void FitPages()
+    {
+        var room = Height - 2 * ShadowMargin - NoticeBanner.ActualHeight;
+        LogsPane.Height = Math.Clamp(room - LogsChrome, MinPageBody, LogsBody);
+        EditorRows.Height = Math.Clamp(room - EditorChrome, MinPageBody, EditorBody);
     }
 
     private static PixelRect ToPixelRect(System.Drawing.Rectangle r) => new(r.Left, r.Top, r.Right, r.Bottom);
