@@ -397,6 +397,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if isRunning() {
             runPrivileged(script: "stop.sh", arguments: [])
         } else {
+            glyph?.userRestartedChecking()
             runPrivileged(script: "install.sh", arguments: [dataRoot.path])
         }
     }
@@ -405,6 +406,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             try writeState(id, to: dataRoot.appendingPathComponent("selected-strategy"))
             refreshHUD()
+            if isRunning() { glyph?.userRestartedChecking() }
             applyIfRunning()
         } catch {
             showError(error.localizedDescription)
@@ -415,6 +417,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             try writeState(mode, to: dataRoot.appendingPathComponent("ipset-mode"))
             refreshHUD()
+            if isRunning() { glyph?.userRestartedChecking() }
             applyIfRunning()
         } catch {
             showError(error.localizedDescription)
@@ -479,6 +482,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func restartService() {
         if isRunning() {
+            glyph?.userRestartedChecking()
             runPrivileged(script: "restart.sh", arguments: [])
         }
     }
@@ -775,6 +779,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hudModel.testIsSmart = false
         }
         startingSmartTest = false
+        glyph?.userRestartedChecking()
         writeTestPlan()
         try? fileManager.removeItem(at: report)
         try? fileManager.removeItem(at: live)

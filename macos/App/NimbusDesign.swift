@@ -557,16 +557,9 @@ final class StatusGlyphAnimator: NSObject {
     }
 
     /// With `debounceChecking`, a switch into `checking` only shows if it is still current after 250 ms.
-    /// A user-started checking (`debounceChecking` false) also releases a held sweep, even if the state is unchanged.
+    /// Repeating the current state does not restart the sweep or the 20 s cap; call `userRestartedChecking()` for that.
     func set(_ next: MarkState, debounceChecking: Bool = false) {
         if next != .checking || next == state { cancelDebounce() }
-        if next == .checking, !debounceChecking {
-            markCheckingStart()
-            if next == state {
-                begin()
-                return
-            }
-        }
         guard next != state else { return }
         if next == .checking, debounceChecking {
             if debounceWork == nil {
@@ -586,6 +579,15 @@ final class StatusGlyphAnimator: NSObject {
     private func cancelDebounce() {
         debounceWork?.cancel()
         debounceWork = nil
+    }
+
+    /// Starts a new 20 s cap and, if already checking, restarts the sweep. For explicit user actions only.
+    func userRestartedChecking() {
+        cancelDebounce()
+        markCheckingStart()
+        if state == .checking {
+            begin()
+        }
     }
 
     private func apply(_ next: MarkState) {
