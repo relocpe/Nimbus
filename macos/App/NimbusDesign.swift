@@ -467,7 +467,7 @@ final class StatusGlyphAnimator: NSObject {
     private func watchButtonWindow() {
         windowObservation?.invalidate()
         windowObservation = button?.observe(\.window, options: [.new, .initial]) { [weak self] _, _ in
-            self?.bindOcclusion()
+            DispatchQueue.main.async { self?.bindOcclusion() }
         }
     }
 
