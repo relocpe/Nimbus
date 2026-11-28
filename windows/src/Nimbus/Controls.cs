@@ -118,6 +118,13 @@ internal static class Motion
         }
     }
 
+    /// <summary>Endless decorative loops (status pulse, skeleton) tick at 30 fps instead of the display rate.</summary>
+    public static T Decorative<T>(T timeline) where T : Timeline
+    {
+        Timeline.SetDesiredFrameRate(timeline, 30);
+        return timeline;
+    }
+
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern IntPtr GetDC(IntPtr hwnd);
 
@@ -148,6 +155,52 @@ internal static class Motion
     }
 }
 
+/// <summary>Endless decorative motion (pulses, spinners) that must stop when the panel is closed.</summary>
+internal interface IAmbient
+{
+    void RefreshAmbient();
+}
+
+/// <summary>Inherited flag the panel sets when it starts closing; ambient controls stop at once.</summary>
+internal static class Ambient
+{
+    public static readonly DependencyProperty PausedProperty = DependencyProperty.RegisterAttached(
+        "Paused", typeof(bool), typeof(Ambient),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits, (d, _) => (d as IAmbient)?.RefreshAmbient()));
+
+    public static bool GetPaused(DependencyObject d) => (bool)d.GetValue(PausedProperty);
+    public static void SetPaused(DependencyObject d, bool value) => d.SetValue(PausedProperty, value);
+
+    /// <summary>True while the element is on screen and its panel is not closing.</summary>
+    public static bool Active(UIElement element) => element.IsVisible && !GetPaused(element) && !Motion.Reduce;
+}
+
+/// <summary>Skeleton row that pulses only while it is on screen.</summary>
+internal sealed class SkeletonRow : DockPanel, IAmbient
+{
+    private bool pulsing;
+
+    public SkeletonRow()
+    {
+        IsVisibleChanged += (_, _) => RefreshAmbient();
+        Unloaded += (_, _) => RefreshAmbient();
+    }
+
+    public void RefreshAmbient()
+    {
+        var run = Ambient.Active(this);
+        if (run == pulsing) return;
+        pulsing = run;
+        if (run)
+            BeginAnimation(OpacityProperty, Motion.Decorative(new DoubleAnimation(1, 0.55, TimeSpan.FromSeconds(0.8)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever }));
+        else
+        {
+            BeginAnimation(OpacityProperty, null);
+            Opacity = 1;
+        }
+    }
+}
+
 /// <summary>The offset-N mark with animated state morphs and the checking sweep (header of the panel).</summary>
 internal sealed class MarkView : FrameworkElement
 {
@@ -168,6 +221,11 @@ internal sealed class MarkView : FrameworkElement
         Height = 16;
         Unloaded += (_, _) => Unhook();
         Loaded += (_, _) => Retarget();
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible) Retarget();
+            else Unhook();
+        };
     }
 
     public MarkState State { get => (MarkState)GetValue(StateProperty); set => SetValue(StateProperty, value); }
@@ -178,7 +236,7 @@ internal sealed class MarkView : FrameworkElement
         var now = clock.Elapsed.TotalSeconds;
         if (State == MarkState.Checking) sweepStart = now;
         else if (current.Band is double band) current = current with { Fill = Math.Max(current.Fill, Math.Min(16, band + MarkGeometry.BandWidth)), Band = null };
-        if (Motion.Reduce || !IsLoaded)
+        if (Motion.Reduce || !IsVisible)
         {
             current = MarkParams.Target(State) with { Band = State == MarkState.Checking ? 5 : null };
             velocity = default;
@@ -375,7 +433,7 @@ internal sealed class RollingText : StackPanel
 }
 
 /// <summary>6 px status dot; pulses while checking.</summary>
-internal sealed class StatusDot : FrameworkElement
+internal sealed class StatusDot : FrameworkElement, IAmbient
 {
     public static readonly DependencyProperty BrushKeyProperty = DependencyProperty.Register(
         nameof(BrushKey), typeof(string), typeof(StatusDot), new FrameworkPropertyMetadata("T3Brush", FrameworkPropertyMetadataOptions.AffectsRender));
@@ -391,12 +449,21 @@ internal sealed class StatusDot : FrameworkElement
         Height = 6;
         VerticalAlignment = VerticalAlignment.Center;
         Loaded += (_, _) => UpdatePulse();
+        IsVisibleChanged += (_, _) => UpdatePulse();
+        Unloaded += (_, _) => UpdatePulse();
     }
+
+    private bool pulsing;
+
+    public void RefreshAmbient() => UpdatePulse();
 
     private void UpdatePulse()
     {
-        if (Pulsing && !Motion.Reduce)
-            BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0.35, TimeSpan.FromSeconds(0.45)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } });
+        var run = Pulsing && Ambient.Active(this);
+        if (run == pulsing) return;
+        pulsing = run;
+        if (run)
+            BeginAnimation(OpacityProperty, Motion.Decorative(new DoubleAnimation(1, 0.35, TimeSpan.FromSeconds(0.45)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } }));
         else
         {
             BeginAnimation(OpacityProperty, null);
@@ -412,9 +479,10 @@ internal sealed class StatusDot : FrameworkElement
 }
 
 /// <summary>Small arc spinner (diagnostics, tests).</summary>
-internal sealed class ArcSpinner : FrameworkElement
+internal sealed class ArcSpinner : FrameworkElement, IAmbient
 {
     private readonly RotateTransform rotation = new();
+    private bool spinning;
 
     public ArcSpinner()
     {
@@ -423,12 +491,18 @@ internal sealed class ArcSpinner : FrameworkElement
         VerticalAlignment = VerticalAlignment.Center;
         RenderTransformOrigin = new Point(0.5, 0.5);
         RenderTransform = rotation;
-        Loaded += (_, _) =>
-        {
-            if (!Motion.Reduce)
-                rotation.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.75)) { RepeatBehavior = RepeatBehavior.Forever });
-        };
-        Unloaded += (_, _) => rotation.BeginAnimation(RotateTransform.AngleProperty, null);
+        Loaded += (_, _) => RefreshAmbient();
+        IsVisibleChanged += (_, _) => RefreshAmbient();
+        Unloaded += (_, _) => RefreshAmbient();
+    }
+
+    public void RefreshAmbient()
+    {
+        var run = Ambient.Active(this);
+        if (run == spinning) return;
+        spinning = run;
+        rotation.BeginAnimation(RotateTransform.AngleProperty,
+            run ? Motion.Decorative(new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.75)) { RepeatBehavior = RepeatBehavior.Forever }) : null);
     }
 
     protected override void OnRender(DrawingContext dc)

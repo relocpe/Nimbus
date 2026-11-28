@@ -177,9 +177,73 @@ public static class MarkGeometry
     {
         var t = seconds / SweepPeriod % 1;
         if (t < 0) t += 1;
-        var eased = t < 0.5 ? 4 * t * t * t : 1 - Math.Pow(-2 * t + 2, 3) / 2;
-        return -6 + 22 * eased;
+        return -6 + 22 * Ease(t);
     }
+
+    /// <summary>Cubic ease-in-out on 0…1.</summary>
+    public static double Ease(double t) => t < 0.5 ? 4 * t * t * t : 1 - Math.Pow(-2 * t + 2, 3) / 2;
+}
+
+/// <summary>
+/// Precomputed tray frames (motion spec §4.6): the checking sweep is 12 frames at 10 fps,
+/// a state change is 8 frames at 30 fps; every frame is quantised so it can come from a cache.
+/// </summary>
+public static class TrayMotion
+{
+    public const int SweepFrames = 12;
+    public const int SweepIntervalMs = 100;
+    public const int MorphFrames = 8;
+    public const int MorphIntervalMs = 33;
+    public const double MorphSeconds = 0.24;
+    public const double MorphResponse = 0.30;
+    public const double SweepCapSeconds = 20;
+    public const double StaticBand = 5;
+
+    /// <summary>Left edge of the band in sweep frame k: −6 + 22·ease(k/12).</summary>
+    public static double SweepBand(int frame)
+    {
+        var k = ((frame % SweepFrames) + SweepFrames) % SweepFrames;
+        return Math.Round(-6 + 22 * MarkGeometry.Ease((double)k / SweepFrames), 2);
+    }
+
+    public static MarkParams Sweep(int frame) => MarkParams.Target(MarkState.Checking) with { Band = SweepBand(frame) };
+
+    /// <summary>The frame shown instead of the sweep (Reduce Motion, capped, locked, asleep).</summary>
+    public static MarkParams Still(MarkState state) =>
+        Quantize(MarkParams.Target(state) with { Band = state == MarkState.Checking ? StaticBand : null });
+
+    /// <summary>Fill 0…16 in whole units, outline in halves, gap in quarters.</summary>
+    public static MarkParams Quantize(MarkParams p) => new(
+        Math.Clamp(Math.Round(p.Fill), 0, 16),
+        Math.Clamp(Math.Round(p.Outline * 2) / 2, 0, 1),
+        Math.Clamp(Math.Round(p.Gap * 4) / 4, 0, 1),
+        p.Band is double band ? Math.Round(band, 2) : null);
+
+    /// <summary>
+    /// Eight frames from <paramref name="from"/> to <paramref name="to"/> along a critically damped spring
+    /// (response 0.30 s, released at rest), sampled over 240 ms; the last frame is exactly the target.
+    /// </summary>
+    public static MarkParams[] Morph(MarkParams from, MarkParams to)
+    {
+        var omega = 2 * Math.PI / MorphResponse;
+        var frames = new MarkParams[MorphFrames];
+        for (var i = 0; i < MorphFrames - 1; i++)
+        {
+            var t = MorphSeconds * (i + 1) / MorphFrames;
+            var rest = (1 + omega * t) * Math.Exp(-omega * t);
+            frames[i] = Quantize(new MarkParams(
+                to.Fill + (from.Fill - to.Fill) * rest,
+                to.Outline + (from.Outline - to.Outline) * rest,
+                to.Gap + (from.Gap - to.Gap) * rest,
+                null));
+        }
+        frames[^1] = Quantize(to);
+        return frames;
+    }
+
+    /// <summary>Where a state change starts when it interrupts the sweep: the fill continues from the band.</summary>
+    public static MarkParams LeaveSweep(MarkParams shown) =>
+        shown.Band is double band ? shown with { Fill = Math.Max(shown.Fill, Math.Min(16, band + MarkGeometry.BandWidth)), Band = null } : shown;
 }
 
 /// <summary>Critically damped spring (no overshoot), the same motion the Mac glyph uses.</summary>
@@ -211,5 +275,34 @@ public static class PanelPhase
         if (anyServiceBad) return MarkState.Problem;
         if (anyServiceChecking) return MarkState.Checking;
         return MarkState.On;
+    }
+}
+
+/// <summary>
+/// The 20 s closed-panel sweep cap, counted from the start of Checking. Opening the panel does not
+/// reset the clock; a new Checking or an explicit user action does. Sleep and lock time count as elapsed.
+/// </summary>
+public static class SweepCap
+{
+    /// <summary>
+    /// When the current Checking period started. A new Checking, or a user action while already Checking,
+    /// starts the clock at <paramref name="now"/>. Leaving Checking clears it. Opening or closing the panel,
+    /// sleep, and lock leave the start time alone.
+    /// </summary>
+    public static double? StartOf(MarkState previous, MarkState next, bool userAction, double? started, double now)
+    {
+        if (next != MarkState.Checking) return null;
+        if (userAction || previous != MarkState.Checking || started is null) return now;
+        return started;
+    }
+
+    public static bool ShouldSweep(bool checking, bool panelOpen, double? started, double now) =>
+        checking && (panelOpen || started is not double start || now - start < TrayMotion.SweepCapSeconds);
+
+    /// <summary>Time left before a closed panel must freeze; 0 once the cap has elapsed.</summary>
+    public static double Remaining(double? started, double now)
+    {
+        if (started is not double start) return TrayMotion.SweepCapSeconds;
+        return Math.Max(0, TrayMotion.SweepCapSeconds - (now - start));
     }
 }

@@ -12,6 +12,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using Nimbus.Core;
 
 namespace Nimbus;
@@ -21,6 +22,10 @@ internal partial class HudWindow : Window
 {
     private const double ShadowMargin = 18;
     private const double EdgeGap = 12;
+    private const double MaxWindowHeight = 760;
+    private const double DefaultTaskbarThickness = 48;
+    // fixed chrome of the Logs and Editor pages (header 43 + 1, footer 40, Logs filter row 32 + 16) and their body heights
+    private const double LogsChrome = 132, LogsBody = 340, EditorChrome = 84, EditorBody = 380, MinPageBody = 120;
 
     private readonly HudModel model;
     private readonly DispatcherTimer ticker = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -41,8 +46,27 @@ internal partial class HudWindow : Window
         Deactivated += (_, _) => { if (!model.PaletteOpen || !IsKeyboardFocusWithin) HideHud(); };
         SizeChanged += (_, _) =>
         {
+            if (IsVisible) Reposition();
+            QueueWindowShape();
+        };
+        NoticeBanner.SizeChanged += (_, _) => FitPages();
+        PanelClip.SizeChanged += (_, _) =>
+        {
             ClipPanel();
-            if (IsVisible) { Reposition(); UpdateTestBar(); }
+            if (IsVisible) UpdateTestBar();
+            QueueWindowShape();
+        };
+        DpiChanged += (_, _) =>
+        {
+            if (IsVisible) Reposition();
+            QueueWindowShape();
+        };
+        SystemEvents.DisplaySettingsChanged += OnWorkAreaChanged;
+        SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+        Closed += (_, _) =>
+        {
+            SystemEvents.DisplaySettingsChanged -= OnWorkAreaChanged;
+            SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         };
         PreviewKeyDown += OnPreviewKeyDown;
         PreviewMouseDown += (_, e) =>
@@ -59,6 +83,7 @@ internal partial class HudWindow : Window
         Loaded += (_, _) =>
         {
             ClipPanel();
+            QueueWindowShape();
             UpdateGutter();
             if (model.PaletteOpen) ShowPalette(animate: false);
             if (model.Page == HudPage.Diagnostics) ResolveDiagnostics(animate: false);
@@ -122,6 +147,7 @@ internal partial class HudWindow : Window
             Root.Opacity = 0;
             Show();
         }
+        StartAmbient();
         UpdateLayout();
         Reposition();
         Activate();
@@ -139,6 +165,7 @@ internal partial class HudWindow : Window
 
     public void HideHud()
     {
+        StopAmbient();
         if (!IsVisible || hiding) return;
         hiding = true;
         hiddenAt = DateTime.UtcNow;
@@ -167,35 +194,101 @@ internal partial class HudWindow : Window
         Root.BeginAnimation(OpacityProperty, fade);
     }
 
-    private static bool TaskbarOnTop
-    {
-        get
-        {
-            var screen = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Control.MousePosition);
-            return screen.WorkingArea.Top > screen.Bounds.Top;
-        }
-    }
+    /// <summary>Pulses and spinners run only while the panel is open (motion spec §5).</summary>
+    private void StartAmbient() => Ambient.SetPaused(this, false);
 
-    /// <summary>Anchors the panel to the work-area corner next to the taskbar, like a flyout.</summary>
+    private void StopAmbient() => Ambient.SetPaused(this, true);
+
+    private ScreenEdge taskbarEdge = ScreenEdge.Bottom;
+
+    private bool TaskbarOnTop => taskbarEdge == ScreenEdge.Top;
+
+    /// <summary>
+    /// Anchors the panel to the work-area corner next to the taskbar, like a flyout. The monitor is the one with
+    /// the notification area (the shell's taskbar), not the one under the cursor, so a second instance or an
+    /// autostart opens next to the tray. With an auto-hide taskbar the work area is the whole screen and the
+    /// taskbar's thickness is taken off its side here. The window is as tall as the panel can get and the panel is
+    /// pinned to its taskbar edge, so page changes never move or resize the window (the rest is a transparent tail).
+    /// </summary>
     public void Reposition()
     {
-        var cursor = System.Windows.Forms.Control.MousePosition;
-        var screen = System.Windows.Forms.Screen.FromPoint(cursor);
-        var work = screen.WorkingArea;
-        var bounds = screen.Bounds;
+        var bar = TaskbarInfo.Query();
+        var screen = TaskbarInfo.ScreenOf(bar);
         var source = PresentationSource.FromVisual(this);
         var scaleX = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
         var scaleY = source?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
+        var (edge, work) = PanelPlacement.Resolve(
+            ToPixelRect(screen.Bounds), ToPixelRect(screen.WorkingArea),
+            bar?.Edge, bar?.AutoHide ?? false, bar?.Thickness ?? 0, (int)Math.Round(DefaultTaskbarThickness * scaleY));
+        taskbarEdge = edge;
+        Root.VerticalAlignment = edge == ScreenEdge.Top ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+        var fit = Math.Max(200, Math.Min(MaxWindowHeight, work.Height / scaleY - 2 * EdgeGap + 2 * ShadowMargin));
+        if (Math.Abs(Height - fit) > 0.5) Height = fit;
+        FitPages();
         var width = ActualWidth > 0 ? ActualWidth : Width;
-        var height = ActualHeight > 0 ? ActualHeight : 400;
+        var height = Height;
         var inset = EdgeGap - ShadowMargin;
 
         double left = work.Right / scaleX - width - inset;
         double top = work.Bottom / scaleY - height - inset;
-        if (work.Top > bounds.Top) top = work.Top / scaleY + inset;
-        if (work.Left > bounds.Left) left = work.Left / scaleX + inset;
+        if (edge == ScreenEdge.Top) top = work.Top / scaleY + inset;
+        if (edge == ScreenEdge.Left) left = work.Left / scaleX + inset;
         Left = Math.Max(work.Left / scaleX - ShadowMargin, left);
         Top = Math.Max(work.Top / scaleY - ShadowMargin, top);
+        QueueWindowShape();
+    }
+
+    /// <summary>
+    /// Logs and Editor have fixed-height bodies; on a low work area (768p at 150%) they would run past the panel
+    /// and be cut off. Shrink the body to what is left so the list and the editor scroll instead.
+    /// </summary>
+    private void FitPages()
+    {
+        var room = Height - 2 * ShadowMargin - NoticeBanner.ActualHeight;
+        LogsPane.Height = Math.Clamp(room - LogsChrome, MinPageBody, LogsBody);
+        EditorRows.Height = Math.Clamp(room - EditorChrome, MinPageBody, EditorBody);
+    }
+
+    private static PixelRect ToPixelRect(System.Drawing.Rectangle r) => new(r.Left, r.Top, r.Right, r.Bottom);
+
+    private bool shapeQueued;
+    private Backdrop.ShapeKey shape;
+
+    private void OnWorkAreaChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() =>
+    {
+        if (IsVisible) Reposition();
+        QueueWindowShape();
+    });
+
+    private void OnUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category is UserPreferenceCategory.Desktop or UserPreferenceCategory.Window)
+            OnWorkAreaChanged(sender, e);
+    }
+
+    /// <summary>Apply the HWND region after the current layout pass (panel size, alignment, DPI).</summary>
+    private void QueueWindowShape()
+    {
+        if (shapeQueued) return;
+        shapeQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            shapeQueued = false;
+            ApplyWindowShape();
+        });
+    }
+
+    /// <summary>
+    /// Region follows the panel plus its shadow margin. It is computed from the layout (window size, Root height and
+    /// alignment), not through the visual tree: the open animation puts a scale/translate on Root and
+    /// TranslatePoint would follow it. The transparent tail above or below the panel is left out, so clicks go through.
+    /// </summary>
+    private void ApplyWindowShape()
+    {
+        if (!IsLoaded || Root.ActualWidth <= 0 || Root.ActualHeight <= 0) return;
+        var height = Math.Min(ActualHeight, Root.ActualHeight + 2 * ShadowMargin);
+        var top = Root.VerticalAlignment == VerticalAlignment.Top ? 0 : ActualHeight - height;
+        Backdrop.SetShape(this, new Rect(0, top, ActualWidth, height), ShadowMargin + 8, ref shape);
     }
 
     private void ClipPanel()
@@ -553,7 +646,7 @@ internal partial class HudWindow : Window
     {
         foreach (var width in new[] { 96.0, 84, 52, 70, 76, 60 })
         {
-            var row = new DockPanel { Height = 32, Margin = new Thickness(16, 0, 16, 0) };
+            var row = new SkeletonRow { Height = 32, Margin = new Thickness(16, 0, 16, 0) };
             var spinner = new ArcSpinner { Margin = new Thickness(2, 0, 12, 0) };
             DockPanel.SetDock(spinner, Dock.Left);
             row.Children.Add(spinner);
@@ -564,11 +657,6 @@ internal partial class HudWindow : Window
             var bar = new Rectangle { Width = width, Height = 8, RadiusX = 3, RadiusY = 3, HorizontalAlignment = HorizontalAlignment.Left };
             bar.SetResourceReference(Shape.FillProperty, "Line2Brush");
             row.Children.Add(bar);
-            row.Loaded += (_, _) =>
-            {
-                if (!Motion.Reduce)
-                    row.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0.55, TimeSpan.FromSeconds(0.8)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
-            };
             Skeleton.Children.Add(row);
         }
     }

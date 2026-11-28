@@ -1,41 +1,43 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using Microsoft.Win32;
 using Nimbus.Core;
 
 namespace Nimbus;
 
 /// <summary>
 /// Notification-area glyph: the offset-N mark in four states — off (outline), checking (outline + sweeping band),
-/// on (filled), problem (filled with a slot cut through the diagonal). State changes morph with a critically damped
-/// spring like the Mac status item; Reduce Motion snaps.
+/// on (filled), problem (filled with a slot cut through the diagonal). Every frame is precomputed and cached
+/// (motion spec §4.6): a state change plays 8 frames at 33 ms, the checking sweep 12 frames at 100 ms.
+/// The sweep stops after 20 s of Checking while the panel is closed (the clock starts with Checking and
+/// is not reset by opening the panel, sleep, or lock), and while the session is locked or the system sleeps.
+/// Reduce Motion shows one still frame per state.
 /// </summary>
 internal sealed class TrayIcon : IDisposable
 {
-    private const double Response = 0.34;
     private readonly NotifyIcon notifyIcon = new();
-    private readonly Timer timer = new() { Interval = 33 };
-    private readonly Stopwatch clock = Stopwatch.StartNew();
-    private readonly Dictionary<string, Icon> cache = new();
+    private readonly Timer timer = new();
+    private readonly Dictionary<MarkParams, Icon> cache = new();
+    private readonly System.Threading.SynchronizationContext? ui = System.Threading.SynchronizationContext.Current;
     private Color ink;
     private int size;
     private MarkState state = MarkState.Off;
-    private MarkParams current = MarkParams.Target(MarkState.Off);
-    private (double Fill, double Outline, double Gap) velocity;
-    private double sweepStart;
-    private double lastTick;
-    private Icon? transient;
+    private MarkParams shown = TrayMotion.Still(MarkState.Off);
+    private MarkParams[]? morph;
+    private int frame;
+    private double? checkingStarted;
+    private bool panelOpen, locked, suspended, disposed;
 
     public event Action? Clicked;
 
     public TrayIcon()
     {
         Measure();
-        notifyIcon.Icon = IconFor(current, cacheable: true);
+        notifyIcon.Icon = IconFor(shown);
         notifyIcon.Text = "Nimbus — выключен";
         notifyIcon.Visible = true;
         notifyIcon.MouseUp += (_, e) =>
@@ -43,103 +45,191 @@ internal sealed class TrayIcon : IDisposable
             if (e.Button is MouseButtons.Left or MouseButtons.Right) Clicked?.Invoke();
         };
         timer.Tick += (_, _) => Tick();
+        SystemEvents.SessionSwitch += OnSessionSwitch;
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
     }
 
     /// <summary>Kept for callers that only know on/off.</summary>
     public void Update(bool isRunning) => Update(isRunning ? MarkState.On : MarkState.Off, isRunning ? "включён" : "выключен");
 
-    public void Update(MarkState next, string status)
+    public void Update(MarkState next, string status, bool userAction = false)
     {
         var text = "Nimbus — " + status;
-        notifyIcon.Text = text.Length > 63 ? text[..63] : text;
-        if (next == state) return;
-        var previous = state;
-        state = next;
-        var now = clock.Elapsed.TotalSeconds;
-        if (next == MarkState.Checking) sweepStart = now;
-        if (previous == MarkState.Checking && current.Band is double band)
+        if (text.Length > 63) text = text[..63];
+        if (notifyIcon.Text != text) notifyIcon.Text = text;
+        var started = SweepCap.StartOf(state, next, userAction, checkingStarted, SecondsNow());
+        if (next == state)
         {
-            // continue the wipe from wherever the sweep band is
-            current = current with { Fill = Math.Max(current.Fill, Math.Min(16, band + MarkGeometry.BandWidth)), Band = null };
-        }
-        if (Theme.ReduceMotion)
-        {
-            timer.Stop();
-            current = MarkParams.Target(next) with { Band = next == MarkState.Checking ? 5 : null };
-            velocity = default;
-            Show(current, cacheable: true);
+            if (started != checkingStarted)
+            {
+                checkingStarted = started;
+                if (morph == null) Gate();
+            }
             return;
         }
-        lastTick = now;
+        checkingStarted = started;
+        state = next;
+        timer.Stop();
+        var from = TrayMotion.LeaveSweep(shown);
+        if (Theme.ReduceMotion)
+        {
+            morph = null;
+            Show(TrayMotion.Still(next));
+            return;
+        }
+        morph = TrayMotion.Morph(from, MarkParams.Target(next) with { Band = null });
+        frame = 0;
+        Show(morph[0]);
+        timer.Interval = TrayMotion.MorphIntervalMs;
         timer.Start();
+    }
+
+    /// <summary>Opening the panel runs the sweep; closing it after the 20 s cap freezes the glyph at once.</summary>
+    public bool PanelOpen
+    {
+        set
+        {
+            if (panelOpen == value) return;
+            panelOpen = value;
+            if (state == MarkState.Checking && morph == null) Gate();
+        }
     }
 
     private void Tick()
     {
-        var now = clock.Elapsed.TotalSeconds;
-        var dt = Math.Clamp(now - lastTick, 0, 0.1);
-        lastTick = now;
-        var target = MarkParams.Target(state);
-        var (fill, vf) = Spring.Step(current.Fill, velocity.Fill, target.Fill, Response, dt);
-        var (outline, vo) = Spring.Step(current.Outline, velocity.Outline, target.Outline, Response, dt);
-        var (gap, vg) = Spring.Step(current.Gap, velocity.Gap, target.Gap, Response, dt);
-        velocity = (vf, vo, vg);
-        double? band = state == MarkState.Checking ? MarkGeometry.Band(now - sweepStart) : null;
-        current = new MarkParams(fill, outline, gap, band);
-        var settled = Spring.Settled(fill, vf, target.Fill) && Spring.Settled(outline, vo, target.Outline, 0.005) && Spring.Settled(gap, vg, target.Gap, 0.005);
-        if (settled)
+        if (morph != null)
         {
-            current = target with { Band = band };
-            velocity = default;
-            if (state != MarkState.Checking)
+            frame++;
+            if (frame < morph.Length) Show(morph[frame]);
+            if (frame < morph.Length - 1) return;
+            morph = null;
+            timer.Stop();
+            if (state == MarkState.Checking)
             {
-                timer.Stop();
-                Show(current, cacheable: true);
-                return;
+                frame = 0;
+                Gate();
             }
-            // steady sweep: quantise the band so the frames come from the cache
-            Show(current with { Band = Math.Round(band!.Value * 2) / 2 }, cacheable: true);
             return;
         }
-        Show(current, cacheable: false);
-    }
-
-    private void Show(MarkParams p, bool cacheable)
-    {
-        var icon = IconFor(p, cacheable);
-        notifyIcon.Icon = icon;
-        if (!cacheable)
+        if (state != MarkState.Checking)
         {
-            transient?.Dispose();
-            transient = icon;
+            timer.Stop();
+            return;
         }
+        if (!SweepCap.ShouldSweep(true, panelOpen, checkingStarted, SecondsNow()))
+        {
+            Gate();
+            return;
+        }
+        frame = (frame + 1) % TrayMotion.SweepFrames;
+        Show(TrayMotion.Sweep(frame));
     }
 
-    private Icon IconFor(MarkParams p, bool cacheable)
+    /// <summary>Runs the checking sweep, or holds the still frame when it must not tick.</summary>
+    private void Gate()
     {
-        if (!cacheable) return Render(size, ink, p);
-        var key = $"{p.Fill:0.##}|{p.Outline:0.##}|{p.Gap:0.##}|{p.Band?.ToString("0.#") ?? "-"}";
-        if (!cache.TryGetValue(key, out var icon))
+        if (disposed || state != MarkState.Checking || morph != null) return;
+        if (locked || suspended || Theme.ReduceMotion || !SweepCap.ShouldSweep(true, panelOpen, checkingStarted, SecondsNow()))
+        {
+            timer.Stop();
+            Show(TrayMotion.Still(MarkState.Checking));
+            return;
+        }
+        if (timer.Enabled) return;
+        Show(TrayMotion.Sweep(frame));
+        timer.Interval = TrayMotion.SweepIntervalMs;
+        timer.Start();
+    }
+
+    private void Show(MarkParams p)
+    {
+        shown = p;
+        var icon = IconFor(p);
+        if (!ReferenceEquals(notifyIcon.Icon, icon)) notifyIcon.Icon = icon;
+    }
+
+    private Icon IconFor(MarkParams p)
+    {
+        p = TrayMotion.Quantize(p);
+        if (!cache.TryGetValue(p, out var icon))
         {
             icon = Render(size, ink, p);
-            cache[key] = icon;
+            cache[p] = icon;
         }
         return icon;
     }
 
-    private void Measure()
+    private bool Measure()
     {
-        size = Math.Max(16, SystemInformation.SmallIconSize.Width);
-        ink = Theme.SystemUsesLightTheme ? Color.FromArgb(0x11, 0x11, 0x11) : Color.White;
+        var nextSize = Math.Max(16, SmallIconSize());
+        var nextInk = Theme.SystemUsesLightTheme ? Color.FromArgb(0x11, 0x11, 0x11) : Color.White;
+        var changed = nextSize != size || nextInk != ink;
+        size = nextSize;
+        ink = nextInk;
+        return changed;
     }
 
-    public void RebuildForTheme()
+    /// <summary>Small icon size at the primary monitor's current DPI (the process is per-monitor aware,
+    /// so SystemInformation.SmallIconSize keeps the DPI the session started with).</summary>
+    private static int SmallIconSize()
     {
-        Measure();
+        try
+        {
+            var monitor = MonitorFromPoint(default, 1 /* MONITOR_DEFAULTTOPRIMARY */);
+            if (GetDpiForMonitor(monitor, 0 /* MDT_EFFECTIVE_DPI */, out var dpi, out _) == 0 && dpi > 0)
+            {
+                var px = GetSystemMetricsForDpi(49 /* SM_CXSMICON */, dpi);
+                if (px > 0) return px;
+            }
+        }
+        catch (Exception e) when (e is EntryPointNotFoundException or DllNotFoundException)
+        {
+        }
+        return SystemInformation.SmallIconSize.Width;
+    }
+
+    public void RebuildForTheme() => Rebuild();
+
+    private void Rebuild()
+    {
+        if (disposed || !Measure()) return;
         var stale = new List<Icon>(cache.Values);
         cache.Clear();
-        Show(current, cacheable: true);
+        Show(shown);
         foreach (var icon in stale) icon.Dispose();
+    }
+
+    private void OnUi(Action action)
+    {
+        if (ui == null) action();
+        else ui.Post(_ => action(), null);
+    }
+
+    private void OnSessionSwitch(object? sender, SessionSwitchEventArgs e)
+    {
+        bool? next = e.Reason switch
+        {
+            SessionSwitchReason.SessionLock or SessionSwitchReason.ConsoleDisconnect or SessionSwitchReason.RemoteDisconnect => true,
+            SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect => false,
+            _ => null,
+        };
+        if (next is bool value) OnUi(() => { locked = value; Gate(); });
+    }
+
+    private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Suspend) OnUi(() => { suspended = true; Gate(); });
+        else if (e.Mode == PowerModes.Resume) OnUi(() => { suspended = false; Gate(); });
+    }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e) => OnUi(Rebuild);
+
+    private void OnUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
+    {
+        // DPI changes arrive as a desktop/window metrics change; Reduce Motion as accessibility/general
+        OnUi(() => { Rebuild(); Gate(); });
     }
 
     private static Icon Render(int size, Color color, MarkParams p)
@@ -196,15 +286,51 @@ internal sealed class TrayIcon : IDisposable
         return path;
     }
 
+    /// <summary>
+    /// Monotonic seconds, including time spent asleep or hibernating (QueryInterruptTime).
+    /// Stopwatch / QPC and QueryUnbiasedInterruptTime would pause during sleep and stretch the cap.
+    /// </summary>
+    private static double SecondsNow()
+    {
+        try
+        {
+            QueryInterruptTime(out var ticks);
+            return ticks / 10_000_000.0;
+        }
+        catch (Exception e) when (e is EntryPointNotFoundException or DllNotFoundException)
+        {
+            return DateTime.UtcNow.Ticks / (double)TimeSpan.TicksPerSecond;
+        }
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern void QueryInterruptTime(out ulong time);
+
     [DllImport("user32.dll")]
     private static extern bool DestroyIcon(IntPtr handle);
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(Point pt, uint flags);
+
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint dpiX, out uint dpiY);
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetricsForDpi(int index, uint dpi);
+
     public void Dispose()
     {
+        if (disposed) return;
+        disposed = true;
+        SystemEvents.SessionSwitch -= OnSessionSwitch;
+        SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+        timer.Stop();
         timer.Dispose();
         notifyIcon.Visible = false;
         notifyIcon.Dispose();
-        transient?.Dispose();
         foreach (var icon in cache.Values) icon.Dispose();
+        cache.Clear();
     }
 }

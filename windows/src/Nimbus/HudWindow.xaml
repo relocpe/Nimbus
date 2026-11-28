@@ -5,8 +5,7 @@
         xmlns:local="clr-namespace:Nimbus"
         Title="Nimbus"
         Width="396"
-        SizeToContent="Height"
-        MaxHeight="760"
+        Height="760"
         WindowStyle="None"
         Background="Transparent"
         ResizeMode="NoResize"
@@ -433,7 +432,7 @@
         </Style>
     </Window.Resources>
 
-    <Grid x:Name="Root" Margin="18">
+    <Grid x:Name="Root" Margin="18" VerticalAlignment="Bottom">
         <!-- shadow on its own layer so text is never rendered through an effect -->
         <Border x:Name="ShadowLayer" CornerRadius="8" Background="{DynamicResource PanelBaseBrush}">
             <!-- the blur is computed once and reused while the panel scales and fades -->
@@ -874,7 +873,7 @@
                                     </Grid>
                                 </DockPanel>
                             </Border>
-                            <Grid Height="340">
+                            <Grid x:Name="LogsPane" Height="340">
                                 <TextBlock Text="{Binding LogsEmptyText}" Style="{StaticResource MonoT3}" FontSize="11" Margin="16,6" VerticalAlignment="Top" Visibility="{Binding LogsEmpty, Converter={StaticResource Vis}}" />
                                 <ListBox x:Name="LogsList" ItemsSource="{Binding VisibleLogRows}" Background="Transparent" BorderThickness="0" Padding="0,2,0,10"
                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel"
