@@ -406,6 +406,7 @@ final class StatusGlyphAnimator: NSObject {
         static let morphInterval: TimeInterval = 0.03
         static let morphLeeway: TimeInterval = 0.005
         static let morphResponse: CGFloat = 0.30
+        static let closedPanelCeiling: TimeInterval = 20
     }
 
     private weak var button: NSStatusBarButton?
@@ -417,16 +418,58 @@ final class StatusGlyphAnimator: NSObject {
     private var sweepIndex = 0
     private var sweepImages = [NSImage?](repeating: nil, count: MarkGeometry.sweepFrames)
     private var restImages: [MarkState: NSImage] = [:]
+    private var panelActive = false
+    private var screenAsleep = false
+    private var wasAnimating = true
+    private var ceilingWork: DispatchWorkItem?
+    private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
+
+    private var animates: Bool {
+        !Motion.reduce && !screenAsleep && !ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
 
     init(button: NSStatusBarButton) {
         self.button = button
         super.init()
         button.image = restImage(.off)
         button.imagePosition = .imageOnly
+        wasAnimating = animates
+        let workspace = NSWorkspace.shared.notificationCenter
+        observe(workspace, NSWorkspace.screensDidSleepNotification) { $0.screenAsleep = true }
+        observe(workspace, NSWorkspace.screensDidWakeNotification) { $0.screenAsleep = false }
+        observe(workspace, NSWorkspace.accessibilityDisplayOptionsDidChangeNotification) { _ in }
+        observe(.default, .NSProcessInfoPowerStateDidChange) { _ in }
     }
 
     deinit {
         timer?.cancel()
+        ceilingWork?.cancel()
+        for observer in observers { observer.center.removeObserver(observer.token) }
+    }
+
+    private func observe(_ center: NotificationCenter, _ name: Notification.Name, _ change: @escaping (StatusGlyphAnimator) -> Void) {
+        let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            change(self)
+            let now = self.animates
+            guard now != self.wasAnimating else { return }
+            self.wasAnimating = now
+            self.begin()
+        }
+        observers.append((center, token))
+    }
+
+    /// While the panel is closed a continuous sweep stops after 20 s and holds a still frame.
+    func setPanelActive(_ active: Bool) {
+        guard active != panelActive else { return }
+        panelActive = active
+        guard state == .checking else { return }
+        if active {
+            cancelCeiling()
+            if timer == nil { begin() }
+        } else if timer != nil {
+            armCeiling()
+        }
     }
 
     func set(_ next: MarkState) {
@@ -443,7 +486,7 @@ final class StatusGlyphAnimator: NSObject {
 
     private func begin() {
         cancelTimer()
-        if Motion.reduce {
+        if !animates {
             current = staticParams(state)
             button?.image = restImage(state)
             return
@@ -532,6 +575,27 @@ final class StatusGlyphAnimator: NSObject {
         schedule(after: 0, every: Timing.sweepInterval, leeway: Timing.sweepLeeway) { [weak self] in
             self?.sweepTick()
         }
+        armCeiling()
+    }
+
+    private func armCeiling() {
+        cancelCeiling()
+        guard !panelActive else { return }
+        let work = DispatchWorkItem { [weak self] in self?.holdSweep() }
+        ceilingWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Timing.closedPanelCeiling, execute: work)
+    }
+
+    private func cancelCeiling() {
+        ceilingWork?.cancel()
+        ceilingWork = nil
+    }
+
+    private func holdSweep() {
+        guard state == .checking else { return }
+        cancelTimer()
+        current = staticParams(.checking)
+        button?.image = restImage(.checking)
     }
 
     private func sweepTick() {
@@ -552,6 +616,7 @@ final class StatusGlyphAnimator: NSObject {
     private func cancelTimer() {
         timer?.cancel()
         timer = nil
+        cancelCeiling()
     }
 }
 
