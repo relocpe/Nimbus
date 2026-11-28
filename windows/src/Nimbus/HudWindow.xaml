@@ -5,8 +5,7 @@
         xmlns:local="clr-namespace:Nimbus"
         Title="Nimbus"
         Width="396"
-        SizeToContent="Height"
-        MaxHeight="760"
+        Height="760"
         WindowStyle="None"
         Background="Transparent"
         ResizeMode="NoResize"
@@ -433,7 +432,7 @@
         </Style>
     </Window.Resources>
 
-    <Grid x:Name="Root" Margin="18">
+    <Grid x:Name="Root" Margin="18" VerticalAlignment="Bottom">
         <!-- shadow on its own layer so text is never rendered through an effect -->
         <Border x:Name="ShadowLayer" CornerRadius="8" Background="{DynamicResource PanelBaseBrush}">
             <!-- the blur is computed once and reused while the panel scales and fades -->

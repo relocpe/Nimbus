@@ -21,6 +21,7 @@ internal partial class HudWindow : Window
 {
     private const double ShadowMargin = 18;
     private const double EdgeGap = 12;
+    private const double MaxWindowHeight = 760;
 
     private readonly HudModel model;
     private readonly DispatcherTimer ticker = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -39,10 +40,11 @@ internal partial class HudWindow : Window
         BuildSkeleton();
         model.PropertyChanged += OnModelChanged;
         Deactivated += (_, _) => { if (!model.PaletteOpen || !IsKeyboardFocusWithin) HideHud(); };
-        SizeChanged += (_, _) =>
+        SizeChanged += (_, _) => { if (IsVisible) Reposition(); };
+        PanelClip.SizeChanged += (_, _) =>
         {
             ClipPanel();
-            if (IsVisible) { Reposition(); UpdateTestBar(); }
+            if (IsVisible) UpdateTestBar();
         };
         PreviewKeyDown += OnPreviewKeyDown;
         PreviewMouseDown += (_, e) =>
@@ -183,7 +185,11 @@ internal partial class HudWindow : Window
         }
     }
 
-    /// <summary>Anchors the panel to the work-area corner next to the taskbar, like a flyout.</summary>
+    /// <summary>
+    /// Anchors the panel to the work-area corner next to the taskbar, like a flyout. The window is as tall as the
+    /// panel can get and the panel is pinned to its taskbar edge, so page changes never move or resize the window
+    /// (the rest is a transparent tail, as on the Mac).
+    /// </summary>
     public void Reposition()
     {
         var cursor = System.Windows.Forms.Control.MousePosition;
@@ -193,8 +199,11 @@ internal partial class HudWindow : Window
         var source = PresentationSource.FromVisual(this);
         var scaleX = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
         var scaleY = source?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
+        Root.VerticalAlignment = work.Top > bounds.Top ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+        var fit = Math.Max(200, Math.Min(MaxWindowHeight, work.Height / scaleY - 2 * EdgeGap + 2 * ShadowMargin));
+        if (Math.Abs(Height - fit) > 0.5) Height = fit;
         var width = ActualWidth > 0 ? ActualWidth : Width;
-        var height = ActualHeight > 0 ? ActualHeight : 400;
+        var height = Height;
         var inset = EdgeGap - ShadowMargin;
 
         double left = work.Right / scaleX - width - inset;
