@@ -233,4 +233,98 @@ public class PanelPlacementTests
         var (_, area) = PanelPlacement.Resolve(Screen, work, ScreenEdge.Bottom, true, 48, 48);
         Assert.Equal(work, area);
     }
+
+    private static readonly PixelRect[] SecondaryBounds =
+    {
+        // a second display whose origin is not (0,0): to the right, to the left, or above
+        new(1920, 0, 3840, 1080),
+        new(-1920, 0, 0, 1080),
+        new(0, -1080, 1920, 0),
+        new(0, -1440, 1920, 0),
+        new(-1920, -1080, 0, 0),
+        new(-1920, -1440, 0, 0),
+    };
+
+    public static IEnumerable<object[]> SecondaryMonitors()
+    {
+        foreach (var bounds in SecondaryBounds)
+        foreach (var edge in Enum.GetValues<ScreenEdge>())
+            yield return new object[] { bounds, edge, 72 };
+    }
+
+    public static IEnumerable<object[]> SecondaryScreens()
+    {
+        foreach (var bounds in SecondaryBounds)
+            yield return new object[] { bounds };
+    }
+
+    [Theory]
+    [MemberData(nameof(SecondaryMonitors))]
+    public void InfersTheTaskbarSideOnASecondaryMonitor(PixelRect bounds, ScreenEdge edge, int thickness)
+    {
+        var work = Inset(bounds, edge, thickness);
+        Assert.Equal(edge, PanelPlacement.Infer(bounds, work));
+        var (resolved, area) = PanelPlacement.Resolve(bounds, work, null, false, 0, 48);
+        Assert.Equal(edge, resolved);
+        Assert.Equal(work, area);
+        AssertInsideAndPinned(bounds, area, edge, thickness);
+    }
+
+    [Theory]
+    [MemberData(nameof(SecondaryMonitors))]
+    public void AutoHideInsetsTheWorkAreaOnASecondaryMonitor(PixelRect bounds, ScreenEdge edge, int thickness)
+    {
+        var (resolved, area) = PanelPlacement.Resolve(bounds, bounds, edge, true, thickness, 48);
+        Assert.Equal(edge, resolved);
+        AssertInsideAndPinned(bounds, area, edge, thickness);
+    }
+
+    [Theory]
+    [MemberData(nameof(SecondaryMonitors))]
+    public void ACollapsedAutoHideTaskbarUsesTheFallbackOnASecondaryMonitor(PixelRect bounds, ScreenEdge edge, int _)
+    {
+        var (resolved, area) = PanelPlacement.Resolve(bounds, bounds, edge, true, 2, 72);
+        Assert.Equal(edge, resolved);
+        AssertInsideAndPinned(bounds, area, edge, 72);
+    }
+
+    [Theory]
+    [MemberData(nameof(SecondaryScreens))]
+    public void AFullWorkAreaOnASecondaryMonitorIsTheBottomEdge(PixelRect bounds)
+    {
+        Assert.Equal(ScreenEdge.Bottom, PanelPlacement.Infer(bounds, bounds));
+        var (resolved, area) = PanelPlacement.Resolve(bounds, bounds, null, false, 0, 48);
+        Assert.Equal(ScreenEdge.Bottom, resolved);
+        Assert.Equal(bounds, area);
+    }
+
+    [Fact]
+    public void ShellEdgeWinsOverInferenceOnASecondaryMonitor()
+    {
+        var bounds = new PixelRect(-1920, -1440, 0, 0);
+        var work = Inset(bounds, ScreenEdge.Bottom, 40);
+        Assert.Equal((ScreenEdge.Top, work), PanelPlacement.Resolve(bounds, work, ScreenEdge.Top, false, 40, 48));
+    }
+
+    private static PixelRect Inset(PixelRect bounds, ScreenEdge edge, int thickness) => edge switch
+    {
+        ScreenEdge.Top => bounds with { Top = bounds.Top + thickness },
+        ScreenEdge.Left => bounds with { Left = bounds.Left + thickness },
+        ScreenEdge.Right => bounds with { Right = bounds.Right - thickness },
+        _ => bounds with { Bottom = bounds.Bottom - thickness },
+    };
+
+    /// <summary>The resolved work area stays inside the monitor and is inset only on the taskbar's side.</summary>
+    private static void AssertInsideAndPinned(PixelRect bounds, PixelRect area, ScreenEdge edge, int thickness)
+    {
+        Assert.InRange(area.Left, bounds.Left, bounds.Right);
+        Assert.InRange(area.Right, bounds.Left, bounds.Right);
+        Assert.InRange(area.Top, bounds.Top, bounds.Bottom);
+        Assert.InRange(area.Bottom, bounds.Top, bounds.Bottom);
+        Assert.True(area.Width > 0 && area.Height > 0);
+        Assert.Equal(edge == ScreenEdge.Left ? bounds.Left + thickness : bounds.Left, area.Left);
+        Assert.Equal(edge == ScreenEdge.Top ? bounds.Top + thickness : bounds.Top, area.Top);
+        Assert.Equal(edge == ScreenEdge.Right ? bounds.Right - thickness : bounds.Right, area.Right);
+        Assert.Equal(edge == ScreenEdge.Bottom ? bounds.Bottom - thickness : bounds.Bottom, area.Bottom);
+    }
 }
