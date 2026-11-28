@@ -424,7 +424,7 @@ final class StatusGlyphAnimator: NSObject {
     private var screenAsleep = false
     private var wasAnimating = true
     private var ceilingWork: DispatchWorkItem?
-    private var sweepHeld = false
+    private var checkingStarted: TimeInterval?
     private var debounceWork: DispatchWorkItem?
     private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
     private var windowObservation: NSKeyValueObservation?
@@ -512,16 +512,17 @@ final class StatusGlyphAnimator: NSObject {
         observers.append((center, token))
     }
 
-    /// While the panel is closed a continuous sweep stops after 20 s and holds a still frame
-    /// until the glyph leaves `checking`. Opening the panel does not restart it.
+    /// The 20 s cap is counted from the start of `checking`. Opening the panel runs the sweep;
+    /// closing it after the cap freezes the glyph immediately.
     func setPanelActive(_ active: Bool) {
         bindOcclusion()
         guard active != panelActive else { return }
         panelActive = active
-        guard state == .checking, !sweepHeld else { return }
+        guard state == .checking else { return }
         if active {
             cancelCeiling()
-        } else if timer != nil {
+            if shouldSweep, timer == nil { startSweep() }
+        } else {
             armCeiling()
         }
     }
@@ -530,8 +531,8 @@ final class StatusGlyphAnimator: NSObject {
     /// A user-started checking (`debounceChecking` false) also releases a held sweep, even if the state is unchanged.
     func set(_ next: MarkState, debounceChecking: Bool = false) {
         if next != .checking || next == state { cancelDebounce() }
-        if next == .checking, !debounceChecking, sweepHeld {
-            sweepHeld = false
+        if next == .checking, !debounceChecking {
+            markCheckingStart()
             if next == state {
                 begin()
                 return
@@ -561,7 +562,12 @@ final class StatusGlyphAnimator: NSObject {
     private func apply(_ next: MarkState) {
         let previous = state
         state = next
-        sweepHeld = false
+        if next == .checking {
+            markCheckingStart()
+        } else {
+            checkingStarted = nil
+            cancelCeiling()
+        }
         if previous == .checking, let band = current.band {
             // continue the wipe from where the sweep band currently is
             current.fill = max(current.fill, min(16, band + 6))
@@ -581,7 +587,7 @@ final class StatusGlyphAnimator: NSObject {
         let target = MarkParams.target(state)
         if isSettled(current, at: target) {
             current = target
-            if state == .checking, !sweepHeld {
+            if shouldSweep {
                 startSweep()
             } else if state == .checking {
                 current = staticParams(.checking)
@@ -636,7 +642,7 @@ final class StatusGlyphAnimator: NSObject {
                 band: nil
             )
             if k == last, state == .checking {
-                if sweepHeld {
+                if isCapped, !panelActive {
                     params.band = 5
                     frames.append((params, restImage(.checking)))
                 } else {
@@ -665,13 +671,31 @@ final class StatusGlyphAnimator: NSObject {
         guard morphIndex == morphFrames.count else { return }
         morphFrames = []
         cancelTimer()
-        if state == .checking, !sweepHeld {
+        if shouldSweep {
             startSweep(from: 1, after: Timing.sweepInterval)
         }
     }
 
+    private var isCapped: Bool {
+        guard state == .checking, let start = checkingStarted else { return false }
+        return now() - start >= Timing.closedPanelCeiling
+    }
+
+    private var shouldSweep: Bool {
+        state == .checking && animates && (panelActive || !isCapped)
+    }
+
+    private func now() -> TimeInterval {
+        Date().timeIntervalSinceReferenceDate
+    }
+
+    private func markCheckingStart() {
+        checkingStarted = now()
+        cancelCeiling()
+    }
+
     private func startSweep(from index: Int = 0, after delay: TimeInterval = 0) {
-        guard !sweepHeld else { return }
+        guard shouldSweep else { return }
         sweepIndex = index
         schedule(after: delay, every: Timing.sweepInterval, leeway: Timing.sweepLeeway) { [weak self] in
             self?.sweepTick()
@@ -681,10 +705,15 @@ final class StatusGlyphAnimator: NSObject {
 
     private func armCeiling() {
         cancelCeiling()
-        guard !panelActive else { return }
+        guard !panelActive, state == .checking else { return }
+        let remaining = Timing.closedPanelCeiling - (now() - (checkingStarted ?? now()))
+        if remaining <= 0 {
+            holdSweep()
+            return
+        }
         let work = DispatchWorkItem { [weak self] in self?.holdSweep() }
         ceilingWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Timing.closedPanelCeiling, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + remaining, execute: work)
     }
 
     private func cancelCeiling() {
@@ -693,8 +722,7 @@ final class StatusGlyphAnimator: NSObject {
     }
 
     private func holdSweep() {
-        guard state == .checking else { return }
-        sweepHeld = true
+        guard state == .checking, !panelActive else { return }
         cancelTimer()
         current = staticParams(.checking)
         button?.image = restImage(.checking)
