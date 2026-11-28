@@ -422,6 +422,7 @@ final class StatusGlyphAnimator: NSObject {
     private var restImages: [MarkState: NSImage] = [:]
     private var panelActive = false
     private var screenAsleep = false
+    private var systemAsleep = false
     private var wasAnimating = true
     private var ceilingWork: DispatchWorkItem?
     private var checkingStarted: TimeInterval?
@@ -436,7 +437,7 @@ final class StatusGlyphAnimator: NSObject {
     }
 
     private var animates: Bool {
-        !Motion.reduce && !screenAsleep && !ProcessInfo.processInfo.isLowPowerModeEnabled && !occluded
+        !Motion.reduce && !screenAsleep && !systemAsleep && !ProcessInfo.processInfo.isLowPowerModeEnabled && !occluded
     }
 
     init(button: NSStatusBarButton) {
@@ -447,6 +448,8 @@ final class StatusGlyphAnimator: NSObject {
         let workspace = NSWorkspace.shared.notificationCenter
         observe(workspace, NSWorkspace.screensDidSleepNotification) { $0.screenAsleep = true }
         observe(workspace, NSWorkspace.screensDidWakeNotification) { $0.screenAsleep = false }
+        observe(workspace, NSWorkspace.willSleepNotification) { $0.systemAsleep = true }
+        observe(workspace, NSWorkspace.didWakeNotification) { $0.systemAsleep = false }
         observe(workspace, NSWorkspace.accessibilityDisplayOptionsDidChangeNotification) { _ in }
         observe(.default, .NSProcessInfoPowerStateDidChange) { _ in }
         watchButtonWindow()
