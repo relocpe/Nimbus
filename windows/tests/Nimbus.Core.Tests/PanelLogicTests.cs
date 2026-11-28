@@ -182,3 +182,55 @@ public class MarkTests
     public void Phase(bool running, bool busy, bool? intent, bool testing, bool bad, bool checking, MarkState expected) =>
         Assert.Equal(expected, PanelPhase.Resolve(running, busy, intent, testing, bad, checking));
 }
+
+public class PanelPlacementTests
+{
+    private static readonly PixelRect Screen = new(0, 0, 1920, 1080);
+
+    [Theory]
+    [InlineData(0, 0, 1920, 1040, ScreenEdge.Bottom)]
+    [InlineData(0, 40, 1920, 1080, ScreenEdge.Top)]
+    [InlineData(60, 0, 1920, 1080, ScreenEdge.Left)]
+    [InlineData(0, 0, 1860, 1080, ScreenEdge.Right)]
+    [InlineData(0, 0, 1920, 1080, ScreenEdge.Bottom)]
+    public void SideIsInferredFromTheWorkArea(int l, int t, int r, int b, ScreenEdge expected)
+    {
+        var work = new PixelRect(l, t, r, b);
+        Assert.Equal(expected, PanelPlacement.Infer(Screen, work));
+        Assert.Equal((expected, work), PanelPlacement.Resolve(Screen, work, null, false, 0, 48));
+    }
+
+    [Fact]
+    public void ShellEdgeWinsOverInference()
+    {
+        var work = new PixelRect(0, 0, 1920, 1040);
+        Assert.Equal((ScreenEdge.Top, work), PanelPlacement.Resolve(Screen, work, ScreenEdge.Top, false, 40, 48));
+    }
+
+    [Theory]
+    [InlineData(ScreenEdge.Bottom, 72, 0, 0, 1920, 1008)]
+    [InlineData(ScreenEdge.Top, 72, 0, 72, 1920, 1080)]
+    [InlineData(ScreenEdge.Left, 72, 72, 0, 1920, 1080)]
+    [InlineData(ScreenEdge.Right, 72, 0, 0, 1848, 1080)]
+    public void AutoHideTakesTheTaskbarOffItsSide(ScreenEdge edge, int thickness, int l, int t, int r, int b)
+    {
+        var (resolved, work) = PanelPlacement.Resolve(Screen, Screen, edge, true, thickness, 48);
+        Assert.Equal(edge, resolved);
+        Assert.Equal(new PixelRect(l, t, r, b), work);
+    }
+
+    [Fact]
+    public void ACollapsedAutoHideTaskbarUsesTheFallbackThickness()
+    {
+        var (_, work) = PanelPlacement.Resolve(Screen, Screen, ScreenEdge.Bottom, true, 2, 72);
+        Assert.Equal(new PixelRect(0, 0, 1920, 1008), work);
+    }
+
+    [Fact]
+    public void AutoHideNeverGrowsTheWorkArea()
+    {
+        var work = new PixelRect(0, 0, 1920, 1000);
+        var (_, area) = PanelPlacement.Resolve(Screen, work, ScreenEdge.Bottom, true, 48, 48);
+        Assert.Equal(work, area);
+    }
+}
