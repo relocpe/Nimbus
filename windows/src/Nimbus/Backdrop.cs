@@ -54,8 +54,10 @@ internal static class Backdrop
     /// successful SetWindowRgn the system owns the HRGN and it must not be deleted.
     /// A layered window is left alone: UpdateLayeredWindow already hit-tests by per-pixel alpha, so the
     /// transparent tail does not eat clicks, and a region would fight that path and can clip the shadow.
+    /// <paramref name="last"/> remembers the applied rectangle (pixels, radius, HWND): SetWindowRgn with redraw
+    /// makes DWM repaint the window, so an unchanged region is skipped.
     /// </summary>
-    public static void SetShape(Window window, Rect area, double cornerRadius)
+    public static void SetShape(Window window, Rect area, double cornerRadius, ref ShapeKey last)
     {
         var hwnd = new WindowInteropHelper(window).Handle;
         if (hwnd == IntPtr.Zero) return;
@@ -72,10 +74,16 @@ internal static class Backdrop
         if (right <= left || bottom <= top) return;
 
         var diameter = Math.Max(0, (int)Math.Round(cornerRadius * 2 * Math.Min(scaleX, scaleY)));
+        var key = new ShapeKey(hwnd, left, top, right, bottom, diameter);
+        if (key == last) return;
         var region = CreateRoundRectRgn(left, top, right, bottom, diameter, diameter);
         if (region == IntPtr.Zero) return;
         if (SetWindowRgn(hwnd, region, true) == 0) DeleteObject(region);
+        else last = key;
     }
+
+    /// <summary>The last region applied, in device pixels; an identical one is not applied again.</summary>
+    public readonly record struct ShapeKey(IntPtr Hwnd, int Left, int Top, int Right, int Bottom, int Diameter);
 
     private static void Set(IntPtr hwnd, int attribute, int value)
     {

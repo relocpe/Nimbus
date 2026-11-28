@@ -235,6 +235,7 @@ internal partial class HudWindow : Window
     }
 
     private bool shapeQueued;
+    private Backdrop.ShapeKey shape;
 
     private void OnWorkAreaChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() =>
     {
@@ -270,7 +271,7 @@ internal partial class HudWindow : Window
         if (!IsLoaded || Root.ActualWidth <= 0 || Root.ActualHeight <= 0) return;
         var height = Math.Min(ActualHeight, Root.ActualHeight + 2 * ShadowMargin);
         var top = Root.VerticalAlignment == VerticalAlignment.Top ? 0 : ActualHeight - height;
-        Backdrop.SetShape(this, new Rect(0, top, ActualWidth, height), ShadowMargin + 8);
+        Backdrop.SetShape(this, new Rect(0, top, ActualWidth, height), ShadowMargin + 8, ref shape);
     }
 
     private void ClipPanel()
