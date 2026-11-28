@@ -23,6 +23,7 @@ internal partial class HudWindow : Window
     private const double ShadowMargin = 18;
     private const double EdgeGap = 12;
     private const double MaxWindowHeight = 760;
+    private const double DefaultTaskbarThickness = 48;
 
     private readonly HudModel model;
     private readonly DispatcherTimer ticker = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -195,30 +196,29 @@ internal partial class HudWindow : Window
 
     private void StopAmbient() => Ambient.SetPaused(this, true);
 
-    private static bool TaskbarOnTop
-    {
-        get
-        {
-            var screen = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Control.MousePosition);
-            return screen.WorkingArea.Top > screen.Bounds.Top;
-        }
-    }
+    private ScreenEdge taskbarEdge = ScreenEdge.Bottom;
+
+    private bool TaskbarOnTop => taskbarEdge == ScreenEdge.Top;
 
     /// <summary>
-    /// Anchors the panel to the work-area corner next to the taskbar, like a flyout. The window is as tall as the
-    /// panel can get and the panel is pinned to its taskbar edge, so page changes never move or resize the window
-    /// (the rest is a transparent tail, as on the Mac).
+    /// Anchors the panel to the work-area corner next to the taskbar, like a flyout. The monitor is the one with
+    /// the notification area (the shell's taskbar), not the one under the cursor, so a second instance or an
+    /// autostart opens next to the tray. With an auto-hide taskbar the work area is the whole screen and the
+    /// taskbar's thickness is taken off its side here. The window is as tall as the panel can get and the panel is
+    /// pinned to its taskbar edge, so page changes never move or resize the window (the rest is a transparent tail).
     /// </summary>
     public void Reposition()
     {
-        var cursor = System.Windows.Forms.Control.MousePosition;
-        var screen = System.Windows.Forms.Screen.FromPoint(cursor);
-        var work = screen.WorkingArea;
-        var bounds = screen.Bounds;
+        var bar = TaskbarInfo.Query();
+        var screen = TaskbarInfo.ScreenOf(bar);
         var source = PresentationSource.FromVisual(this);
         var scaleX = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
         var scaleY = source?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
-        Root.VerticalAlignment = work.Top > bounds.Top ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+        var (edge, work) = PanelPlacement.Resolve(
+            ToPixelRect(screen.Bounds), ToPixelRect(screen.WorkingArea),
+            bar?.Edge, bar?.AutoHide ?? false, bar?.Thickness ?? 0, (int)Math.Round(DefaultTaskbarThickness * scaleY));
+        taskbarEdge = edge;
+        Root.VerticalAlignment = edge == ScreenEdge.Top ? VerticalAlignment.Top : VerticalAlignment.Bottom;
         var fit = Math.Max(200, Math.Min(MaxWindowHeight, work.Height / scaleY - 2 * EdgeGap + 2 * ShadowMargin));
         if (Math.Abs(Height - fit) > 0.5) Height = fit;
         var width = ActualWidth > 0 ? ActualWidth : Width;
@@ -227,12 +227,14 @@ internal partial class HudWindow : Window
 
         double left = work.Right / scaleX - width - inset;
         double top = work.Bottom / scaleY - height - inset;
-        if (work.Top > bounds.Top) top = work.Top / scaleY + inset;
-        if (work.Left > bounds.Left) left = work.Left / scaleX + inset;
+        if (edge == ScreenEdge.Top) top = work.Top / scaleY + inset;
+        if (edge == ScreenEdge.Left) left = work.Left / scaleX + inset;
         Left = Math.Max(work.Left / scaleX - ShadowMargin, left);
         Top = Math.Max(work.Top / scaleY - ShadowMargin, top);
         QueueWindowShape();
     }
+
+    private static PixelRect ToPixelRect(System.Drawing.Rectangle r) => new(r.Left, r.Top, r.Right, r.Bottom);
 
     private bool shapeQueued;
     private Backdrop.ShapeKey shape;
