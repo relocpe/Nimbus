@@ -12,6 +12,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using Nimbus.Core;
 
 namespace Nimbus;
@@ -40,11 +41,28 @@ internal partial class HudWindow : Window
         BuildSkeleton();
         model.PropertyChanged += OnModelChanged;
         Deactivated += (_, _) => { if (!model.PaletteOpen || !IsKeyboardFocusWithin) HideHud(); };
-        SizeChanged += (_, _) => { if (IsVisible) Reposition(); };
+        SizeChanged += (_, _) =>
+        {
+            if (IsVisible) Reposition();
+            QueueWindowShape();
+        };
         PanelClip.SizeChanged += (_, _) =>
         {
             ClipPanel();
             if (IsVisible) UpdateTestBar();
+            QueueWindowShape();
+        };
+        DpiChanged += (_, _) =>
+        {
+            if (IsVisible) Reposition();
+            QueueWindowShape();
+        };
+        SystemEvents.DisplaySettingsChanged += OnWorkAreaChanged;
+        SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+        Closed += (_, _) =>
+        {
+            SystemEvents.DisplaySettingsChanged -= OnWorkAreaChanged;
+            SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         };
         PreviewKeyDown += OnPreviewKeyDown;
         PreviewMouseDown += (_, e) =>
@@ -61,6 +79,7 @@ internal partial class HudWindow : Window
         Loaded += (_, _) =>
         {
             ClipPanel();
+            QueueWindowShape();
             UpdateGutter();
             if (model.PaletteOpen) ShowPalette(animate: false);
             if (model.Page == HudPage.Diagnostics) ResolveDiagnostics(animate: false);
@@ -212,6 +231,45 @@ internal partial class HudWindow : Window
         if (work.Left > bounds.Left) left = work.Left / scaleX + inset;
         Left = Math.Max(work.Left / scaleX - ShadowMargin, left);
         Top = Math.Max(work.Top / scaleY - ShadowMargin, top);
+        QueueWindowShape();
+    }
+
+    private bool shapeQueued;
+
+    private void OnWorkAreaChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() =>
+    {
+        if (IsVisible) Reposition();
+        QueueWindowShape();
+    });
+
+    private void OnUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category is UserPreferenceCategory.Desktop or UserPreferenceCategory.Window)
+            OnWorkAreaChanged(sender, e);
+    }
+
+    /// <summary>Apply the HWND region after the current layout pass (panel size, alignment, DPI).</summary>
+    private void QueueWindowShape()
+    {
+        if (shapeQueued) return;
+        shapeQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            shapeQueued = false;
+            ApplyWindowShape();
+        });
+    }
+
+    /// <summary>
+    /// Region follows the panel plus its shadow margin, rounded as an outset of the 8 px corner.
+    /// The transparent tail above or below the panel is left out, so clicks go through.
+    /// </summary>
+    private void ApplyWindowShape()
+    {
+        if (!IsLoaded || Root.ActualWidth <= 0 || Root.ActualHeight <= 0) return;
+        var origin = Root.TranslatePoint(new Point(-ShadowMargin, -ShadowMargin), this);
+        var area = new Rect(origin, new Size(Root.ActualWidth + 2 * ShadowMargin, Root.ActualHeight + 2 * ShadowMargin));
+        Backdrop.SetShape(this, area, ShadowMargin + 8);
     }
 
     private void ClipPanel()
