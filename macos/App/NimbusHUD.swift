@@ -1176,28 +1176,46 @@ struct MetaText: View {
 struct UptimeText: View {
     let started: Date?
     let running: Bool
+    @Environment(\.panelActive) private var panelActive
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            Text(running ? (started.map { EngineClock.format(context.date.timeIntervalSince($0)) } ?? "—") : "—")
-                .font(NB.mono(11))
-                .foregroundStyle(NB.t3)
-                .monospacedDigit()
+        if panelActive {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                clock(now: context.date)
+            }
+        } else {
+            clock(now: Date())
         }
+    }
+
+    private func clock(now: Date) -> some View {
+        Text(running ? (started.map { EngineClock.format(now.timeIntervalSince($0)) } ?? "—") : "—")
+            .font(NB.mono(11))
+            .foregroundStyle(NB.t3)
+            .monospacedDigit()
     }
 }
 
 struct SinceText: View {
     let date: Date?
     let checking: Bool
+    @Environment(\.panelActive) private var panelActive
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            Text(label(now: context.date))
-                .font(NB.mono(11))
-                .foregroundStyle(NB.t3)
-                .lineLimit(1)
+        if panelActive {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                text(now: context.date)
+            }
+        } else {
+            text(now: Date())
         }
+    }
+
+    private func text(now: Date) -> some View {
+        Text(label(now: now))
+            .font(NB.mono(11))
+            .foregroundStyle(NB.t3)
+            .lineLimit(1)
     }
 
     private func label(now: Date) -> String {

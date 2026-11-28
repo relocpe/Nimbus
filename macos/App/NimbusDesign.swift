@@ -334,10 +334,11 @@ struct MarkView: View {
     var color: Color = NB.t1
 
     @State private var sweepStart = Date().timeIntervalSinceReferenceDate
+    @Environment(\.panelActive) private var panelActive
 
     var body: some View {
         let target = MarkParams.target(state)
-        TimelineView(.animation(minimumInterval: nil, paused: state != .checking || Motion.reduce)) { timeline in
+        TimelineView(.animation(minimumInterval: nil, paused: state != .checking || Motion.reduce || !panelActive)) { timeline in
             let now = timeline.date.timeIntervalSinceReferenceDate
             let band: CGFloat? = state == .checking ? (Motion.reduce ? 5 : MarkGeometry.band(at: now, start: sweepStart)) : nil
             MarkShapeView(fill: target.fill, outline: target.outline, gap: target.gap, band: band, color: color)
@@ -889,8 +890,10 @@ private struct BarShape: Shape {
 
 /// Small arc spinner used while a diagnostic check is running.
 struct ArcSpinner: View {
+    @Environment(\.panelActive) private var panelActive
+
     var body: some View {
-        TimelineView(.animation(minimumInterval: nil, paused: Motion.reduce)) { t in
+        TimelineView(.animation(minimumInterval: nil, paused: Motion.reduce || !panelActive)) { t in
             let angle = Motion.reduce ? 0 : (t.date.timeIntervalSinceReferenceDate * 480).truncatingRemainder(dividingBy: 360)
             ZStack {
                 Circle().stroke(NB.line2, lineWidth: 1.5)
