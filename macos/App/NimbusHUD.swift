@@ -2152,21 +2152,16 @@ struct SkeletonRow: View {
             Spacer()
             RoundedRectangle(cornerRadius: 3).fill(NB.line).frame(width: 64, height: 8)
         }
-        .opacity(dim ? 0.55 : 1)
+        .opacity(panelActive && dim ? 0.55 : 1)
         .padding(.horizontal, 10)
         .frame(height: 32)
         .padding(.horizontal, 6)
-        .onAppear { restartPulse() }
-        .onChange(of: panelActive) { _, _ in restartPulse() }
+        .id(panelActive)
+        .onAppear { startPulse() }
     }
 
-    private func restartPulse() {
-        guard panelActive, !Motion.reduce else {
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) { dim = false }
-            return
-        }
+    private func startPulse() {
+        guard panelActive, !Motion.reduce else { return }
         withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { dim = true }
     }
 }
