@@ -279,15 +279,29 @@ enum MarkGeometry {
 
     /// Template image for the menu bar (macOS tints it for light/dark/highlighted bars).
     static func templateImage(_ params: MarkParams, pointSize: CGFloat = 16) -> NSImage {
-        let image = NSImage(size: NSSize(width: pointSize, height: pointSize), flipped: true) { rect in
-            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            let inset: CGFloat = pointSize * 0.03
-            draw(in: ctx, rect: rect.insetBy(dx: inset, dy: inset), color: NSColor.black.cgColor, params: params)
-            return true
+        let image = NSImage(size: NSSize(width: pointSize, height: pointSize))
+        for scale in [1, 2] as [CGFloat] {
+            if let rep = bitmapRep(params, pointSize: pointSize, scale: scale) { image.addRepresentation(rep) }
         }
         image.isTemplate = true
         image.accessibilityDescription = "Nimbus"
         return image
+    }
+
+    private static func bitmapRep(_ params: MarkParams, pointSize: CGFloat, scale: CGFloat) -> NSBitmapImageRep? {
+        let pixels = Int((pointSize * scale).rounded())
+        guard let ctx = CGContext(
+            data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        ctx.translateBy(x: 0, y: CGFloat(pixels))
+        ctx.scaleBy(x: 1, y: -1)
+        let rect = CGRect(x: 0, y: 0, width: pixels, height: pixels)
+        draw(in: ctx, rect: rect.insetBy(dx: rect.width * 0.03, dy: rect.height * 0.03), color: CGColor(gray: 0, alpha: 1), params: params)
+        guard let cgImage = ctx.makeImage() else { return nil }
+        let rep = NSBitmapImageRep(cgImage: cgImage)
+        rep.size = NSSize(width: pointSize, height: pointSize)
+        return rep
     }
 }
 
