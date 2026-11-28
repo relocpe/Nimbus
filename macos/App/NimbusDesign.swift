@@ -1,6 +1,11 @@
 import AppKit
 import QuartzCore
 import SwiftUI
+#if canImport(Darwin)
+import Darwin
+#else
+import Glibc
+#endif
 
 // Nimbus design system: colors, the offset-N mark, motion and small controls.
 // Dark first, 1 px hairlines, 8 pt grid, one accent. Icon sources are in docs/brand.
@@ -397,6 +402,24 @@ private struct MarkShapeView: View, Animatable {
     }
 }
 
+enum MotionClock {
+    static var now: () -> TimeInterval = continuousSeconds
+    static var cap: TimeInterval = 20
+
+    static func continuousSeconds() -> TimeInterval {
+        #if canImport(Darwin)
+        var info = mach_timebase_info_data_t()
+        mach_timebase_info(&info)
+        let nanos = mach_continuous_time() * UInt64(info.numer) / UInt64(info.denom)
+        return TimeInterval(nanos) / 1_000_000_000
+        #else
+        var ts = timespec()
+        clock_gettime(CLOCK_MONOTONIC_RAW, &ts)
+        return TimeInterval(ts.tv_sec) + TimeInterval(ts.tv_nsec) / 1_000_000_000
+        #endif
+    }
+}
+
 /// Drives the menu-bar glyph from prerendered frames: an 8-frame morph between states and a
 /// 12-frame sweep while checking. A timer only exists while a morph or the sweep is running.
 final class StatusGlyphAnimator: NSObject {
@@ -407,7 +430,7 @@ final class StatusGlyphAnimator: NSObject {
         static let morphInterval: TimeInterval = 0.03
         static let morphLeeway: TimeInterval = 0.005
         static let morphResponse: CGFloat = 0.30
-        static let closedPanelCeiling: TimeInterval = 20
+        static var closedPanelCeiling: TimeInterval { MotionClock.cap }
         static let checkingDebounce: TimeInterval = 0.25
     }
 
@@ -689,7 +712,7 @@ final class StatusGlyphAnimator: NSObject {
     }
 
     private func now() -> TimeInterval {
-        Date().timeIntervalSinceReferenceDate
+        MotionClock.now()
     }
 
     private func markCheckingStart() {
