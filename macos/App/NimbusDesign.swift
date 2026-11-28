@@ -428,8 +428,12 @@ final class StatusGlyphAnimator: NSObject {
     private var debounceWork: DispatchWorkItem?
     private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
 
+    private var occluded: Bool {
+        button?.window?.occlusionState.contains(.visible) == false
+    }
+
     private var animates: Bool {
-        !Motion.reduce && !screenAsleep && !ProcessInfo.processInfo.isLowPowerModeEnabled
+        !Motion.reduce && !screenAsleep && !ProcessInfo.processInfo.isLowPowerModeEnabled && !occluded
     }
 
     init(button: NSStatusBarButton) {
@@ -443,6 +447,7 @@ final class StatusGlyphAnimator: NSObject {
         observe(workspace, NSWorkspace.screensDidWakeNotification) { $0.screenAsleep = false }
         observe(workspace, NSWorkspace.accessibilityDisplayOptionsDidChangeNotification) { _ in }
         observe(.default, .NSProcessInfoPowerStateDidChange) { _ in }
+        observe(.default, NSWindow.didChangeOcclusionStateNotification) { _ in }
     }
 
     deinit {
