@@ -168,6 +168,11 @@ internal sealed class MarkView : FrameworkElement
         Height = 16;
         Unloaded += (_, _) => Unhook();
         Loaded += (_, _) => Retarget();
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible) Retarget();
+            else Unhook();
+        };
     }
 
     public MarkState State { get => (MarkState)GetValue(StateProperty); set => SetValue(StateProperty, value); }
@@ -178,7 +183,7 @@ internal sealed class MarkView : FrameworkElement
         var now = clock.Elapsed.TotalSeconds;
         if (State == MarkState.Checking) sweepStart = now;
         else if (current.Band is double band) current = current with { Fill = Math.Max(current.Fill, Math.Min(16, band + MarkGeometry.BandWidth)), Band = null };
-        if (Motion.Reduce || !IsLoaded)
+        if (Motion.Reduce || !IsVisible)
         {
             current = MarkParams.Target(State) with { Band = State == MarkState.Checking ? 5 : null };
             velocity = default;
