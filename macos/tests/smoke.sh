@@ -16,11 +16,53 @@ now() { date +%s; }
 # osascript with a hard timeout: a missing permission must not hang the job
 ax() { perl -e 'alarm shift; exec @ARGV' 25 /usr/bin/osascript "$@" 2>>"$OUT/osascript-errors.log"; }
 
-rect_of_item() {
-  ax -e 'tell application "System Events" to tell process "Nimbus" to tell menu bar 2 to return (position of menu bar item 1) & (size of menu bar item 1)' | tr -d ' \r'
+# Where the status item is. macOS 26 no longer lists it under "menu bar 2" of the app, so try the
+# accessibility tree first and fall back to diffing the menu bar strip taken before the launch.
+rect_ax() {
+  local r
+  r=$(ax -e 'tell application "System Events" to tell process "Nimbus" to tell menu bar 2 to return (position of menu bar item 1) & (size of menu bar item 1)' | tr -d ' \r')
+  [ -n "$r" ] || r=$(ax -e 'tell application "System Events" to tell process "ControlCenter" to tell menu bar 1 to return (position of (first menu bar item whose description contains "Nimbus")) & (size of (first menu bar item whose description contains "Nimbus"))' | tr -d ' \r')
+  echo "$r"
+}
+rect_from_diff() {
+  /usr/bin/sips -s format bmp "$OUT/shots/00-strip-before.png" --out "$OUT/shots/00-before.bmp" >/dev/null 2>&1
+  /usr/bin/sips -s format bmp "$OUT/shots/00-strip-after.png" --out "$OUT/shots/00-after.bmp" >/dev/null 2>&1
+  python3 - "$OUT/shots/00-before.bmp" "$OUT/shots/00-after.bmp" "$SCREEN_W" <<'PYEOF'
+import struct, sys
+
+def load(path):
+    d = open(path, 'rb').read()
+    off = struct.unpack_from('<I', d, 10)[0]
+    w, h = struct.unpack_from('<ii', d, 18)
+    bpp = struct.unpack_from('<H', d, 28)[0] // 8
+    row = (w * bpp + 3) // 4 * 4
+    return w, abs(h), bpp, [d[off + i * row: off + i * row + w * bpp] for i in range(abs(h))]
+
+w, h, bpp, a = load(sys.argv[1])
+_, _, _, b = load(sys.argv[2])
+scale = w / float(sys.argv[3])
+for x in range(w // 2, w):
+    if any(a[y][x * bpp:(x + 1) * bpp] != b[y][x * bpp:(x + 1) * bpp] for y in range(h)):
+        print("%d,0,28,24" % int(x / scale - 6))
+        break
+PYEOF
+}
+click_at() {
+  /usr/bin/osascript -l JavaScript -e 'ObjC.import("CoreGraphics"); ObjC.import("Foundation");
+function run(a) {
+  var p = {x: +a[0], y: +a[1]};
+  var ev = function (t) { $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent(null, t, p, $.kCGMouseButtonLeft)); };
+  ev($.kCGEventMouseMoved); $.NSThread.sleepForTimeInterval(0.1);
+  ev($.kCGEventLeftMouseDown); $.NSThread.sleepForTimeInterval(0.08);
+  ev($.kCGEventLeftMouseUp);
+}' "$1" "$2" >/dev/null 2>>"$OUT/osascript-errors.log"
 }
 click_item() {
-  ax -e 'tell application "System Events" to tell process "Nimbus" to click menu bar item 1 of menu bar 2' >/dev/null
+  if [ -n "${CLICK_X:-}" ]; then
+    click_at "$CLICK_X" "$CLICK_Y"
+  else
+    ax -e 'tell application "System Events" to tell process "Nimbus" to click menu bar item 1 of menu bar 2' >/dev/null
+  fi
 }
 window_count() {
   ax -e 'tell application "System Events" to tell process "Nimbus" to return count of windows' | tr -d ' \r'
@@ -43,9 +85,14 @@ frames() {
 }
 
 window_stats() {
-  # mean and max of column 2 (cpu) and 3 (idle wakeups) for samples in [from, to)
-  awk -F, -v a="$1" -v b="$2" '$1>=a && $1<b && $2 ~ /^[0-9.]+$/ { n++; c+=$2; w+=$3; if ($2>cm) cm=$2; if ($3>wm) wm=$3 }
-    END { if (n) printf "%d,%.2f,%.1f,%.2f,%d", n, c/n, cm, w/n, wm; else printf "0,NA,NA,NA,NA" }' "$OUT/cpu.csv"
+  # samples, CPU mean and max for [from, to); idle wakeups per second from the cumulative top counter
+  awk -F, -v a="$1" -v b="$2" '$1>=a && $1<b && $2 ~ /^[0-9.]+$/ {
+      n++; c+=$2; if ($2>cm) cm=$2
+      w=$3; sub(/[^0-9]/, "", w); w+=0
+      if (!seen) { w0=w; t0=$1; seen=1 }
+      w1=w; t1=$1
+    }
+    END { if (n) printf "%d,%.2f,%.1f,%.2f", n, c/n, cm, (t1>t0) ? (w1-w0)/(t1-t0) : 0; else printf "0,NA,NA,NA" }' "$OUT/cpu.csv"
 }
 
 {
@@ -65,6 +112,8 @@ if [ ! -d "$APP" ]; then note "FAIL no $APP"; exit 1; fi
 
 # the app has no test hook; it is started as shipped, without the privileged helper
 pkill -x Nimbus 2>/dev/null
+sleep 1
+strip 00-strip-before
 ls -1 "$HOME/Library/Logs/DiagnosticReports" 2>/dev/null > "$OUT/reports-before.txt"
 /usr/bin/open "$APP"
 PID=""
@@ -81,19 +130,33 @@ note "launched, pid $PID"
 sleep 5
 
 RECT=""
-for _ in 1 2 3 4 5; do
-  RECT=$(rect_of_item)
+for _ in 1 2 3; do
+  RECT=$(rect_ax)
   case "$RECT" in *,*,*,*) break ;; esac
   sleep 2
 done
-note "status item rect: ${RECT:-none}"
-if [ -n "$RECT" ] && [ "$(echo "$RECT" | tr ',' '\n' | wc -l | tr -d ' ')" = 4 ]; then
-  ITEM_X=$(echo "$RECT" | cut -d, -f1); ITEM_H=$(echo "$RECT" | cut -d, -f4); ITEM_W=$(echo "$RECT" | cut -d, -f3)
-  ITEM_X=$((ITEM_X - 2)); ITEM_W=$((ITEM_W + 4)); ITEM_H=$((ITEM_H + 4))
-  echo "item_rect=$RECT" >> "$OUT/results.env"
+{
+  echo "--- ControlCenter menu bar items"
+  ax -e 'tell application "System Events" to tell process "ControlCenter" to tell menu bar 1 to return {description, position} of every menu bar item'
+  echo "--- Nimbus menu bars and windows"
+  ax -e 'tell application "System Events" to tell process "Nimbus" to return {count of menu bars, count of windows}'
+} > "$OUT/ax-dump.txt" 2>&1
+strip 00-strip-after
+if [ "$(echo "$RECT" | tr ',' '\n' | wc -l | tr -d ' ')" = 4 ]; then
+  RECT_SRC="ax"
+else
+  RECT=$(rect_from_diff)
+  RECT_SRC="diff"
+fi
+note "status item rect ($RECT_SRC): ${RECT:-none}"
+if [ "$(echo "$RECT" | tr ',' '\n' | wc -l | tr -d ' ')" = 4 ]; then
+  RX=$(echo "$RECT" | cut -d, -f1); RW=$(echo "$RECT" | cut -d, -f3)
+  CLICK_X=$((RX + RW / 2)); CLICK_Y=12
+  ITEM_X=$((RX - 2)); ITEM_W=$((RW + 4)); ITEM_H=26
+  echo "item_rect=$RECT via $RECT_SRC" >> "$OUT/results.env"
 else
   ITEM_X=$((SCREEN_W - 400)); ITEM_W=400; ITEM_H=32
-  note "WARN no accessibility rect, cropping the right end of the menu bar"
+  note "WARN status item not found, cropping the right end of the menu bar"
   echo "item_rect=none" >> "$OUT/results.env"
 fi
 echo "pid_start=$PID" >> "$OUT/results.env"
@@ -218,11 +281,11 @@ SWEEP_MEAN=$(echo "$SWEEP" | cut -d, -f2)
 AFTER_MEAN=$(echo "$AFTER" | cut -d, -f2)
 
 row() {
-  local n cm cx wm wx
-  IFS=, read -r n cm cx wm wx <<EOF2
+  local n cm cx wm
+  IFS=, read -r n cm cx wm <<EOF2
 $2
 EOF2
-  echo "| $1 | $n | $cm | $cx | $wm | $wx |"
+  echo "| $1 | $n | $cm | $cx | $wm |"
 }
 verdict() { if [ "$1" = yes ]; then echo ok; else echo "NOT OBSERVED"; fi; }
 SWEEP_SEEN=no; [ "$SWEEP_EARLY" -ge 3 ] && SWEEP_SEEN=yes
@@ -237,8 +300,8 @@ RAPID_STILL=no; [ "$AFTER_RAPID" -le 2 ] && RAPID_STILL=yes
   echo "Runner: $(uname -m), macOS $(sw_vers -productVersion) (build $(sw_vers -buildVersion)), screen width $SCREEN_W"
   echo "Process: pid $PID, alive at end: $ALIVE (pid now: ${PID_NOW:-none}), crash reports: $CRASHES"
   echo
-  echo "| Window | samples | CPU mean % | CPU max % | wakeups/s mean | wakeups/s max |"
-  echo "|---|---:|---:|---:|---:|---:|"
+  echo "| Window | samples | CPU mean % | CPU max % | idle wakeups/s |"
+  echo "|---|---:|---:|---:|---:|"
   row "idle, panel closed, not checking (30 s)" "$IDLE"
   row "panel open, not checking (6 s)" "$PANEL"
   row "sweep, panel closed (t0+4..t0+19 s)" "$SWEEP"
