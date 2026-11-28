@@ -97,6 +97,68 @@ public class MarkTests
     }
 
     [Fact]
+    public void SweepIsTwelveCachedFrames()
+    {
+        var bands = Enumerable.Range(0, TrayMotion.SweepFrames).Select(TrayMotion.SweepBand).ToList();
+        Assert.Equal(-6, bands[0], 6);
+        Assert.Equal(TrayMotion.StaticBand, bands[6], 6);
+        for (var i = 1; i < bands.Count; i++) Assert.True(bands[i] > bands[i - 1]);
+        Assert.All(bands, b => Assert.InRange(b, -6, 16));
+        Assert.Equal(bands[0], TrayMotion.SweepBand(TrayMotion.SweepFrames));
+        var keys = Enumerable.Range(0, 1000).Select(TrayMotion.Sweep).Distinct().Count();
+        Assert.Equal(TrayMotion.SweepFrames, keys);
+        Assert.Equal(1.2, TrayMotion.SweepFrames * TrayMotion.SweepIntervalMs / 1000.0, 6);
+        Assert.Equal(200, TrayMotion.SweepCapTicks);
+    }
+
+    [Theory]
+    [InlineData(MarkState.Off, MarkState.On)]
+    [InlineData(MarkState.On, MarkState.Problem)]
+    [InlineData(MarkState.Problem, MarkState.Off)]
+    [InlineData(MarkState.On, MarkState.Checking)]
+    public void MorphIsEightQuantisedFramesEndingOnTarget(MarkState from, MarkState to)
+    {
+        var frames = TrayMotion.Morph(MarkParams.Target(from), MarkParams.Target(to));
+        Assert.Equal(TrayMotion.MorphFrames, frames.Length);
+        Assert.Equal(TrayMotion.Quantize(MarkParams.Target(to)), frames[^1]);
+        foreach (var f in frames)
+        {
+            Assert.Equal(f, TrayMotion.Quantize(f));
+            Assert.Equal(Math.Round(f.Fill), f.Fill);
+            Assert.InRange(f.Fill, 0, 16);
+        }
+        for (var i = 1; i < frames.Length; i++)
+        {
+            var dir = Math.Sign(MarkParams.Target(to).Fill - MarkParams.Target(from).Fill);
+            Assert.True((frames[i].Fill - frames[i - 1].Fill) * dir >= 0, "no overshoot");
+        }
+        Assert.Equal(TrayMotion.MorphSeconds, TrayMotion.MorphFrames * 0.03, 6);
+    }
+
+    [Fact]
+    public void MorphFramesComeFromASmallCache()
+    {
+        var keys = new HashSet<MarkParams>();
+        var states = Enum.GetValues<MarkState>();
+        foreach (var a in states)
+        foreach (var b in states)
+        foreach (var f in TrayMotion.Morph(TrayMotion.LeaveSweep(TrayMotion.Sweep(7)) with { Fill = MarkParams.Target(a).Fill }, MarkParams.Target(b)))
+            keys.Add(f);
+        Assert.True(keys.Count <= 17 * 3 * 5 + TrayMotion.SweepFrames);
+    }
+
+    [Fact]
+    public void LeavingTheSweepContinuesTheWipeFromTheBand()
+    {
+        var start = TrayMotion.LeaveSweep(TrayMotion.Sweep(6));
+        Assert.Null(start.Band);
+        Assert.Equal(TrayMotion.StaticBand + MarkGeometry.BandWidth, start.Fill, 6);
+        Assert.Equal(MarkParams.Target(MarkState.Off), TrayMotion.LeaveSweep(MarkParams.Target(MarkState.Off)));
+        Assert.Equal(new MarkParams(0, 1, 0, TrayMotion.StaticBand), TrayMotion.Still(MarkState.Checking));
+        Assert.Equal(MarkParams.Target(MarkState.On), TrayMotion.Still(MarkState.On));
+    }
+
+    [Fact]
     public void SpringIsCriticallyDampedAndSettles()
     {
         double x = 0, v = 0, max = 0;
