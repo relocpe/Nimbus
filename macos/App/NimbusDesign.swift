@@ -680,6 +680,7 @@ struct StatusDot: View {
     let color: Color
     var pulsing = false
     @State private var dim = false
+    @Environment(\.panelActive) private var panelActive
 
     var body: some View {
         Circle()
@@ -689,11 +690,14 @@ struct StatusDot: View {
             .animation(Motion.snappy, value: color)
             .onAppear { restartPulse() }
             .onChange(of: pulsing) { _, _ in restartPulse() }
+            .onChange(of: panelActive) { _, _ in restartPulse() }
     }
 
     private func restartPulse() {
-        guard pulsing, !Motion.reduce else {
-            dim = false
+        guard pulsing, panelActive, !Motion.reduce else {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { dim = false }
             return
         }
         withAnimation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true)) { dim = true }

@@ -2143,6 +2143,7 @@ struct DiagnosticsPage: View {
 struct SkeletonRow: View {
     let width: CGFloat
     @State private var dim = false
+    @Environment(\.panelActive) private var panelActive
 
     var body: some View {
         HStack(spacing: 10) {
@@ -2155,10 +2156,18 @@ struct SkeletonRow: View {
         .padding(.horizontal, 10)
         .frame(height: 32)
         .padding(.horizontal, 6)
-        .onAppear {
-            guard !Motion.reduce else { return }
-            withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { dim = true }
+        .onAppear { restartPulse() }
+        .onChange(of: panelActive) { _, _ in restartPulse() }
+    }
+
+    private func restartPulse() {
+        guard panelActive, !Motion.reduce else {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { dim = false }
+            return
         }
+        withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { dim = true }
     }
 }
 
