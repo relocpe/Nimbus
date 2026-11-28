@@ -109,6 +109,7 @@ public class MarkTests
         Assert.Equal(TrayMotion.SweepFrames, keys);
         Assert.Equal(1.2, TrayMotion.SweepFrames * TrayMotion.SweepIntervalMs / 1000.0, 6);
         Assert.Equal(200, TrayMotion.SweepCapTicks);
+        Assert.Equal(20, TrayMotion.SweepCapSeconds);
     }
 
     [Theory]
@@ -326,5 +327,96 @@ public class PanelPlacementTests
         Assert.Equal(edge == ScreenEdge.Top ? bounds.Top + thickness : bounds.Top, area.Top);
         Assert.Equal(edge == ScreenEdge.Right ? bounds.Right - thickness : bounds.Right, area.Right);
         Assert.Equal(edge == ScreenEdge.Bottom ? bounds.Bottom - thickness : bounds.Bottom, area.Bottom);
+    }
+}
+
+public class SweepCapTests
+{
+    [Fact]
+    public void OpenPanelKeepsSweepingAfterTheCap()
+    {
+        var start = SweepCap.StartOf(MarkState.Off, MarkState.Checking, false, null, 0);
+        Assert.Equal(0, start);
+        Assert.True(SweepCap.ShouldSweep(true, panelOpen: true, start, 25));
+        Assert.False(SweepCap.ShouldSweep(true, panelOpen: false, start, 25));
+    }
+
+    [Fact]
+    public void ClosedPanelFreezesOnceTheCapElapses()
+    {
+        var start = SweepCap.StartOf(MarkState.Off, MarkState.Checking, false, null, 0);
+        Assert.True(SweepCap.ShouldSweep(true, false, start, 19.999));
+        Assert.Equal(0.001, SweepCap.Remaining(start, 19.999), 6);
+        Assert.False(SweepCap.ShouldSweep(true, false, start, 20));
+        Assert.Equal(0, SweepCap.Remaining(start, 20));
+        Assert.Equal(0, SweepCap.Remaining(start, 44));
+    }
+
+    [Fact]
+    public void ClosedPanelUsesOnlyTheRemainingTime()
+    {
+        var start = SweepCap.StartOf(MarkState.Off, MarkState.Checking, false, null, 0);
+        Assert.Equal(13, SweepCap.Remaining(start, 7), 6);
+        Assert.True(SweepCap.ShouldSweep(true, false, start, 7));
+        Assert.Equal(13, SweepCap.Remaining(start, 7), 6);
+    }
+
+    [Fact]
+    public void SleepAndWakeCountTowardTheCapAndDoNotResetIt()
+    {
+        var start = SweepCap.StartOf(MarkState.Off, MarkState.Checking, false, null, 100);
+        // the clock includes sleep: 30 s later the closed panel is already past the cap
+        Assert.False(SweepCap.ShouldSweep(true, false, start, 130));
+        Assert.Equal(start, SweepCap.StartOf(MarkState.Checking, MarkState.Checking, false, start, 130));
+        Assert.True(SweepCap.ShouldSweep(true, panelOpen: true, start, 130));
+    }
+
+    [Fact]
+    public void OpeningAndClosingThePanelDoesNotResetTheClock()
+    {
+        var start = SweepCap.StartOf(MarkState.Off, MarkState.Checking, false, null, 0);
+        var now = 0.0;
+        var sawClosedSweep = false;
+        for (var i = 0; i < 10; i++)
+        {
+            now += 0.4;
+            Assert.Equal(start, SweepCap.StartOf(MarkState.Checking, MarkState.Checking, false, start, now));
+            Assert.True(SweepCap.ShouldSweep(true, panelOpen: true, start, now));
+            now += 2.1;
+            Assert.Equal(start, SweepCap.StartOf(MarkState.Checking, MarkState.Checking, false, start, now));
+            if (now < TrayMotion.SweepCapSeconds)
+            {
+                Assert.True(SweepCap.ShouldSweep(true, panelOpen: false, start, now));
+                sawClosedSweep = true;
+            }
+            else
+                Assert.False(SweepCap.ShouldSweep(true, panelOpen: false, start, now));
+        }
+        Assert.Equal(25, now, 6);
+        Assert.True(sawClosedSweep);
+        Assert.True(SweepCap.ShouldSweep(true, panelOpen: true, start, now));
+        Assert.False(SweepCap.ShouldSweep(true, panelOpen: false, start, now));
+    }
+
+    [Fact]
+    public void ANewCheckingResetsTheClock()
+    {
+        var start = SweepCap.StartOf(MarkState.Off, MarkState.Checking, false, null, 0);
+        Assert.Null(SweepCap.StartOf(MarkState.Checking, MarkState.On, false, start, 25));
+        var again = SweepCap.StartOf(MarkState.On, MarkState.Checking, false, null, 25);
+        Assert.Equal(25, again);
+        Assert.True(SweepCap.ShouldSweep(true, false, again, 25.5));
+        Assert.False(SweepCap.ShouldSweep(true, false, again, 45));
+    }
+
+    [Fact]
+    public void AUserActionResetsTheClockWhileAlreadyChecking()
+    {
+        var start = SweepCap.StartOf(MarkState.Off, MarkState.Checking, false, null, 0);
+        Assert.Equal(start, SweepCap.StartOf(MarkState.Checking, MarkState.Checking, false, start, 25));
+        var again = SweepCap.StartOf(MarkState.Checking, MarkState.Checking, userAction: true, start, 25);
+        Assert.Equal(25, again);
+        Assert.True(SweepCap.ShouldSweep(true, false, again, 25.5));
+        Assert.False(SweepCap.ShouldSweep(true, false, again, 45));
     }
 }

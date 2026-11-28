@@ -13,7 +13,8 @@ namespace Nimbus;
 /// Notification-area glyph: the offset-N mark in four states — off (outline), checking (outline + sweeping band),
 /// on (filled), problem (filled with a slot cut through the diagonal). Every frame is precomputed and cached
 /// (motion spec §4.6): a state change plays 8 frames at 33 ms, the checking sweep 12 frames at 100 ms.
-/// The sweep stops after 20 s with the panel closed, and while the session is locked or the system sleeps.
+/// The sweep stops after 20 s of Checking while the panel is closed (the clock starts with Checking and
+/// is not reset by opening the panel, sleep, or lock), and while the session is locked or the system sleeps.
 /// Reduce Motion shows one still frame per state.
 /// </summary>
 internal sealed class TrayIcon : IDisposable
@@ -28,8 +29,8 @@ internal sealed class TrayIcon : IDisposable
     private MarkParams shown = TrayMotion.Still(MarkState.Off);
     private MarkParams[]? morph;
     private int frame;
-    private int sweepTicks;
-    private bool capped, panelOpen, locked, suspended, disposed;
+    private double? checkingStarted;
+    private bool panelOpen, locked, suspended, disposed;
 
     public event Action? Clicked;
 
@@ -53,15 +54,24 @@ internal sealed class TrayIcon : IDisposable
     /// <summary>Kept for callers that only know on/off.</summary>
     public void Update(bool isRunning) => Update(isRunning ? MarkState.On : MarkState.Off, isRunning ? "включён" : "выключен");
 
-    public void Update(MarkState next, string status)
+    public void Update(MarkState next, string status, bool userAction = false)
     {
         var text = "Nimbus — " + status;
         if (text.Length > 63) text = text[..63];
         if (notifyIcon.Text != text) notifyIcon.Text = text;
-        if (next == state) return;
+        var started = SweepCap.StartOf(state, next, userAction, checkingStarted, SecondsNow());
+        if (next == state)
+        {
+            if (started != checkingStarted)
+            {
+                checkingStarted = started;
+                if (morph == null) Gate();
+            }
+            return;
+        }
+        checkingStarted = started;
         state = next;
         timer.Stop();
-        capped = false;
         var from = TrayMotion.LeaveSweep(shown);
         if (Theme.ReduceMotion)
         {
@@ -76,19 +86,14 @@ internal sealed class TrayIcon : IDisposable
         timer.Start();
     }
 
-    /// <summary>The sweep cap only counts while the panel is closed; the panel shows its own mark.</summary>
+    /// <summary>Opening the panel runs the sweep; closing it after the 20 s cap freezes the glyph at once.</summary>
     public bool PanelOpen
     {
         set
         {
             if (panelOpen == value) return;
             panelOpen = value;
-            sweepTicks = 0;
-            if (value && capped)
-            {
-                capped = false;
-                Gate();
-            }
+            if (state == MarkState.Checking && morph == null) Gate();
         }
     }
 
@@ -104,7 +109,6 @@ internal sealed class TrayIcon : IDisposable
             if (state == MarkState.Checking)
             {
                 frame = 0;
-                sweepTicks = 0;
                 Gate();
             }
             return;
@@ -114,20 +118,20 @@ internal sealed class TrayIcon : IDisposable
             timer.Stop();
             return;
         }
+        if (!SweepCap.ShouldSweep(true, panelOpen, checkingStarted, SecondsNow()))
+        {
+            Gate();
+            return;
+        }
         frame = (frame + 1) % TrayMotion.SweepFrames;
         Show(TrayMotion.Sweep(frame));
-        if (!panelOpen && ++sweepTicks >= TrayMotion.SweepCapTicks)
-        {
-            capped = true;
-            Gate();
-        }
     }
 
     /// <summary>Runs the checking sweep, or holds the still frame when it must not tick.</summary>
     private void Gate()
     {
         if (disposed || state != MarkState.Checking || morph != null) return;
-        if (capped || locked || suspended || Theme.ReduceMotion)
+        if (locked || suspended || Theme.ReduceMotion || !SweepCap.ShouldSweep(true, panelOpen, checkingStarted, SecondsNow()))
         {
             timer.Stop();
             Show(TrayMotion.Still(MarkState.Checking));
@@ -281,6 +285,26 @@ internal sealed class TrayIcon : IDisposable
         path.AddPolygon(points);
         return path;
     }
+
+    /// <summary>
+    /// Monotonic seconds, including time spent asleep or hibernating (QueryInterruptTime).
+    /// Stopwatch / QPC and QueryUnbiasedInterruptTime would pause during sleep and stretch the cap.
+    /// </summary>
+    private static double SecondsNow()
+    {
+        try
+        {
+            QueryInterruptTime(out var ticks);
+            return ticks / 10_000_000.0;
+        }
+        catch (Exception e) when (e is EntryPointNotFoundException or DllNotFoundException)
+        {
+            return DateTime.UtcNow.Ticks / (double)TimeSpan.TicksPerSecond;
+        }
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern void QueryInterruptTime(out ulong time);
 
     [DllImport("user32.dll")]
     private static extern bool DestroyIcon(IntPtr handle);

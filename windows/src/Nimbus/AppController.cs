@@ -104,7 +104,7 @@ internal sealed class AppController
             try { Clipboard.SetText(text); ShowNotice("Логи скопированы"); }
             catch (Exception ex) { ShowError(ex.Message); }
         };
-        model.RestartService = () => { if (Engine.IsRunning) RunEngineOperation(() => Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter)); };
+        model.RestartService = () => { if (Engine.IsRunning) { restartSweepCap = true; RunEngineOperation(() => Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter)); } };
         model.OpenGitHub = () => OpenShell(Updater.RepoUrl);
         model.InstallUpdate = InstallUpdate;
         model.Quit = () => Application.Current.Shutdown();
@@ -213,7 +213,14 @@ internal sealed class AppController
 
     private bool engineWasRunning;
 
-    private void UpdateTray() => tray.Update(model.Phase, model.HeroTitle.ToLowerInvariant());
+    private bool restartSweepCap;
+
+    private void UpdateTray()
+    {
+        tray.Update(model.Phase, model.HeroTitle.ToLowerInvariant(), restartSweepCap);
+        restartSweepCap = false;
+    }
+
 
     private static DateTime? EngineStartTime()
     {
@@ -293,6 +300,7 @@ internal sealed class AppController
         }
         else
         {
+            restartSweepCap = true;
             RunEngineOperation(() =>
             {
                 Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter);
@@ -359,7 +367,11 @@ internal sealed class AppController
 
     private void ApplyIfRunning()
     {
-        if (Engine.IsRunning) RunEngineOperation(() => Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter));
+        if (Engine.IsRunning)
+        {
+            restartSweepCap = true;
+            RunEngineOperation(() => Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter));
+        }
     }
 
     private void ToggleLogin()
@@ -434,6 +446,7 @@ internal sealed class AppController
         }
         if (!startingSmartTest) model.TestIsSmart = false;
         startingSmartTest = false;
+        restartSweepCap = true;
         testing = true;
         model.CancellingTest = false;
         liveRows.Clear();

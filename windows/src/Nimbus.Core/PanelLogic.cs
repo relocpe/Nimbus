@@ -197,6 +197,7 @@ public static class TrayMotion
     public const double MorphSeconds = 0.24;
     public const double MorphResponse = 0.30;
     public const int SweepCapTicks = 20_000 / SweepIntervalMs;
+    public const double SweepCapSeconds = 20;
     public const double StaticBand = 5;
 
     /// <summary>Left edge of the band in sweep frame k: −6 + 22·ease(k/12).</summary>
@@ -275,5 +276,34 @@ public static class PanelPhase
         if (anyServiceBad) return MarkState.Problem;
         if (anyServiceChecking) return MarkState.Checking;
         return MarkState.On;
+    }
+}
+
+/// <summary>
+/// The 20 s closed-panel sweep cap, counted from the start of Checking. Opening the panel does not
+/// reset the clock; a new Checking or an explicit user action does. Sleep and lock time count as elapsed.
+/// </summary>
+public static class SweepCap
+{
+    /// <summary>
+    /// When the current Checking period started. A new Checking, or a user action while already Checking,
+    /// starts the clock at <paramref name="now"/>. Leaving Checking clears it. Opening or closing the panel,
+    /// sleep, and lock leave the start time alone.
+    /// </summary>
+    public static double? StartOf(MarkState previous, MarkState next, bool userAction, double? started, double now)
+    {
+        if (next != MarkState.Checking) return null;
+        if (userAction || previous != MarkState.Checking || started is null) return now;
+        return started;
+    }
+
+    public static bool ShouldSweep(bool checking, bool panelOpen, double? started, double now) =>
+        checking && (panelOpen || started is not double start || now - start < TrayMotion.SweepCapSeconds);
+
+    /// <summary>Time left before a closed panel must freeze; 0 once the cap has elapsed.</summary>
+    public static double Remaining(double? started, double now)
+    {
+        if (started is not double start) return TrayMotion.SweepCapSeconds;
+        return Math.Max(0, TrayMotion.SweepCapSeconds - (now - start));
     }
 }
