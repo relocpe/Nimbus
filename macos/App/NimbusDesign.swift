@@ -231,8 +231,18 @@ enum MarkGeometry {
     /// Band position for a sweep that started at `start`; eased left → right, repeating.
     static func band(at time: TimeInterval, start: TimeInterval) -> CGFloat {
         let u = ((time - start).truncatingRemainder(dividingBy: sweepPeriod)) / sweepPeriod
-        let e = u < 0.5 ? 4 * u * u * u : 1 - pow(-2 * u + 2, 3) / 2
-        return CGFloat(-6 + 22 * e)
+        return CGFloat(-6 + 22 * ease(u))
+    }
+
+    static let sweepFrames = 12
+
+    /// Band position of one prerendered sweep frame, 0 ..< `sweepFrames`.
+    static func band(frame: Int) -> CGFloat {
+        CGFloat(-6 + 22 * ease(Double(frame) / Double(sweepFrames)))
+    }
+
+    private static func ease(_ u: Double) -> Double {
+        u < 0.5 ? 4 * u * u * u : 1 - pow(-2 * u + 2, 3) / 2
     }
 
     /// Draws the mark into a y-down context whose 16×16 grid maps to `rect`.
@@ -374,96 +384,162 @@ private struct MarkShapeView: View, Animatable {
     }
 }
 
-/// Drives the menu-bar glyph: springs between states at display rate, idles when settled.
-/// Ticks come from a display link on the status button, so frames line up with the screen's refresh
-/// (60 or 120 Hz) instead of drifting against it like a 60 Hz Timer did.
+/// Drives the menu-bar glyph from prerendered frames: an 8-frame morph between states and a
+/// 12-frame sweep while checking. A timer only exists while a morph or the sweep is running.
 final class StatusGlyphAnimator: NSObject {
+    private enum Timing {
+        static let sweepInterval: TimeInterval = 0.1
+        static let sweepLeeway: TimeInterval = 0.02
+        static let morphFrames = 8
+        static let morphInterval: TimeInterval = 0.03
+        static let morphLeeway: TimeInterval = 0.005
+        static let morphResponse: CGFloat = 0.30
+    }
+
     private weak var button: NSStatusBarButton?
-    private var link: CADisplayLink?
+    private var timer: DispatchSourceTimer?
     private var current = MarkParams.target(.off)
-    private var velocity = (fill: CGFloat(0), outline: CGFloat(0), gap: CGFloat(0))
     private var state: MarkState = .off
-    private var sweepStart: TimeInterval = 0
-    private var lastTick: TimeInterval = 0
+    private var morphFrames: [(params: MarkParams, image: NSImage)] = []
+    private var morphIndex = 0
+    private var sweepIndex = 0
+    private var sweepImages = [NSImage?](repeating: nil, count: MarkGeometry.sweepFrames)
+    private var restImages: [MarkState: NSImage] = [:]
 
     init(button: NSStatusBarButton) {
         self.button = button
         super.init()
-        button.image = MarkGeometry.templateImage(current)
+        button.image = restImage(.off)
         button.imagePosition = .imageOnly
+    }
+
+    deinit {
+        timer?.cancel()
     }
 
     func set(_ next: MarkState) {
         guard next != state else { return }
         let previous = state
         state = next
-        if next == .checking {
-            sweepStart = CACurrentMediaTime()
-        }
-        if previous == .checking, next != .checking, let band = current.band {
+        if previous == .checking, let band = current.band {
             // continue the wipe from where the sweep band currently is
             current.fill = max(current.fill, min(16, band + 6))
         }
         current.band = nil
+        begin()
+    }
+
+    private func begin() {
+        cancelTimer()
         if Motion.reduce {
-            current = MarkParams.target(next)
-            if next == .checking { current.band = 5 }
-            render()
-            stop()
+            current = staticParams(state)
+            button?.image = restImage(state)
             return
         }
-        start()
-    }
-
-    private func start() {
-        guard link == nil, let button else { return }
-        lastTick = CACurrentMediaTime()
-        let l = button.displayLink(target: self, selector: #selector(displayTick(_:)))
-        l.add(to: .main, forMode: .common)
-        link = l
-    }
-
-    private func stop() {
-        link?.invalidate()
-        link = nil
-    }
-
-    @objc private func displayTick(_ link: CADisplayLink) {
-        tick(now: link.targetTimestamp)
-    }
-
-    private func tick(now: TimeInterval) {
-        let dt = CGFloat(min(1.0 / 30.0, max(1.0 / 240.0, now - lastTick)))
-        lastTick = now
         let target = MarkParams.target(state)
-        // critically damped spring, response 0.34 s
-        let omega = 2 * CGFloat.pi / 0.34
-        func step(_ x: inout CGFloat, _ v: inout CGFloat, _ goal: CGFloat) {
-            let a = -omega * omega * (x - goal) - 2 * omega * v
-            v += a * dt
-            x += v * dt
-        }
-        step(&current.fill, &velocity.fill, target.fill)
-        step(&current.outline, &velocity.outline, target.outline)
-        step(&current.gap, &velocity.gap, target.gap)
-        current.band = state == .checking ? MarkGeometry.band(at: now, start: sweepStart) : nil
-        render()
-        let settled = abs(current.fill - target.fill) < 0.02 && abs(current.outline - target.outline) < 0.005
-            && abs(current.gap - target.gap) < 0.005 && abs(velocity.fill) < 0.05
-        if settled && state != .checking {
+        if isSettled(current, at: target) {
             current = target
-            velocity = (0, 0, 0)
-            render()
-            stop()
+            if state == .checking {
+                startSweep()
+            } else {
+                button?.image = restImage(state)
+            }
+        } else {
+            startMorph(to: target)
         }
     }
 
-    private func render() {
-        var params = current
-        params.fill = max(0, min(16, params.fill))
-        params.outline = max(0, min(1, params.outline))
-        params.gap = max(0, min(1, params.gap))
-        button?.image = MarkGeometry.templateImage(params)
+    private func isSettled(_ a: MarkParams, at b: MarkParams) -> Bool {
+        abs(a.fill - b.fill) < 0.02 && abs(a.outline - b.outline) < 0.005 && abs(a.gap - b.gap) < 0.005
+    }
+
+    private func staticParams(_ state: MarkState) -> MarkParams {
+        var params = MarkParams.target(state)
+        if state == .checking { params.band = 5 }
+        return params
+    }
+
+    private func restImage(_ state: MarkState) -> NSImage {
+        if let image = restImages[state] { return image }
+        let image = MarkGeometry.templateImage(staticParams(state))
+        restImages[state] = image
+        return image
+    }
+
+    private func sweepImage(_ index: Int) -> NSImage {
+        if let image = sweepImages[index] { return image }
+        var params = MarkParams.target(.checking)
+        params.band = MarkGeometry.band(frame: index)
+        let image = MarkGeometry.templateImage(params)
+        sweepImages[index] = image
+        return image
+    }
+
+    private func startMorph(to target: MarkParams) {
+        let from = current
+        let omega = 2 * CGFloat.pi / Timing.morphResponse
+        let last = Timing.morphFrames
+        var frames: [(params: MarkParams, image: NSImage)] = []
+        for k in 1...last {
+            if k == last {
+                frames.append((target, restImage(state == .checking ? .off : state)))
+                break
+            }
+            // critically damped spring, evaluated ahead of time
+            let t = CGFloat(k) * CGFloat(Timing.morphInterval)
+            let s = 1 - (1 + omega * t) * exp(-omega * t)
+            let params = MarkParams(
+                fill: from.fill + (target.fill - from.fill) * s,
+                outline: from.outline + (target.outline - from.outline) * s,
+                gap: from.gap + (target.gap - from.gap) * s,
+                band: nil
+            )
+            frames.append((params, MarkGeometry.templateImage(params)))
+        }
+        morphFrames = frames
+        morphIndex = 0
+        schedule(after: Timing.morphInterval, every: Timing.morphInterval, leeway: Timing.morphLeeway) { [weak self] in
+            self?.morphTick()
+        }
+    }
+
+    private func morphTick() {
+        guard morphIndex < morphFrames.count else { return }
+        let frame = morphFrames[morphIndex]
+        morphIndex += 1
+        current = frame.params
+        button?.image = frame.image
+        guard morphIndex == morphFrames.count else { return }
+        morphFrames = []
+        cancelTimer()
+        if state == .checking { startSweep() }
+    }
+
+    private func startSweep() {
+        sweepIndex = 0
+        schedule(after: 0, every: Timing.sweepInterval, leeway: Timing.sweepLeeway) { [weak self] in
+            self?.sweepTick()
+        }
+    }
+
+    private func sweepTick() {
+        current.band = MarkGeometry.band(frame: sweepIndex)
+        button?.image = sweepImage(sweepIndex)
+        sweepIndex = (sweepIndex + 1) % MarkGeometry.sweepFrames
+    }
+
+    private func schedule(after delay: TimeInterval, every interval: TimeInterval, leeway: TimeInterval, _ handler: @escaping () -> Void) {
+        cancelTimer()
+        let source = DispatchSource.makeTimerSource(queue: .main)
+        source.schedule(deadline: .now() + delay, repeating: interval, leeway: .milliseconds(Int(leeway * 1000)))
+        source.setEventHandler(handler: handler)
+        timer = source
+        source.resume()
+    }
+
+    private func cancelTimer() {
+        timer?.cancel()
+        timer = nil
     }
 }
 
