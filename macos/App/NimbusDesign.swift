@@ -75,6 +75,18 @@ enum Motion {
     static let staggerStep: Double = 0.022
 }
 
+private struct PanelActiveKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    /// False from the moment the panel starts closing until it is shown again.
+    var panelActive: Bool {
+        get { self[PanelActiveKey.self] }
+        set { self[PanelActiveKey.self] = newValue }
+    }
+}
+
 /// Fades + lifts a row in when its page appears; rows reveal one after another.
 struct StaggerReveal: ViewModifier {
     let index: Int

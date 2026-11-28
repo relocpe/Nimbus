@@ -151,6 +151,11 @@ final class HUDModel: ObservableObject {
     @Published var paletteIndex = 0
     @Published var presented = true
     @Published var openEpoch = 0
+    /// True while the panel is shown and not closing; ambient animations run only then.
+    @Published var panelActive = false {
+        didSet { if panelActive != oldValue { panelActiveChanged(panelActive) } }
+    }
+    var panelActiveChanged: (Bool) -> Void = { _ in }
     /// Height of the visible panel as SwiftUI laid it out; the window follows it (HUDController).
     var onPanelHeight: (CGFloat) -> Void = { _ in }
 
@@ -554,6 +559,7 @@ final class HUDController {
     private func present() {
         let wasVisible = panel.isVisible && !closing
         closing = false
+        model.panelActive = true
         model.onShown()
         model.paletteOpen = false
         if !wasVisible {
@@ -637,6 +643,7 @@ final class HUDController {
 
     func close() {
         guard panel.isVisible, !closing else { return }
+        model.panelActive = false
         closing = true
         stopMonitors()
         statusButton?.highlight(false)
@@ -728,6 +735,7 @@ struct NimbusHUDView: View {
             .padding(HUDController.margin)
             .frame(width: NB.width + 2 * HUDController.margin)
             .frame(maxHeight: .infinity, alignment: .top)
+            .environment(\.panelActive, model.panelActive)
     }
 
     private var panel: some View {
