@@ -407,6 +407,7 @@ final class StatusGlyphAnimator: NSObject {
         static let morphLeeway: TimeInterval = 0.005
         static let morphResponse: CGFloat = 0.30
         static let closedPanelCeiling: TimeInterval = 20
+        static let checkingDebounce: TimeInterval = 0.25
     }
 
     private weak var button: NSStatusBarButton?
@@ -422,6 +423,7 @@ final class StatusGlyphAnimator: NSObject {
     private var screenAsleep = false
     private var wasAnimating = true
     private var ceilingWork: DispatchWorkItem?
+    private var debounceWork: DispatchWorkItem?
     private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
 
     private var animates: Bool {
@@ -444,6 +446,7 @@ final class StatusGlyphAnimator: NSObject {
     deinit {
         timer?.cancel()
         ceilingWork?.cancel()
+        debounceWork?.cancel()
         for observer in observers { observer.center.removeObserver(observer.token) }
     }
 
@@ -472,8 +475,31 @@ final class StatusGlyphAnimator: NSObject {
         }
     }
 
-    func set(_ next: MarkState) {
+    /// With `debounceChecking`, a switch into `checking` only shows if it is still current after 250 ms.
+    func set(_ next: MarkState, debounceChecking: Bool = false) {
+        if next != .checking || next == state { cancelDebounce() }
         guard next != state else { return }
+        if next == .checking, debounceChecking {
+            if debounceWork == nil {
+                let work = DispatchWorkItem { [weak self] in
+                    self?.debounceWork = nil
+                    self?.apply(.checking)
+                }
+                debounceWork = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + Timing.checkingDebounce, execute: work)
+            }
+            return
+        }
+        cancelDebounce()
+        apply(next)
+    }
+
+    private func cancelDebounce() {
+        debounceWork?.cancel()
+        debounceWork = nil
+    }
+
+    private func apply(_ next: MarkState) {
         let previous = state
         state = next
         if previous == .checking, let band = current.band {

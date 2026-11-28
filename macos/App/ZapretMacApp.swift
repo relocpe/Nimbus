@@ -338,7 +338,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func updateStatusGlyph() {
-        glyph?.set(hudModel.phase)
+        let background = !hudModel.busy && !hudModel.testing && hudModel.switchIntent == nil
+        glyph?.set(hudModel.phase, debounceChecking: background)
         statusItem?.button?.toolTip = "Nimbus — " + hudModel.heroTitle.lowercased()
     }
 
