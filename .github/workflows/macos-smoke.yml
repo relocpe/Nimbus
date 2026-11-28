@@ -1,0 +1,35 @@
+name: macOS smoke
+
+# Builds the app, starts it on a hosted runner without the privileged helper and keeps screenshots,
+# CPU samples and the crash check. Not part of the release path.
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner label
+        type: choice
+        options: [macos-latest, macos-15-intel]
+        default: macos-latest
+  pull_request:
+    paths: ['.github/workflows/macos-smoke.yml', 'macos/tests/smoke.sh']
+
+concurrency:
+  group: macos-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: bash ./macos/build.sh
+      - name: Smoke
+        run: bash ./macos/tests/smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-smoke-${{ runner.arch }}
+          path: smoke-out/
+          if-no-files-found: warn
