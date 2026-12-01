@@ -1,4 +1,5 @@
 using System;
+using Nimbus.Core;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -54,7 +55,7 @@ internal static class Program
 
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         Motion.UseDisplayRate();
-        Theme.Apply(app.Resources);
+        Theme.Apply(app.Resources, null, PanelThemes.Load(Paths.PanelTheme));
         var controller = new AppController();
         app.DispatcherUnhandledException += (_, e) =>
         {

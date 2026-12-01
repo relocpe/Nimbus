@@ -92,7 +92,7 @@ internal sealed class HudModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 
     private bool running, busy, testing, cancellingTest, updating, loginEnabled, canInstallUpdate, testEnabled = true, applyBestEnabled, noticeError, autoPauseVpn, updatingLists, testIsSmart;
-    private string strategyName = "—", selectedStrategyId = "", ipsetMode = "none", gameFilterMode = "off", versionTitle = "Версия", testTitle = "Тест стратегий";
+    private string strategyName = "—", selectedStrategyId = "", ipsetMode = "none", gameFilterMode = "off", themeId = PanelThemes.Default, versionTitle = "Версия", testTitle = "Тест стратегий";
     private string testProgress = "", testBest = "", logs = "", editorName = "", editorTitle = "", editorText = "", notice = "", vpnWarning = "", vpnNote = "", leaveAlone = "", listInput = "", extraHost = "", diagnosticText = "";
     private HudPage page = HudPage.Main;
     private HudPage settingsReturn = HudPage.Main;
@@ -124,6 +124,8 @@ internal sealed class HudModel : INotifyPropertyChanged
     public string SelectedStrategyId { get => selectedStrategyId; set => Set(ref selectedStrategyId, value); }
     public string IpsetMode { get => ipsetMode; set { if (Set(ref ipsetMode, value)) Raise(nameof(IpsetTitle)); } }
     public string GameFilterMode { get => gameFilterMode; set { if (Set(ref gameFilterMode, value)) Raise(nameof(GameFilterTitle)); } }
+    public string ThemeId { get => themeId; set { if (Set(ref themeId, value)) Raise(nameof(ThemeTitle)); } }
+    public string ThemeTitle => PanelThemes.Title(themeId);
     public bool LoginEnabled { get => loginEnabled; set => Set(ref loginEnabled, value); }
     public string VersionTitle { get => versionTitle; set { if (Set(ref versionTitle, value)) Raise(nameof(UpdateRowTitle), nameof(FooterVersion)); } }
     public bool CanInstallUpdate { get => canInstallUpdate; set { if (Set(ref canInstallUpdate, value)) Raise(nameof(ShowUpdateRow), nameof(UpdateRowEnabled), nameof(FooterVersion)); } }
@@ -402,6 +404,7 @@ internal sealed class HudModel : INotifyPropertyChanged
     public Action<string> SelectStrategy = _ => { };
     public Action<string> SelectIpset = _ => { };
     public Action<string> SelectGameFilter = _ => { };
+    public Action<string> SelectTheme = _ => { };
     public Action ToggleLogin = () => { };
     public Action TestStrategies = () => { };
     public Action ApplyBest = () => { };

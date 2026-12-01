@@ -143,7 +143,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Root" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Root" Background="Transparent" CornerRadius="{DynamicResource RowCornerRadius}" Padding="{TemplateBinding Padding}">
                             <ContentPresenter VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -435,7 +435,7 @@
 
     <Grid x:Name="Root" Margin="18" VerticalAlignment="Bottom">
         <!-- shadow on its own layer so text is never rendered through an effect -->
-        <Border x:Name="ShadowLayer" CornerRadius="8" Background="{DynamicResource PanelBaseBrush}">
+        <Border x:Name="ShadowLayer" CornerRadius="{DynamicResource PanelCornerRadius}" Background="{DynamicResource PanelBaseBrush}">
             <!-- the blur is computed once and reused while the panel scales and fades -->
             <Border.CacheMode>
                 <BitmapCache SnapsToDevicePixels="True" />
@@ -787,6 +787,14 @@
                                     <TextBlock DockPanel.Dock="Right" Style="{StaticResource UpDown}" />
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding GameFilterTitle}" Style="{StaticResource T2}" />
                                     <TextBlock Text="Игровой фильтр" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Button>
+                            <Button x:Name="ThemeRow" Style="{StaticResource Row}" Click="ThemeRow_Click">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE790;" />
+                                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource UpDown}" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding ThemeTitle}" Style="{StaticResource T2}" />
+                                    <TextBlock Text="Тема" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Button>
                             <Button Style="{StaticResource Row}" Click="ToggleLogin_Click">
