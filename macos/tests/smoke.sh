@@ -9,6 +9,7 @@ APP="$ROOT/build/macos/Nimbus.app"
 mkdir -p "$OUT/shots" "$OUT/frames"
 : > "$OUT/smoke.log"
 : > "$OUT/osascript-errors.log"
+: > "$OUT/frames.csv"
 FAIL=0
 
 note() { printf '%s %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$OUT/smoke.log"; }
@@ -70,7 +71,7 @@ window_count() {
 shot() { /usr/sbin/screencapture -x "$OUT/shots/$1.png" 2>>"$OUT/osascript-errors.log"; }
 strip() { /usr/sbin/screencapture -x -R"0,0,$SCREEN_W,32" "$OUT/shots/$1.png" 2>>"$OUT/osascript-errors.log"; }
 
-# frames LABEL COUNT GAP: crops of the status item, hashed to tell a moving sweep from a still glyph
+# frames LABEL COUNT GAP: crops of the status item, hashed to tell a moving icon from a still one
 frames() {
   local label=$1 count=$2 gap=$3 i
   : > "$OUT/frames/$label.md5"
@@ -190,8 +191,8 @@ T_PANEL_A=$(now)
 sleep 6
 T_PANEL_B=$(now)
 
-# start "checking" without root: Cmd-Return asks for the bypass, the app marks itself busy while
-# the system password dialog for the privileged script is up, and the glyph sweeps
+# start "checking" without root: Cmd-Return asks for the bypass and the app marks itself busy
+# while the system password dialog for the privileged script is up
 ax -e 'tell application "System Events"' -e 'set frontmost of process "Nimbus" to true' -e 'delay 0.5' -e 'key code 36 using command down' -e 'end tell' >/dev/null
 T0=$(now)
 sleep 1.5
@@ -200,48 +201,17 @@ click_item
 sleep 2
 ps -axo pid,comm | grep -E 'SecurityAgent|authorizationhost|coreauthd' | grep -v grep > "$OUT/auth-processes.txt"
 note "auth processes: $(wc -l < "$OUT/auth-processes.txt" | tr -d ' ')"
-strip 04-menubar-sweep
-frames sweep-early 12 0.15
-SWEEP_EARLY=$DISTINCT
-if [ "$SWEEP_EARLY" -lt 3 ]; then
-  note "no sweep after Cmd-Return, trying Cmd-T (strategy test)"
-  click_item; sleep 1.5
-  ax -e 'tell application "System Events"' -e 'set frontmost of process "Nimbus" to true' -e 'delay 0.5' -e 'key code 17 using command down' -e 'end tell' >/dev/null
-  T0=$(now)
-  sleep 1.5
-  shot 03b-panel-test
-  click_item
-  sleep 2
-  frames sweep-early-retry 12 0.15
-  SWEEP_EARLY=$DISTINCT
-fi
+strip 04-menubar-checking
+frames checking 12 0.15
+CHECKING=$DISTINCT
 echo "t0_checking=$T0" >> "$OUT/results.env"
+strip 05-menubar-checking
+T_CHECK_A=$(now)
+sleep 6
+T_CHECK_B=$(now)
+frames checking-later 8 0.2
 
-# mid-sweep
-while [ "$(now)" -lt $((T0 + 8)) ]; do sleep 0.5; done
-frames sweep-mid 10 0.15
-strip 05-menubar-sweep-mid
-while [ "$(now)" -lt $((T0 + 23)) ]; do sleep 0.5; done
-# 23 s after the start: the cap (20 s) has passed with the panel closed
-frames capped-a 12 0.15
-CAPPED_A=$DISTINCT
-strip 06-menubar-after-cap
-while [ "$(now)" -lt $((T0 + 32)) ]; do sleep 0.5; done
-frames capped-b 8 0.2
-CAPPED_B=$DISTINCT
-T_AFTER_B=$(now)
-while [ "$(now)" -lt $((T0 + 36)) ]; do sleep 0.5; done
-
-# M-08: opening the panel after the cap brings the sweep back, closing it freezes it at once
-click_item; sleep 1.2
-shot 07-panel-after-cap
-frames reopen 10 0.15
-REOPEN=$DISTINCT
-click_item; sleep 0.6
-frames reclose 10 0.15
-RECLOSE=$DISTINCT
-
-# M-19 / M-27: rapid open and close must not crash or leave the glyph running
+# rapid open and close must not crash or start an icon animation
 for _ in $(seq 1 12); do click_item; sleep 0.15; done
 sleep 1
 if [ "$(window_count)" != 0 ] && [ "$(window_count)" != "" ]; then click_item; sleep 1; fi
@@ -274,11 +244,9 @@ CRASHES=$(find "$OUT/crash" -type f | wc -l | tr -d ' ')
 
 IDLE=$(window_stats "$T_IDLE_A" "$T_IDLE_B")
 PANEL=$(window_stats "$T_PANEL_A" "$T_PANEL_B")
-SWEEP=$(window_stats $((T0 + 4)) $((T0 + 19)))
-AFTER=$(window_stats $((T0 + 24)) "$T_AFTER_B")
+CHECKING_CPU=$(window_stats "$T_CHECK_A" "$T_CHECK_B")
 IDLE_MEAN=$(echo "$IDLE" | cut -d, -f2)
-SWEEP_MEAN=$(echo "$SWEEP" | cut -d, -f2)
-AFTER_MEAN=$(echo "$AFTER" | cut -d, -f2)
+CHECKING_MEAN=$(echo "$CHECKING_CPU" | cut -d, -f2)
 
 row() {
   local n cm cx wm
@@ -288,10 +256,7 @@ EOF2
   echo "| $1 | $n | $cm | $cx | $wm |"
 }
 verdict() { if [ "$1" = yes ]; then echo ok; else echo "NOT OBSERVED"; fi; }
-SWEEP_SEEN=no; [ "$SWEEP_EARLY" -ge 3 ] && SWEEP_SEEN=yes
-CAP_SEEN=no; [ "$CAPPED_A" -le 2 ] && [ "$CAPPED_B" -le 2 ] && CAP_SEEN=yes
-REOPEN_SEEN=no; [ "$REOPEN" -ge 3 ] && REOPEN_SEEN=yes
-RECLOSE_STILL=no; [ "$RECLOSE" -le 2 ] && RECLOSE_STILL=yes
+CHECKING_STILL=no; [ "$CHECKING" -le 2 ] && CHECKING_STILL=yes
 RAPID_STILL=no; [ "$AFTER_RAPID" -le 2 ] && RAPID_STILL=yes
 
 {
@@ -304,29 +269,24 @@ RAPID_STILL=no; [ "$AFTER_RAPID" -le 2 ] && RAPID_STILL=yes
   echo "|---|---:|---:|---:|---:|"
   row "idle, panel closed, not checking (30 s)" "$IDLE"
   row "panel open, not checking (6 s)" "$PANEL"
-  row "sweep, panel closed (t0+4..t0+19 s)" "$SWEEP"
-  row "after the 20 s cap, panel closed (t0+24 s..)" "$AFTER"
+  row "checking, panel closed (6 s)" "$CHECKING_CPU"
   echo
-  echo "Distinct menu-bar glyph frames (more than 2 means the glyph moves):"
+  echo "Distinct menu-bar icon frames (more than 2 means the icon moves):"
   echo
   echo "| Capture | distinct / frames |"
   echo "|---|---|"
   while IFS=, read -r l d c; do echo "| $l | $d / $c |"; done < "$OUT/frames.csv"
   echo
-  echo "- sweep seen with the panel closed: $(verdict $SWEEP_SEEN)"
-  echo "- glyph still after the cap: $(verdict $CAP_SEEN)"
-  echo "- panel reopened after the cap brings the sweep back: $(verdict $REOPEN_SEEN)"
-  echo "- closing the panel freezes the glyph at once: $(verdict $RECLOSE_STILL)"
-  echo "- glyph still after 12 rapid open/close clicks: $(verdict $RAPID_STILL)"
+  echo "- icon still while checking: $(verdict $CHECKING_STILL)"
+  echo "- icon still after 12 rapid open/close clicks: $(verdict $RAPID_STILL)"
 } > "$OUT/summary.md"
 cat "$OUT/summary.md"
 [ -n "${GITHUB_STEP_SUMMARY:-}" ] && cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"
 
-# proposed limits from the manual checklist, reported as warnings only
+# proposed limits, reported as warnings only
 awk -v v="$IDLE_MEAN" 'BEGIN { exit !(v != "NA" && v > 2) }' && echo "::warning::idle CPU mean $IDLE_MEAN % is above 2 %"
-awk -v v="$SWEEP_MEAN" 'BEGIN { exit !(v != "NA" && v > 5) }' && echo "::warning::sweep CPU mean $SWEEP_MEAN % is above 5 %"
-awk -v a="$AFTER_MEAN" -v i="$IDLE_MEAN" 'BEGIN { exit !(a != "NA" && i != "NA" && a > i + 1) }' && echo "::warning::CPU after the cap ($AFTER_MEAN %) is more than 1 point above idle ($IDLE_MEAN %)"
-[ "$SWEEP_SEEN" = yes ] || echo "::warning::the sweep was not observed, check shots and osascript-errors.log"
+awk -v v="$CHECKING_MEAN" 'BEGIN { exit !(v != "NA" && v > 2) }' && echo "::warning::checking CPU mean $CHECKING_MEAN % is above 2 %"
+[ "$CHECKING_STILL" = yes ] || echo "::warning::the menu-bar icon moved while checking, check shots and osascript-errors.log"
 
 pkill -x Nimbus 2>/dev/null
 if [ "$ALIVE" != yes ] || [ "$CRASHES" != 0 ]; then

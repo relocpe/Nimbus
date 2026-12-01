@@ -11,7 +11,7 @@ RESOURCES="$CONTENTS/Resources"
 SDK=$(/usr/bin/xcrun --sdk macosx --show-sdk-path)
 SWIFTC=$(/usr/bin/xcrun -f swiftc)
 CLANG=$(/usr/bin/xcrun -f clang)
-SWIFT_SOURCES="$ROOT/macos/App/ZapretMacApp.swift $ROOT/macos/App/NimbusTheme.swift $ROOT/macos/App/NimbusDesign.swift $ROOT/macos/App/NimbusHUD.swift $ROOT/macos/App/NimbusSupport.swift $ROOT/macos/App/VpnDetect.swift"
+SWIFT_SOURCES="$ROOT/macos/App/ZapretMacApp.swift $ROOT/macos/App/NimbusTheme.swift $ROOT/macos/App/StatusMark.swift $ROOT/macos/App/NimbusDesign.swift $ROOT/macos/App/NimbusHUD.swift $ROOT/macos/App/NimbusSupport.swift $ROOT/macos/App/VpnDetect.swift"
 SWIFT_FLAGS="-O -parse-as-library -sdk $SDK -framework AppKit -framework SwiftUI -framework ServiceManagement -framework Security -framework CryptoKit -framework QuartzCore"
 
 /bin/rm -rf "$BUILD"
@@ -24,6 +24,7 @@ SWIFT_FLAGS="-O -parse-as-library -sdk $SDK -framework AppKit -framework SwiftUI
 /usr/bin/lipo -create "$BUILD/Nimbus-x86_64" "$BUILD/Nimbus-arm64" -output "$MACOS/Nimbus"
 /bin/cp "$ROOT/macos/Info.plist" "$CONTENTS/Info.plist"
 /bin/cp "$ROOT/macos/AppIcon.icns" "$RESOURCES/AppIcon.icns"
+/bin/cp "$ROOT/macos/Resources/"nimbus-menubar-*.pdf "$RESOURCES/"
 /usr/bin/ditto "$ROOT/macos/Payload" "$RESOURCES/Payload"
 /bin/cp "$ROOT/nfq/utunws" "$RESOURCES/Payload/bin/utunws"
 /bin/chmod 755 "$MACOS/Nimbus" "$RESOURCES/Payload/bin/utunws" "$RESOURCES/Payload/install.sh" "$RESOURCES/Payload/run.sh" "$RESOURCES/Payload/restart.sh" "$RESOURCES/Payload/stop.sh" "$RESOURCES/Payload/test-strategies.sh" "$RESOURCES/Payload/update-app.sh" "$RESOURCES/Payload/watchdog.sh" "$RESOURCES/Payload/diagnose.sh"
