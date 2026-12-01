@@ -44,7 +44,8 @@ eq(NimbusTheme.current.palette.radius, NimbusTheme.minimalGlow.palette.radius, "
 eq(StatusMark.assetName(for: .on), "nimbus-menubar-on", "on asset")
 eq(StatusMark.assetName(for: .off), "nimbus-menubar-off", "off asset")
 eq(StatusMark.assetName(for: .problem), "nimbus-menubar-fail", "fail asset")
-eq(StatusMark.assetName(for: .checking), "nimbus-menubar-connecting-static", "connecting asset")
+eq(StatusMark.assetName(for: .checking), "nimbus-menubar-on", "connecting asset")
+eq(Set(MarkState.allCases.map(StatusMark.assetName(for:))), ["nimbus-menubar-on", "nimbus-menubar-off", "nimbus-menubar-fail"], "asset set")
 
 print(failures == 0 ? "ALL OK" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

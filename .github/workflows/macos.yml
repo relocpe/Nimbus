@@ -47,9 +47,10 @@ jobs:
         run: |
           lipo -archs build/macos/Nimbus.app/Contents/MacOS/Nimbus
           lipo -archs build/macos/Nimbus.app/Contents/Resources/Payload/bin/utunws
-          for name in nimbus-menubar-on nimbus-menubar-off nimbus-menubar-fail nimbus-menubar-connecting-static; do
-            test -f "build/macos/Nimbus.app/Contents/Resources/$name.pdf"
+          for name in nimbus-menubar-on nimbus-menubar-off nimbus-menubar-fail; do
+            cmp "macos/Resources/$name.pdf" "build/macos/Nimbus.app/Contents/Resources/$name.pdf"
           done
+          test ! -e build/macos/Nimbus.app/Contents/Resources/nimbus-menubar-connecting-static.pdf
       - uses: actions/upload-artifact@v4
         with:
           name: Nimbus-macOS-universal
