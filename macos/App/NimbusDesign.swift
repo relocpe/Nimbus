@@ -209,34 +209,44 @@ struct RollingText: View {
 // MARK: - The mark
 
 enum StatusMarkImage {
-    private static let images: [MarkState: NSImage] = {
-        var loaded: [MarkState: NSImage] = [:]
-        for state in MarkState.allCases {
-            loaded[state] = load(state)
+    private static let images: [String: NSImage] = {
+        var loaded: [String: NSImage] = [:]
+        for name in MarkFrame.allAssetNames {
+            loaded[name] = load(name)
         }
         return loaded
     }()
 
     static func image(for state: MarkState) -> NSImage {
-        images[state]!
+        image(for: .still(state))
     }
 
-    private static func load(_ state: MarkState) -> NSImage {
-        let name = StatusMark.assetName(for: state)
+    static func image(for frame: MarkFrame) -> NSImage {
+        images[frame.assetName]!
+    }
+
+    private static func load(_ name: String) -> NSImage {
+        let size = NSSize(width: 18, height: 18)
         let image: NSImage
-        if let url = locate(name), let loaded = NSImage(contentsOf: url) {
+        if let url = locate(name, "pdf"), let loaded = NSImage(contentsOf: url) {
             image = loaded
         } else {
-            image = NSImage(size: NSSize(width: 18, height: 18))
+            image = NSImage(size: size)
+            for file in [name, name + "@2x"] {
+                if let url = locate(file, "png"), let data = try? Data(contentsOf: url), let rep = NSBitmapImageRep(data: data) {
+                    rep.size = size
+                    image.addRepresentation(rep)
+                }
+            }
         }
-        image.size = NSSize(width: 18, height: 18)
+        image.size = size
         image.isTemplate = true
         image.accessibilityDescription = "Nimbus"
         return image
     }
 
-    private static func locate(_ name: String) -> URL? {
-        if let url = Bundle.main.url(forResource: name, withExtension: "pdf") {
+    private static func locate(_ name: String, _ ext: String) -> URL? {
+        if let url = Bundle.main.url(forResource: name, withExtension: ext) {
             return url
         }
         let fm = FileManager.default
@@ -246,9 +256,11 @@ enum StatusMarkImage {
             roots.append(resources)
         }
         for root in roots {
+            let local = root.appendingPathComponent("\(name).\(ext)")
+            if fm.fileExists(atPath: local.path) { return local }
             var dir = root
             for _ in 0..<6 {
-                let url = dir.appendingPathComponent("macos/Resources/\(name).pdf")
+                let url = dir.appendingPathComponent("macos/Resources/\(name).\(ext)")
                 if fm.fileExists(atPath: url.path) { return url }
                 dir.deleteLastPathComponent()
             }

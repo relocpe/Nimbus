@@ -31,6 +31,12 @@ jobs:
           cp macos/tests/PanelThemeTests.swift "$RUNNER_TEMP/theme/main.swift"
           xcrun swiftc -O macos/App/NimbusTheme.swift macos/App/StatusMark.swift "$RUNNER_TEMP/theme/main.swift" -o "$RUNNER_TEMP/theme/test"
           "$RUNNER_TEMP/theme/test"
+      - name: Swift menu-bar motion tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/motion"
+          cp macos/tests/ConnectingMotionTests.swift "$RUNNER_TEMP/motion/main.swift"
+          xcrun swiftc -O macos/App/StatusMark.swift "$RUNNER_TEMP/motion/main.swift" -o "$RUNNER_TEMP/motion/test"
+          "$RUNNER_TEMP/motion/test"
       - name: Load the generated rules into a throwaway pf anchor
         run: |
           # lo0 stands in for the interfaces, so the names exist on the runner

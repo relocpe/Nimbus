@@ -44,8 +44,7 @@ eq(NimbusTheme.current.palette.radius, NimbusTheme.minimalGlow.palette.radius, "
 eq(StatusMark.assetName(for: .on), "nimbus-menubar-on", "on asset")
 eq(StatusMark.assetName(for: .off), "nimbus-menubar-off", "off asset")
 eq(StatusMark.assetName(for: .problem), "nimbus-menubar-fail", "fail asset")
-eq(StatusMark.assetName(for: .checking), "nimbus-menubar-on", "connecting asset")
-eq(Set(MarkState.allCases.map(StatusMark.assetName(for:))), ["nimbus-menubar-on", "nimbus-menubar-off", "nimbus-menubar-fail"], "asset set")
+eq(StatusMark.assetName(for: .checking), "nimbus-connecting-static", "connecting asset")
 
 func luminance(_ hex: UInt32) -> Double {
     func channel(_ v: UInt32) -> Double {
