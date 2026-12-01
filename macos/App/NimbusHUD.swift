@@ -1382,25 +1382,7 @@ struct MainPage: View {
                     .foregroundStyle(NB.t3)
                     .lineLimit(1)
             }
-            .overlay {
-                Menu {
-                    ForEach(model.strategies, id: \.id) { strategy in
-                        Button {
-                            model.selectStrategy(strategy.id)
-                        } label: {
-                            if strategy.id == model.selectedStrategyID {
-                                Label(strategy.name, systemImage: "checkmark")
-                            } else {
-                                Text(strategy.name)
-                            }
-                        }
-                    }
-                } label: { Color.clear }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .opacity(0.02)
-                .disabled(model.busy)
-            }
+            .overlay { StrategyMenu(model: model) }
             Spacer(minLength: 8)
             Button(action: model.findAndApply) {
                 Text(model.autoTitle)
@@ -1440,6 +1422,30 @@ struct MainPage: View {
             }
             .buttonStyle(.plain)
         }
+    }
+}
+
+struct StrategyMenu: View {
+    @ObservedObject var model: HUDModel
+
+    var body: some View {
+        Menu {
+            ForEach(model.strategies, id: \.id) { strategy in
+                Button {
+                    model.selectStrategy(strategy.id)
+                } label: {
+                    if strategy.id == model.selectedStrategyID {
+                        Label(strategy.name, systemImage: "checkmark")
+                    } else {
+                        Text(strategy.name)
+                    }
+                }
+            }
+        } label: { Color.clear }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .opacity(0.02)
+        .disabled(model.busy)
     }
 }
 
