@@ -22,7 +22,7 @@ public class PanelThemeTests : IDisposable
     [InlineData("")]
     [InlineData("  \n")]
     [InlineData("neon")]
-    [InlineData("soon-1")]
+    [InlineData("soon")]
     public void EmptyOrUnknownValueGivesTheDefault(string text)
     {
         Directory.CreateDirectory(dir);
@@ -43,7 +43,7 @@ public class PanelThemeTests : IDisposable
     [Fact]
     public void SavingAnUnavailableThemeStoresTheDefault()
     {
-        PanelThemes.Save(File_, "soon-2");
+        PanelThemes.Save(File_, "soon");
         Assert.Equal(PanelThemes.Default, PanelThemes.Load(File_));
         PanelThemes.Save(File_, null);
         Assert.Equal(PanelThemes.Default, PanelThemes.Load(File_));
@@ -64,8 +64,9 @@ public class PanelThemeTests : IDisposable
         var enabled = PanelThemes.Items.Where(i => i.Enabled).Select(i => i.Title).ToArray();
         Assert.Equal(new[] { "Raycast", "Minimal Glow" }, enabled);
         var soon = PanelThemes.Items.Where(i => !i.Enabled).ToArray();
-        Assert.NotEmpty(soon);
-        Assert.All(soon, i => Assert.Equal("скоро", i.Hint));
+        Assert.Single(soon);
+        Assert.Equal("Другие темы скоро", soon[0].Label);
+        Assert.Equal("Raycast", PanelThemes.Items[0].Label);
         Assert.Equal("Minimal Glow", PanelThemes.Title(null));
     }
 

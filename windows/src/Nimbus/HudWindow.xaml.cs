@@ -755,7 +755,7 @@ internal partial class HudWindow : Window
         {
             var item = new MenuItem
             {
-                Header = theme.Enabled ? theme.Title : $"{theme.Title}, {theme.Hint}",
+                Header = theme.Label,
                 IsChecked = theme.Enabled && model.ThemeId == theme.Id,
                 IsEnabled = theme.Enabled,
             };
