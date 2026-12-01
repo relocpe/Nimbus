@@ -191,7 +191,7 @@ struct SwapText: View {
 /// Digits roll individually (SwiftUI numeric text transition).
 struct RollingText: View {
     let text: String
-    var font: Font = NB.mono(12.5)
+    var font: Font = .system(size: 12.5)
     var color: Color = NB.t1
 
     var body: some View {
@@ -439,7 +439,7 @@ struct SectionLabel: View {
             Text(title).font(NB.label).foregroundStyle(NB.t2)
             Spacer(minLength: 8)
             if !trailing.isEmpty {
-                Text(trailing).font(NB.mono(11)).foregroundStyle(NB.t3).lineLimit(1)
+                Text(trailing).font(.system(size: 11)).foregroundStyle(NB.t3).monospacedDigit().lineLimit(1)
             }
         }
         .padding(.horizontal, 16)

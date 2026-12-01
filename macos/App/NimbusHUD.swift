@@ -4,7 +4,7 @@ import QuartzCore
 import SwiftUI
 
 // The Nimbus panel: near-black hairline panel under the menu-bar icon,
-// dense 32 pt rows, one accent, mono for technical data, ⌘K command bar, spring motion.
+// dense 32 pt rows, one accent, ⌘K command bar, spring motion.
 
 enum ServiceHealth {
     case off, unknown, checking, ok, bad
@@ -929,7 +929,6 @@ struct ActionsFooterButton: View {
 struct SubHeader<Trailing: View>: View {
     @ObservedObject var model: HUDModel
     let title: String
-    var monoTitle = false
     @ViewBuilder let trailing: () -> Trailing
 
     var body: some View {
@@ -951,7 +950,7 @@ struct SubHeader<Trailing: View>: View {
                 .buttonStyle(.plain)
                 .help("Назад (esc)")
                 Text(title)
-                    .font(monoTitle ? NB.mono(12.5, weight: .medium) : .system(size: 13, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(NB.t1)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -968,8 +967,8 @@ struct SubHeader<Trailing: View>: View {
 }
 
 extension SubHeader where Trailing == EmptyView {
-    init(model: HUDModel, title: String, monoTitle: Bool = false) {
-        self.init(model: model, title: title, monoTitle: monoTitle) { EmptyView() }
+    init(model: HUDModel, title: String) {
+        self.init(model: model, title: title) { EmptyView() }
     }
 }
 
@@ -1006,7 +1005,6 @@ struct PanelInput<Trailing: View>: View {
     let placeholder: String
     @Binding var text: String
     var icon: String? = "magnifyingglass"
-    var mono = false
     var onSubmit: () -> Void = {}
     @ViewBuilder let trailing: () -> Trailing
 
@@ -1017,7 +1015,7 @@ struct PanelInput<Trailing: View>: View {
             }
             TextField("", text: $text, prompt: Text(placeholder).foregroundColor(NB.t3))
                 .textFieldStyle(.plain)
-                .font(mono ? NB.mono(12.5) : NB.body)
+                .font(NB.body)
                 .foregroundStyle(NB.t1)
                 .onSubmit(onSubmit)
             trailing()
@@ -1030,8 +1028,8 @@ struct PanelInput<Trailing: View>: View {
 }
 
 extension PanelInput where Trailing == EmptyView {
-    init(placeholder: String, text: Binding<String>, icon: String? = "magnifyingglass", mono: Bool = false, onSubmit: @escaping () -> Void = {}) {
-        self.init(placeholder: placeholder, text: text, icon: icon, mono: mono, onSubmit: onSubmit) { EmptyView() }
+    init(placeholder: String, text: Binding<String>, icon: String? = "magnifyingglass", onSubmit: @escaping () -> Void = {}) {
+        self.init(placeholder: placeholder, text: text, icon: icon, onSubmit: onSubmit) { EmptyView() }
     }
 }
 
@@ -1142,7 +1140,6 @@ struct MenuRow<Items: View>: View {
     let icon: String
     let title: String
     let value: String
-    var monoValue = false
     var enabled = true
     @ViewBuilder let items: () -> Items
 
@@ -1152,8 +1149,8 @@ struct MenuRow<Items: View>: View {
             Text(title)
             Spacer(minLength: 8)
             Text(value)
-                .font(monoValue ? NB.mono(12.5) : NB.body)
-                .foregroundStyle(monoValue ? NB.t1 : NB.t2)
+                .font(NB.body)
+                .foregroundStyle(NB.t2)
                 .lineLimit(1)
                 .truncationMode(.middle)
             Image(systemName: "chevron.up.chevron.down")
@@ -1205,7 +1202,7 @@ extension ActionRow where Trailing == EmptyView {
 struct MetaText: View {
     let text: String
     var body: some View {
-        Text(text).font(NB.mono(11.5)).foregroundStyle(NB.t3).lineLimit(1)
+        Text(text).font(.system(size: 11.5)).foregroundStyle(NB.t3).monospacedDigit().lineLimit(1)
     }
 }
 
@@ -1512,7 +1509,7 @@ struct RaycastMainPage: View {
                     .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(NB.line, lineWidth: 1))
                 Text("Nimbus").font(.system(size: 13, weight: .semibold))
                 if !model.appVersion.isEmpty {
-                    Text(model.appVersion).font(NB.mono(12)).foregroundStyle(NB.t3)
+                    Text(model.appVersion).font(.system(size: 12)).foregroundStyle(NB.t3).monospacedDigit()
                 }
                 Spacer(minLength: 8)
                 Button {
@@ -1635,7 +1632,7 @@ struct GlowMorePage: View {
                                 .padding(.vertical, 6)
                                 .transition(.textSwap)
                         } else if !model.testing {
-                            PanelInput(placeholder: "Доп. домен для проверки", text: $model.extraHost, icon: "globe", mono: true)
+                            PanelInput(placeholder: "Доп. домен для проверки", text: $model.extraHost, icon: "globe")
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 6)
                         }
@@ -1709,7 +1706,7 @@ struct GlowMorePage: View {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(model.strategyName)
-                        .font(NB.mono(13, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(NB.t1)
                         .lineLimit(1)
                     Text(model.strategyHint)
@@ -2027,7 +2024,7 @@ struct MorePage: View {
                 .animation(Motion.smooth, value: model.hasTestPanel)
             }
             PanelFooter {
-                Text(footerVersion).font(NB.mono(11.5))
+                Text(footerVersion).monospacedDigit()
             } trailing: {
                 ActionsFooterButton(model: model)
             }
@@ -2076,7 +2073,7 @@ struct MorePage: View {
                 }
                 .reveal(3)
                 if !model.testing {
-                    PanelInput(placeholder: "Доп. домен для проверки", text: $model.extraHost, icon: "globe", mono: true)
+                    PanelInput(placeholder: "Доп. домен для проверки", text: $model.extraHost, icon: "globe")
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
                         .reveal(4)
@@ -2165,7 +2162,7 @@ struct TestPanel: View {
             if !model.testProgress.isEmpty {
                 HStack(spacing: 8) {
                     if model.testing { ArcSpinner() }
-                    RollingText(text: model.testProgress, font: NB.mono(11.5), color: NB.t2)
+                    RollingText(text: model.testProgress, font: .system(size: 11.5), color: NB.t2)
                     Spacer(minLength: 0)
                 }
             }
@@ -2189,11 +2186,11 @@ struct TestPanel: View {
                             } label: {
                                 HStack(spacing: 8) {
                                     Text(row.name)
-                                        .font(NB.mono(12))
+                                        .font(.system(size: 12))
                                         .foregroundStyle(row.isBest ? NB.t1 : NB.t2)
                                         .lineLimit(1)
                                     Spacer(minLength: 6)
-                                    RollingText(text: row.score, font: NB.mono(12, weight: row.isBest ? .semibold : .regular), color: row.isBest ? NB.accent : NB.t2)
+                                    RollingText(text: row.score, font: .system(size: 12, weight: row.isBest ? .semibold : .regular), color: row.isBest ? NB.accent : NB.t2)
                                     if row.isBest {
                                         Image(systemName: "star.fill").font(.system(size: 8)).foregroundStyle(NB.accent)
                                     }
@@ -2239,15 +2236,12 @@ struct LogsPage: View {
             SubHeader(model: model, title: "Логи") {
                 Segmented(options: [
                     SegmentOption(id: "all", title: "Все"),
-                    SegmentOption(id: "nimbus", title: "nimbus"),
-                    SegmentOption(id: "engine", title: "engine"),
+                    SegmentOption(id: "nimbus", title: "Nimbus"),
+                    SegmentOption(id: "engine", title: "Движок"),
                 ], selection: $model.logSource)
             }
-            PanelInput(placeholder: "Фильтр", text: $model.logQuery, icon: "line.3.horizontal.decrease", trailing: {
-                if model.logQuery.isEmpty {
-                    Text("level:wrn+").font(NB.mono(11)).foregroundStyle(NB.t3)
-                }
-            })
+            PanelInput(placeholder: "Фильтр", text: $model.logQuery, icon: "line.3.horizontal.decrease")
+            .help("level:wrn+ оставит только предупреждения и ошибки")
             .focused($filterFocused)
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
@@ -2257,7 +2251,7 @@ struct LogsPage: View {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         if lines.isEmpty {
                             Text(model.logLines.isEmpty ? "Лог пуст" : "Нет совпадений")
-                                .font(NB.mono(11))
+                                .font(NB.small)
                                 .foregroundStyle(NB.t3)
                                 .padding(.horizontal, 16)
                                 .frame(height: 24)
@@ -2280,7 +2274,7 @@ struct LogsPage: View {
                 }
             }
             PanelFooter {
-                Text("\(LogParser.groupThousands(lines.count)) строк").font(NB.mono(11.5))
+                Text("\(LogParser.groupThousands(lines.count)) строк").monospacedDigit()
             } trailing: {
                 FooterAction(title: "Копировать", keys: ["⌘", "C"], primary: true, action: model.copyLogs)
                 FooterSeparator()
@@ -2338,7 +2332,7 @@ struct ListsPage: View {
             PageScroll {
                 VStack(spacing: 0) {
                     HStack(spacing: 6) {
-                        PanelInput(placeholder: "домен или IP", text: $model.listInput, icon: nil, mono: true, onSubmit: {
+                        PanelInput(placeholder: "домен или IP", text: $model.listInput, icon: nil, onSubmit: {
                             if model.canSubmitList { model.addBypass() }
                         })
                         PanelButton(title: "Обход", primary: true, keys: ["⏎"], height: 32, enabled: model.canSubmitList, action: model.addBypass)
@@ -2352,7 +2346,7 @@ struct ListsPage: View {
                         SectionLabel(title: "Мои домены", trailing: "\(model.userEntries.count)").reveal(1)
                         ForEach(Array(model.userEntries.enumerated()), id: \.element.id) { index, entry in
                             RowChrome {
-                                Text(entry.value).font(NB.mono(12.5)).lineLimit(1).truncationMode(.middle)
+                                Text(entry.value).lineLimit(1).truncationMode(.middle)
                                 Spacer(minLength: 8)
                                 Tag(text: entry.badge, accent: entry.isBypass)
                                 Button {
@@ -2379,10 +2373,10 @@ struct ListsPage: View {
                             model.openList(item.id)
                         } label: {
                             RowIcon(name: item.external ? "arrow.up.right.square" : "doc")
-                            Text(item.title).font(NB.mono(12.5)).lineLimit(1).truncationMode(.middle)
+                            Text(item.title).lineLimit(1).truncationMode(.middle)
                             Spacer(minLength: 8)
                             if !item.badge.isEmpty { MetaText(text: item.badge) }
-                            RollingText(text: LogParser.groupThousands(item.lines), font: NB.mono(12.5), color: NB.t2)
+                            RollingText(text: LogParser.groupThousands(item.lines), color: NB.t2)
                             Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(NB.t3)
                         }
                         .buttonStyle(RowButtonStyle())
@@ -2394,7 +2388,7 @@ struct ListsPage: View {
                 .animation(Motion.smooth, value: model.userEntries)
             }
             PanelFooter {
-                Text("\(LogParser.groupThousands(model.lists.reduce(0) { $0 + $1.lines })) записей").font(NB.mono(11.5))
+                Text("\(LogParser.groupThousands(model.lists.reduce(0) { $0 + $1.lines })) записей").monospacedDigit()
             } trailing: {
                 ActionsFooterButton(model: model)
             }
@@ -2409,7 +2403,7 @@ struct EditorPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SubHeader(model: model, title: model.editorName.isEmpty ? model.editorTitle : model.editorName, monoTitle: true) {
+            SubHeader(model: model, title: model.editorName.isEmpty ? model.editorTitle : model.editorName) {
                 if model.editorDirty {
                     HStack(spacing: 6) {
                         Circle().fill(NB.accent).frame(width: 6, height: 6)
@@ -2423,7 +2417,7 @@ struct EditorPage: View {
                 .frame(maxHeight: .infinity)
                 .reveal(0)
             PanelFooter {
-                Text("Ln \(model.editorCaret.line), Col \(model.editorCaret.column)").font(NB.mono(11.5)).monospacedDigit()
+                Text("Строка \(model.editorCaret.line), столбец \(model.editorCaret.column)").monospacedDigit()
             } trailing: {
                 FooterAction(title: "Отмена", keys: ["esc"]) {
                     model.editorText = model.editorOriginal
@@ -2616,7 +2610,7 @@ struct DiagnosticsPage: View {
                         if model.diagnosticsRunning {
                             ArcSpinner()
                         } else if model.diagnosticsElapsed > 0 {
-                            RollingText(text: String(format: "%.2f s", model.diagnosticsElapsed), font: NB.mono(11), color: NB.t3)
+                            RollingText(text: String(format: "%.1f с", model.diagnosticsElapsed).replacingOccurrences(of: ".", with: ","), font: .system(size: 11), color: NB.t3)
                         }
                     }
                     .padding(.horizontal, 16)
@@ -2637,7 +2631,7 @@ struct DiagnosticsPage: View {
                     }
                     if !model.diagnosticText.isEmpty && model.diagnostics.isEmpty && !model.diagnosticsRunning {
                         Text(model.diagnosticText)
-                            .font(NB.mono(11))
+                            .font(NB.small)
                             .foregroundStyle(NB.t2)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -2658,7 +2652,7 @@ struct DiagnosticsPage: View {
     private func counter(_ value: Int, _ title: String, _ color: Color) -> some View {
         HStack(spacing: 6) {
             Circle().fill(color).frame(width: 6, height: 6)
-            RollingText(text: model.diagnosticsRunning && model.diagnostics.isEmpty ? "–" : "\(value)", font: NB.mono(12), color: NB.t1)
+            RollingText(text: model.diagnosticsRunning && model.diagnostics.isEmpty ? "–" : "\(value)", font: .system(size: 12), color: NB.t1)
             Text(title).font(NB.small).foregroundStyle(NB.t2).lineLimit(1)
         }
         .fixedSize()
@@ -2743,11 +2737,11 @@ struct DiagnosticRow: View {
                 .frame(width: 16, height: 16)
                 Text(item.name).font(NB.body)
                 Spacer(minLength: 8)
-                Text(parts.value).font(NB.mono(12)).foregroundStyle(NB.t2).lineLimit(1).truncationMode(.middle)
+                Text(parts.value).font(NB.small).foregroundStyle(NB.t2).monospacedDigit().lineLimit(1).truncationMode(.middle)
             }
             if !parts.more.isEmpty {
                 Text(parts.more)
-                    .font(item.isFail ? NB.mono(12) : NB.small)
+                    .font(NB.small)
                     .foregroundStyle(NB.t2)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
