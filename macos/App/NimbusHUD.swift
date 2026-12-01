@@ -3,7 +3,7 @@ import Combine
 import QuartzCore
 import SwiftUI
 
-// The Nimbus panel: near-black hairline panel under the menu-bar glyph,
+// The Nimbus panel: near-black hairline panel under the menu-bar icon,
 // dense 32 pt rows, one accent, mono for technical data, ⌘K command bar, spring motion.
 
 enum ServiceHealth {

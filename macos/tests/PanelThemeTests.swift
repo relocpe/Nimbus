@@ -41,5 +41,10 @@ eq(NimbusTheme.current, .minimalGlow, "current after minimal glow")
 eq(NimbusTheme.current.palette.accent.light, NimbusTheme.minimalGlow.palette.accent.light, "current tokens after minimal glow")
 eq(NimbusTheme.current.palette.radius, NimbusTheme.minimalGlow.palette.radius, "radius after minimal glow")
 
+eq(StatusMark.assetName(for: .on), "nimbus-menubar-on", "on asset")
+eq(StatusMark.assetName(for: .off), "nimbus-menubar-off", "off asset")
+eq(StatusMark.assetName(for: .problem), "nimbus-menubar-fail", "fail asset")
+eq(StatusMark.assetName(for: .checking), "nimbus-menubar-connecting-static", "connecting asset")
+
 print(failures == 0 ? "ALL OK" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)
