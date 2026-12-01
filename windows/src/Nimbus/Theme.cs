@@ -177,12 +177,45 @@ internal static class MarkShape
         return geometry;
     }
 
+    private static Geometry? stems, diagonal;
+
+    private static Geometry Polygons(System.Collections.Generic.IEnumerable<(double X, double Y)[]> polygons)
+    {
+        var geometry = new StreamGeometry();
+        using (var ctx = geometry.Open())
+        {
+            foreach (var polygon in polygons)
+            {
+                ctx.BeginFigure(new Point(polygon[0].X, polygon[0].Y), true, true);
+                for (var i = 1; i < polygon.Length; i++)
+                    ctx.LineTo(new Point(polygon[i].X, polygon[i].Y), false, false);
+            }
+        }
+        geometry.Freeze();
+        return geometry;
+    }
+
+    /// <summary>
+    /// Connecting in the header is the still «подключается» frame of n-v3-connecting: stems opaque, the diagonal at
+    /// half alpha (drawn first, so where it runs into the stems they stay opaque). Other states are the V3 shapes.
+    /// </summary>
     public static void Draw(DrawingContext dc, double size, Brush brush, MarkState state)
     {
         if (size <= 0) return;
         var s = size / NMark.Size;
         dc.PushTransform(new ScaleTransform(s, s));
-        dc.DrawGeometry(brush, null, For(state));
+        if (state == MarkState.Checking)
+        {
+            var on = NMark.Polygons(MarkState.On);
+            diagonal ??= Polygons(new[] { on[2] });
+            stems ??= Polygons(new[] { on[0], on[1] });
+            dc.PushOpacity(0.5);
+            dc.DrawGeometry(brush, null, diagonal);
+            dc.Pop();
+            dc.DrawGeometry(brush, null, stems);
+        }
+        else
+            dc.DrawGeometry(brush, null, For(state));
         dc.Pop();
     }
 }
