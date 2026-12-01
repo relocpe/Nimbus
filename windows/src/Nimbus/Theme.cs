@@ -152,55 +152,50 @@ internal static class Theme
     }
 }
 
-/// <summary>The offset-N mark as WPF geometry (16-unit grid, scaled to any size).</summary>
+/// <summary>The Jump mark as WPF geometry (16-unit grid, scaled to any size, tinted by the theme brush).</summary>
 internal static class MarkShape
 {
-    public static Geometry Build(double size)
+    public static void Draw(DrawingContext dc, double size, Brush brush, MarkState state)
     {
-        var s = size / 16.0;
-        var figure = new PathFigure { IsClosed = true, IsFilled = true };
-        var pts = MarkGeometry.Points;
-        figure.StartPoint = new Point(pts[0].X * s, pts[0].Y * s);
-        for (var i = 1; i < pts.Length; i++)
-            figure.Segments.Add(new LineSegment(new Point(pts[i].X * s, pts[i].Y * s), true));
-        var geometry = new PathGeometry(new[] { figure });
-        geometry.Freeze();
-        return geometry;
-    }
+        if (size <= 0) return;
+        var s = size / JumpMark.Size;
+        var radius = JumpMark.StemRadius * s;
+        dc.DrawRoundedRectangle(brush, null, new Rect(JumpMark.StemLeftX * s, JumpMark.StemLeftY * s, JumpMark.StemWidth * s, JumpMark.StemHeight * s), radius, radius);
+        dc.DrawRoundedRectangle(brush, null, new Rect(JumpMark.StemRightX * s, JumpMark.StemRightY * s, JumpMark.StemWidth * s, JumpMark.StemHeight * s), radius, radius);
 
-    /// <summary>The slot punched through the diagonal in the problem state; gap 0…1 grows it from the centre.</summary>
-    public static Geometry Gap(double size, double gap)
-    {
-        var s = size / 16.0;
-        var w = 2.2 * gap * s;
-        var rect = new RectangleGeometry(new Rect(-w / 2, -1.75 * s, w, 3.5 * s))
+        if (state == MarkState.Off)
         {
-            Transform = new TransformGroup
-            {
-                Children = { new RotateTransform(MarkGeometry.DiagonalDegrees), new TranslateTransform(8 * s, 8 * s) },
-            },
-        };
-        return rect;
-    }
-
-    /// <summary>Draws the mark for the given animation parameters (outline, left-to-right fill, sweep band, gap).</summary>
-    public static void Draw(DrawingContext dc, double size, Brush brush, MarkParams p)
-    {
-        var s = size / 16.0;
-        var mark = Build(size);
-        if (p.Outline > 0.001)
-        {
-            var pen = new Pen(brush, MarkGeometry.OutlineWidth * s) { LineJoin = PenLineJoin.Miter };
-            dc.PushOpacity(Math.Clamp(p.Outline, 0, 1));
-            dc.DrawGeometry(null, pen, mark);
-            dc.Pop();
+            foreach (var (x, y) in JumpMark.OffDots)
+                dc.DrawRectangle(brush, null, new Rect(x * s, y * s, JumpMark.OffDot * s, JumpMark.OffDot * s));
+            return;
         }
-        Geometry clip = new RectangleGeometry(new Rect(0, 0, Math.Clamp(p.Fill, 0, 16) * s, size));
-        if (p.Band is double band)
-            clip = new CombinedGeometry(GeometryCombineMode.Union, clip, new RectangleGeometry(new Rect(band * s, 0, MarkGeometry.BandWidth * s, size)));
-        Geometry fill = new CombinedGeometry(GeometryCombineMode.Intersect, mark, clip);
-        if (p.Gap > 0.001)
-            fill = new CombinedGeometry(GeometryCombineMode.Exclude, fill, Gap(size, p.Gap));
-        dc.DrawGeometry(brush, null, fill);
+
+        var thickness = JumpMark.StrokeWidth * s;
+        var pen = new Pen(brush, thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, DashCap = PenLineCap.Round };
+        if (state == MarkState.Checking)
+        {
+            // WPF dash lengths are multiples of the pen thickness; the SVG values are in user units.
+            var dashes = new double[JumpMark.ConnectingDash.Length];
+            for (var i = 0; i < dashes.Length; i++) dashes[i] = JumpMark.ConnectingDash[i] * s / thickness;
+            pen.DashStyle = new DashStyle(dashes, 0);
+        }
+        pen.Freeze();
+
+        Point Pt(double t)
+        {
+            var (x, y) = JumpMark.DiagonalPoint(t);
+            return new Point(x * s, y * s);
+        }
+        var startPt = Pt(0);
+        var endPt = Pt(1);
+        if (state == MarkState.Problem)
+        {
+            var mid = Pt(JumpMark.FailBreakEnd);
+            var shift = JumpMark.FailShift * s;
+            dc.DrawLine(pen, startPt, Pt(JumpMark.FailBreakStart));
+            dc.DrawLine(pen, new Point(mid.X - shift, mid.Y), new Point(endPt.X - shift, endPt.Y));
+        }
+        else
+            dc.DrawLine(pen, startPt, endPt);
     }
 }

@@ -55,6 +55,9 @@
     <EmbeddedResource Include="$(EngineDir)*.exe;$(EngineDir)*.dll;$(EngineDir)*.sys" LogicalName="engine/%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(EngineDir)VERSION" LogicalName="engine/VERSION" Condition="Exists('$(EngineDir)VERSION')" />
     <Resource Include="Assets\nimbus.ico" />
+    <!-- Tray icons (white for a dark taskbar, black for a light one): embedded like the payload, so the single-file and lite exes both carry them. -->
+    <EmbeddedResource Include="Assets\tray\white\*.ico" LogicalName="tray/white/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets\tray\black\*.ico" LogicalName="tray/black/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <Target Name="CheckEngine" BeforeTargets="Build" Condition="'$(AllowMissingEngine)' != 'true'">
