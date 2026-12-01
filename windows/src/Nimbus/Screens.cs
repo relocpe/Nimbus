@@ -93,7 +93,7 @@ internal static class Screens
                 m.EditorTitle = "Основные";
                 m.EditorOriginal = "# Discord\ndiscord.com\ndiscord.gg\n# YouTube\nyoutube.com\ngooglevideo.com\n";
                 m.EditorText = m.EditorOriginal + "example.org\n";
-                m.CaretText = "Ln 7, Col 12";
+                m.CaretText = "Строка 7, столбец 12";
             });
             Shoot(dir, $"{theme}-09-diagnostics", strategies, m =>
             {

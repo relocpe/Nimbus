@@ -538,7 +538,7 @@ internal sealed class AppController
         model.EditorTitle = ListCatalog.Title(name);
         model.EditorText = File.ReadAllText(path);
         model.EditorOriginal = model.EditorText;
-        model.CaretText = "Ln 1, Col 1";
+        model.CaretText = "Строка 1, столбец 1";
         model.Page = HudPage.Editor;
     }
 

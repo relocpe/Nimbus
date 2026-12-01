@@ -26,6 +26,7 @@
         <local:EmptyToVisibilityConverter x:Key="EmptyVis" />
 
         <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+        <!-- monospace only where the content is code: the list editor and the log lines -->
         <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas</FontFamily>
 
         <!-- text -->
@@ -37,15 +38,16 @@
             <Setter Property="Foreground" Value="{DynamicResource T3Brush}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <Style x:Key="Mono" TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+        <!-- numbers and values: the UI font with tabular digits, not a monospace font -->
+        <Style x:Key="Num" TargetType="TextBlock">
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <Style x:Key="MonoT2" TargetType="TextBlock" BasedOn="{StaticResource Mono}">
+        <Style x:Key="NumT2" TargetType="TextBlock" BasedOn="{StaticResource Num}">
             <Setter Property="Foreground" Value="{DynamicResource T2Brush}" />
         </Style>
-        <Style x:Key="MonoT3" TargetType="TextBlock" BasedOn="{StaticResource Mono}">
+        <Style x:Key="NumT3" TargetType="TextBlock" BasedOn="{StaticResource Num}">
             <Setter Property="Foreground" Value="{DynamicResource T3Brush}" />
             <Setter Property="FontSize" Value="11.5" />
         </Style>
@@ -81,7 +83,7 @@
         </Style>
         <Style x:Key="SectionMeta" TargetType="TextBlock" BasedOn="{StaticResource SectionText}">
             <Setter Property="DockPanel.Dock" Value="Right" />
-            <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
             <Setter Property="FontSize" Value="11" />
             <Setter Property="FontWeight" Value="Normal" />
             <Setter Property="Foreground" Value="{DynamicResource T3Brush}" />
@@ -576,7 +578,7 @@
                                     <local:MarkView State="{Binding Phase}" Fill="{DynamicResource SolidBrush}" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
                                 <TextBlock DockPanel.Dock="Left" Text="Nimbus" FontWeight="SemiBold" FontSize="14" Margin="10,0,0,0" VerticalAlignment="Center" />
-                                <TextBlock DockPanel.Dock="Left" Text="{Binding FooterVersionLine}" Style="{StaticResource MonoT3}" Margin="8,0,0,0" />
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding FooterVersionLine}" Style="{StaticResource NumT3}" Margin="8,0,0,0" />
                                 <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Click="Settings_Click" Width="28" Height="28" ToolTip="Настройки (Ctrl+,)">
                                     <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="14" Foreground="{DynamicResource T2Brush}" HorizontalAlignment="Center" />
                                 </Button>
@@ -799,7 +801,7 @@
                         </Border>
                         <Border Style="{StaticResource Footer}">
                             <DockPanel LastChildFill="False">
-                                <TextBlock DockPanel.Dock="Left" Text="{Binding FooterVersionLine}" Style="{StaticResource Mono}" FontSize="11.5" />
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding FooterVersionLine}" Style="{StaticResource Num}" FontSize="11.5" />
                                 <Button DockPanel.Dock="Right" Style="{StaticResource FooterAction}" Click="Palette_Click">
                                     <StackPanel Orientation="Horizontal"><TextBlock Text="Действия" Margin="0,0,6,0" VerticalAlignment="Center" /><local:KeyCaps Keys="Ctrl K" /></StackPanel>
                                 </Button>
@@ -823,7 +825,7 @@
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,8" Visibility="{Binding HasTestProgress, Converter={StaticResource Vis}}">
                                         <local:ArcSpinner DockPanel.Dock="Left" Margin="0,0,8,0" Visibility="{Binding Testing, Converter={StaticResource Vis}}" />
-                                        <local:RollingText Text="{Binding TestProgress}" TextElement.FontFamily="{StaticResource MonoFont}" TextElement.FontSize="11.5" TextElement.Foreground="{DynamicResource T2Brush}" />
+                                        <local:RollingText Text="{Binding TestProgress}" Typography.NumeralAlignment="Tabular" TextElement.FontSize="11.5" TextElement.Foreground="{DynamicResource T2Brush}" />
                                     </DockPanel>
                                     <Grid Height="2" Margin="0,0,0,8" Visibility="{Binding ShowTestBar, Converter={StaticResource Vis}}">
                                         <Border CornerRadius="1" Background="{DynamicResource Line2Brush}" />
@@ -842,7 +844,7 @@
                                                         <DockPanel>
                                                             <TextBlock DockPanel.Dock="Right" Text="&#xE735;" FontFamily="{StaticResource IconFont}" FontSize="8" Margin="5,0,0,0" VerticalAlignment="Center"
                                                                        Foreground="{DynamicResource AccentBrush}" Visibility="{Binding IsBest, Converter={StaticResource Vis}}" />
-                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Score}" FontFamily="{StaticResource MonoFont}" FontSize="12" VerticalAlignment="Center">
+                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Score}" Typography.NumeralAlignment="Tabular" FontSize="12" VerticalAlignment="Center">
                                                                 <TextBlock.Style>
                                                                     <Style TargetType="TextBlock">
                                                                         <Setter Property="Foreground" Value="{DynamicResource T2Brush}" />
@@ -855,7 +857,7 @@
                                                                     </Style>
                                                                 </TextBlock.Style>
                                                             </TextBlock>
-                                                            <TextBlock Text="{Binding Name}" FontFamily="{StaticResource MonoFont}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Name}" Typography.NumeralAlignment="Tabular" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
                                                                 <TextBlock.Style>
                                                                     <Style TargetType="TextBlock">
                                                                         <Setter Property="Foreground" Value="{DynamicResource T2Brush}" />
@@ -891,7 +893,7 @@
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE9D9;" />
                                     <local:KeyCaps DockPanel.Dock="Right" Keys="Ctrl T" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding StrategyCountText}" Style="{StaticResource MonoT3}" Margin="0,0,8,0" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding StrategyCountText}" Style="{StaticResource NumT3}" Margin="0,0,8,0" />
                                     <TextBlock Text="{Binding TestTitle}" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Button>
@@ -900,7 +902,7 @@
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE774;" Foreground="{DynamicResource T3Brush}" Margin="0,0,8,0" />
                                     <Grid>
                                         <TextBlock Text="Доп. домен для проверки" Style="{StaticResource Placeholder}" Visibility="{Binding Text, ElementName=ExtraHostBox, Converter={StaticResource EmptyVis}}" />
-                                        <TextBox x:Name="ExtraHostBox" Style="{StaticResource Field}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" Text="{Binding ExtraHost, UpdateSourceTrigger=PropertyChanged}" />
+                                        <TextBox x:Name="ExtraHostBox" Style="{StaticResource Field}" Typography.NumeralAlignment="Tabular" FontSize="12.5" Text="{Binding ExtraHost, UpdateSourceTrigger=PropertyChanged}" />
                                     </Grid>
                                 </DockPanel>
                             </Border>
@@ -925,7 +927,7 @@
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xEA37;" />
                                     <local:KeyCaps DockPanel.Dock="Right" Keys="Ctrl L" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding ListsCountText}" Style="{StaticResource MonoT3}" Margin="0,0,8,0" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding ListsCountText}" Style="{StaticResource NumT3}" Margin="0,0,8,0" />
                                     <TextBlock Text="Списки" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Button>
@@ -1025,14 +1027,14 @@
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE72E;" Foreground="{DynamicResource T3Brush}" Margin="0,0,8,0" />
                                     <Grid>
                                         <TextBlock Text="Не трогать адреса" Style="{StaticResource Placeholder}" Visibility="{Binding Text, ElementName=LeaveAloneBox, Converter={StaticResource EmptyVis}}" />
-                                        <TextBox x:Name="LeaveAloneBox" Style="{StaticResource Field}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" ToolTip="IP или сеть через запятую, например 203.0.113.7, 203.0.113.0/24" Text="{Binding LeaveAlone, UpdateSourceTrigger=LostFocus}" KeyDown="LeaveAlone_KeyDown" />
+                                        <TextBox x:Name="LeaveAloneBox" Style="{StaticResource Field}" Typography.NumeralAlignment="Tabular" FontSize="12.5" ToolTip="IP или сеть через запятую, например 203.0.113.7, 203.0.113.0/24" Text="{Binding LeaveAlone, UpdateSourceTrigger=LostFocus}" KeyDown="LeaveAlone_KeyDown" />
                                     </Grid>
                                 </DockPanel>
                             </Border>
                             <DockPanel Style="{StaticResource Section}"><TextBlock Style="{StaticResource SectionText}" Text="Сеть" /></DockPanel>
                             <DockPanel Style="{StaticResource StaticRow}">
                                 <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE701;" />
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding NetworkLabel}" Style="{StaticResource MonoT2}" FontSize="12.5" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding NetworkLabel}" Style="{StaticResource NumT2}" FontSize="12.5" />
                                 <TextBlock Text="Сеть" VerticalAlignment="Center" />
                             </DockPanel>
                             <DockPanel Style="{StaticResource StaticRow}" ToolTip="{Binding VpnWarning}">
@@ -1062,13 +1064,13 @@
                             </DockPanel>
                             <DockPanel Style="{StaticResource StaticRow}">
                                 <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE823;" />
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding UptimeText}" Style="{StaticResource MonoT3}" FontSize="12.5" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding UptimeText}" Style="{StaticResource NumT3}" FontSize="12.5" />
                                 <TextBlock Text="Время работы" VerticalAlignment="Center" />
                             </DockPanel>
                             <Border Margin="16,8,16,4" Padding="0,4,0,8">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,8">
-                                        <local:RollingText DockPanel.Dock="Right" Text="{Binding LatencySummary}" TextElement.FontFamily="{StaticResource MonoFont}" TextElement.FontSize="11.5" TextElement.Foreground="{DynamicResource T2Brush}" />
+                                        <local:RollingText DockPanel.Dock="Right" Text="{Binding LatencySummary}" Typography.NumeralAlignment="Tabular" TextElement.FontSize="11.5" TextElement.Foreground="{DynamicResource T2Brush}" />
                                         <TextBlock Text="Задержка · 30 мин" FontSize="11.5" Style="{StaticResource T3}" />
                                     </DockPanel>
                                     <local:LatencyChart x:Name="Chart" Samples="{Binding ChartSamples}" Alert="{Binding IsProblem}" />
@@ -1085,7 +1087,7 @@
                             </Button>
                             <DockPanel Style="{StaticResource StaticRow}" Visibility="{Binding ShowUpdateRow, Converter={StaticResource NotVis}}">
                                 <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE946;" />
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding AppVersion}" Style="{StaticResource MonoT2}" FontSize="12.5" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding AppVersion}" Style="{StaticResource NumT2}" FontSize="12.5" />
                                 <TextBlock Text="Версия" VerticalAlignment="Center" />
                             </DockPanel>
                             <Button Style="{StaticResource Row}" Click="GitHub_Click">
@@ -1127,7 +1129,7 @@
                         </Border>
                         <Border Style="{StaticResource Footer}">
                             <DockPanel LastChildFill="False">
-                                <TextBlock DockPanel.Dock="Left" Text="{Binding LogCountText}" Style="{StaticResource Mono}" FontSize="11.5" />
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding LogCountText}" Style="{StaticResource Num}" FontSize="11.5" />
                                 <Button DockPanel.Dock="Right" Style="{StaticResource FooterAction}" Click="Palette_Click">
                                     <StackPanel Orientation="Horizontal"><TextBlock Text="Действия" Margin="0,0,6,0" VerticalAlignment="Center" /><local:KeyCaps Keys="Ctrl K" /></StackPanel>
                                 </Button>
@@ -1142,7 +1144,7 @@
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE71C;" Foreground="{DynamicResource T3Brush}" Margin="0,0,8,0" />
                                     <local:KeyCaps DockPanel.Dock="Right" Keys="/" />
-                                    <TextBlock DockPanel.Dock="Right" Text="level:wrn+" Style="{StaticResource MonoT3}" FontSize="11" Margin="0,0,8,0" Visibility="{Binding ShowLogHint, Converter={StaticResource Vis}}" />
+                                    <TextBlock DockPanel.Dock="Right" Text="level:wrn+" Style="{StaticResource NumT3}" FontSize="11" Margin="0,0,8,0" Visibility="{Binding ShowLogHint, Converter={StaticResource Vis}}" />
                                     <Grid>
                                         <TextBlock Text="Фильтр" Style="{StaticResource Placeholder}" Visibility="{Binding Text, ElementName=LogFilter, Converter={StaticResource EmptyVis}}" />
                                         <TextBox x:Name="LogFilter" Style="{StaticResource Field}" Text="{Binding LogQuery, UpdateSourceTrigger=PropertyChanged, Delay=120}" />
@@ -1150,7 +1152,7 @@
                                 </DockPanel>
                             </Border>
                             <Grid x:Name="LogsPane" Height="340">
-                                <TextBlock Text="{Binding LogsEmptyText}" Style="{StaticResource MonoT3}" FontSize="11" Margin="16,6" VerticalAlignment="Top" Visibility="{Binding LogsEmpty, Converter={StaticResource Vis}}" />
+                                <TextBlock Text="{Binding LogsEmptyText}" Style="{StaticResource NumT3}" FontSize="11" Margin="16,6" VerticalAlignment="Top" Visibility="{Binding LogsEmpty, Converter={StaticResource Vis}}" />
                                 <ListBox x:Name="LogsList" ItemsSource="{Binding VisibleLogRows}" Background="Transparent" BorderThickness="0" Padding="0,2,0,10"
                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel"
                                          FontFamily="{StaticResource MonoFont}" FontSize="11">
@@ -1204,7 +1206,7 @@
                         </Border>
                         <Border Style="{StaticResource Footer}">
                             <DockPanel LastChildFill="False">
-                                <TextBlock DockPanel.Dock="Left" Text="{Binding ListsTotalText}" Style="{StaticResource Mono}" FontSize="11.5" />
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding ListsTotalText}" Style="{StaticResource Num}" FontSize="11.5" />
                                 <Button DockPanel.Dock="Right" Style="{StaticResource FooterAction}" Click="Palette_Click">
                                     <StackPanel Orientation="Horizontal"><TextBlock Text="Действия" Margin="0,0,6,0" VerticalAlignment="Center" /><local:KeyCaps Keys="Ctrl K" /></StackPanel>
                                 </Button>
@@ -1219,8 +1221,8 @@
                                 </Button>
                                 <Border Style="{StaticResource InputBox}">
                                     <Grid>
-                                        <TextBlock Text="домен или IP" Style="{StaticResource Placeholder}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" Visibility="{Binding Text, ElementName=ListInputBox, Converter={StaticResource EmptyVis}}" />
-                                        <TextBox x:Name="ListInputBox" Style="{StaticResource Field}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" Text="{Binding ListInput, UpdateSourceTrigger=PropertyChanged}" KeyDown="ListInput_KeyDown" />
+                                        <TextBlock Text="домен или IP" Style="{StaticResource Placeholder}" Typography.NumeralAlignment="Tabular" FontSize="12.5" Visibility="{Binding Text, ElementName=ListInputBox, Converter={StaticResource EmptyVis}}" />
+                                        <TextBox x:Name="ListInputBox" Style="{StaticResource Field}" Typography.NumeralAlignment="Tabular" FontSize="12.5" Text="{Binding ListInput, UpdateSourceTrigger=PropertyChanged}" KeyDown="ListInput_KeyDown" />
                                     </Grid>
                                 </Border>
                             </DockPanel>
@@ -1237,7 +1239,7 @@
                                                 <TextBlock Text="&#xE711;" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{DynamicResource T3Brush}" Width="16" TextAlignment="Center" />
                                             </Button>
                                             <Border DockPanel.Dock="Right" x:Name="Badge" Style="{StaticResource Tag}"><TextBlock x:Name="BadgeText" Text="{Binding Badge}" Foreground="{DynamicResource T2Brush}" /></Border>
-                                            <TextBlock Text="{Binding Value}" Style="{StaticResource Mono}" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Value}" Style="{StaticResource Num}" FontSize="12.5" TextTrimming="CharacterEllipsis" />
                                         </DockPanel>
                                         <DataTemplate.Triggers>
                                             <DataTrigger Binding="{Binding IsBypass}" Value="True">
@@ -1256,9 +1258,9 @@
                                             <DockPanel>
                                                 <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="{Binding Glyph}" />
                                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource Chevron}" />
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" Style="{StaticResource MonoT2}" FontSize="12.5" />
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Info.Badge}" Style="{StaticResource MonoT3}" Margin="0,0,8,0" Visibility="{Binding HasBadge, Converter={StaticResource Vis}}" />
-                                                <TextBlock Text="{Binding Info.Id}" Style="{StaticResource Mono}" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" Style="{StaticResource NumT2}" FontSize="12.5" />
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Info.Badge}" Style="{StaticResource NumT3}" Margin="0,0,8,0" Visibility="{Binding HasBadge, Converter={StaticResource Vis}}" />
+                                                <TextBlock Text="{Binding Info.Id}" Style="{StaticResource Num}" FontSize="12.5" TextTrimming="CharacterEllipsis" />
                                             </DockPanel>
                                         </Button>
                                     </DataTemplate>
@@ -1278,7 +1280,7 @@
                                         <TextBlock Text="Nimbus" Style="{StaticResource T3}" Margin="8,0,0,0" /><TextBlock Text="/" Style="{StaticResource T3}" Margin="8,0,0,0" />
                                     </StackPanel>
                                 </Button>
-                                <TextBlock DockPanel.Dock="Left" Text="{Binding EditorHeader}" Style="{StaticResource Mono}" FontSize="12.5" FontWeight="Medium" Margin="8,0,0,0" MaxWidth="200" TextTrimming="CharacterEllipsis" />
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding EditorHeader}" Style="{StaticResource Num}" FontSize="12.5" FontWeight="Medium" Margin="8,0,0,0" MaxWidth="200" TextTrimming="CharacterEllipsis" />
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding EditorDirty, Converter={StaticResource Vis}}">
                                     <Ellipse Width="6" Height="6" Fill="{DynamicResource AccentBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
                                     <TextBlock Text="изменён" FontSize="12" Style="{StaticResource T2}" />
@@ -1287,7 +1289,7 @@
                         </Border>
                         <Border Style="{StaticResource Footer}">
                             <DockPanel LastChildFill="False">
-                                <TextBlock DockPanel.Dock="Left" Text="{Binding CaretText}" Style="{StaticResource Mono}" FontSize="11.5" />
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding CaretText}" Style="{StaticResource Num}" FontSize="11.5" />
                                 <Button DockPanel.Dock="Right" Style="{StaticResource FooterPrimary}" Click="SaveList_Click" IsEnabled="{Binding CanSave}">
                                     <StackPanel Orientation="Horizontal"><TextBlock Text="Сохранить" Margin="0,0,6,0" VerticalAlignment="Center" /><local:KeyCaps Keys="Ctrl S" /></StackPanel>
                                 </Button>
@@ -1343,16 +1345,16 @@
                         <StackPanel x:Name="DiagnosticsRows" Margin="0,0,0,8">
                             <DockPanel Margin="16,12,16,10" LastChildFill="False" TextElement.FontSize="12">
                                 <Ellipse DockPanel.Dock="Left" Width="6" Height="6" Fill="{DynamicResource AccentBrush}" Margin="0,0,6,0" />
-                                <local:RollingText DockPanel.Dock="Left" Text="{Binding OkCountText}" TextElement.FontFamily="{StaticResource MonoFont}" />
+                                <local:RollingText DockPanel.Dock="Left" Text="{Binding OkCountText}" Typography.NumeralAlignment="Tabular" />
                                 <TextBlock DockPanel.Dock="Left" Text="в норме" Style="{StaticResource T2}" Margin="6,0,16,0" />
                                 <Ellipse DockPanel.Dock="Left" Width="6" Height="6" Fill="{DynamicResource WarnBrush}" Margin="0,0,6,0" />
-                                <local:RollingText DockPanel.Dock="Left" Text="{Binding WarnCountText}" TextElement.FontFamily="{StaticResource MonoFont}" />
+                                <local:RollingText DockPanel.Dock="Left" Text="{Binding WarnCountText}" Typography.NumeralAlignment="Tabular" />
                                 <TextBlock DockPanel.Dock="Left" Text="внимание" Style="{StaticResource T2}" Margin="6,0,16,0" />
                                 <Ellipse DockPanel.Dock="Left" Width="6" Height="6" Fill="{DynamicResource ErrBrush}" Margin="0,0,6,0" />
-                                <local:RollingText DockPanel.Dock="Left" Text="{Binding FailCountText}" TextElement.FontFamily="{StaticResource MonoFont}" />
+                                <local:RollingText DockPanel.Dock="Left" Text="{Binding FailCountText}" Typography.NumeralAlignment="Tabular" />
                                 <TextBlock DockPanel.Dock="Left" Text="ошибка" Style="{StaticResource T2}" Margin="6,0,0,0" />
                                 <local:ArcSpinner DockPanel.Dock="Right" Visibility="{Binding DiagnosticsRunning, Converter={StaticResource Vis}}" />
-                                <local:RollingText DockPanel.Dock="Right" Text="{Binding DiagnosticsElapsedText}" TextElement.FontFamily="{StaticResource MonoFont}" TextElement.FontSize="11" TextElement.Foreground="{DynamicResource T3Brush}" />
+                                <local:RollingText DockPanel.Dock="Right" Text="{Binding DiagnosticsElapsedText}" Typography.NumeralAlignment="Tabular" TextElement.FontSize="11" TextElement.Foreground="{DynamicResource T3Brush}" />
                             </DockPanel>
                             <StackPanel x:Name="Skeleton" Visibility="{Binding ShowSkeleton, Converter={StaticResource Vis}}" />
                             <ItemsControl x:Name="DiagnosticsList" ItemsSource="{Binding Diagnostics}">
@@ -1365,7 +1367,7 @@
                                                         <local:ArcSpinner x:Name="Spin" />
                                                         <TextBlock x:Name="Icon" Text="{Binding Glyph}" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0" />
                                                     </Grid>
-                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" Style="{StaticResource MonoT2}" MaxWidth="170" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" Style="{StaticResource NumT2}" MaxWidth="170" TextTrimming="CharacterEllipsis" />
                                                     <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
                                                 </DockPanel>
                                                 <TextBlock Text="{Binding More}" FontSize="12" Foreground="{DynamicResource T2Brush}" TextWrapping="Wrap" Margin="26,3,0,0" Visibility="{Binding HasMore, Converter={StaticResource Vis}}" x:Name="MoreText" />
@@ -1379,7 +1381,6 @@
                                             <DataTrigger Binding="{Binding IsFail}" Value="True">
                                                 <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource ErrBrush}" />
                                                 <Setter TargetName="Card" Property="Background" Value="{DynamicResource RaisedBrush}" />
-                                                <Setter TargetName="MoreText" Property="FontFamily" Value="{StaticResource MonoFont}" />
                                             </DataTrigger>
                                         </DataTemplate.Triggers>
                                     </DataTemplate>

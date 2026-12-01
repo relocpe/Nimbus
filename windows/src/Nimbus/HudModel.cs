@@ -105,7 +105,7 @@ internal sealed class HudModel : INotifyPropertyChanged
     private int? discordMs, youTubeMs;
     private IReadOnlyList<double> latencySamples = Array.Empty<double>();
     private DateTime? lastProbe, engineStarted;
-    private string networkInterface = "", networkAddress = "", appVersion = "", logSource = "all", logQuery = "", editorOriginal = "", moreQuery = "", paletteQuery = "", caretText = "Ln 1, Col 1";
+    private string networkInterface = "", networkAddress = "", appVersion = "", logSource = "all", logQuery = "", editorOriginal = "", moreQuery = "", paletteQuery = "", caretText = "Строка 1, столбец 1";
     private IReadOnlyList<LogLine> logLines = Array.Empty<LogLine>();
     private bool diagnosticsRunning, paletteOpen;
     private double diagnosticsElapsed;
@@ -276,7 +276,7 @@ internal sealed class HudModel : INotifyPropertyChanged
     public string OkCountText => diagnosticsRunning && diagnostics.Count == 0 ? "–" : OkCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
     public string WarnCountText => diagnosticsRunning && diagnostics.Count == 0 ? "–" : WarnCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
     public string FailCountText => diagnosticsRunning && diagnostics.Count == 0 ? "–" : FailCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
-    public string DiagnosticsElapsedText => diagnosticsElapsed > 0 ? diagnosticsElapsed.ToString("0.00 s", System.Globalization.CultureInfo.InvariantCulture) : "";
+    public string DiagnosticsElapsedText => diagnosticsElapsed > 0 ? diagnosticsElapsed.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',') + " с" : "";
     public bool ShowSkeleton => diagnosticsRunning && diagnostics.Count == 0;
     public bool NotDiagnosticsRunning => !diagnosticsRunning;
     public string SystemSummary => $"Windows {Environment.OSVersion.Version.Major}.{Environment.OSVersion.Version.Build} · {System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant()}";

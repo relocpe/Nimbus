@@ -635,7 +635,7 @@ internal partial class HudWindow : Window
         var line = EditorBox.GetLineIndexFromCharacterIndex(index);
         if (line < 0) line = 0;
         var start = EditorBox.GetCharacterIndexFromLineIndex(line);
-        model.CaretText = $"Ln {line + 1}, Col {index - Math.Max(0, start) + 1}";
+        model.CaretText = $"Строка {line + 1}, столбец {index - Math.Max(0, start) + 1}";
     }
 
     private void Save()
