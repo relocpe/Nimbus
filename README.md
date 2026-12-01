@@ -18,7 +18,7 @@ Menu bar app for macOS and tray app for Windows. It runs zapret so Discord and Y
 macOS 14 or later.
 
 1. Unpack the zip and move `Nimbus.app` to Applications.
-2. The app is ad-hoc signed. Open it with right-click → Open, or run `xattr -dr com.apple.quarantine /Applications/Nimbus.app`.
+2. The app is ad-hoc signed, so macOS blocks it on first launch. Open System Settings → Privacy & Security → Open Anyway, or run `xattr -dr com.apple.quarantine /Applications/Nimbus.app`.
 3. Click the menu bar icon, pick a strategy, and turn on the switch. macOS will ask for an administrator password.
 
 ### Windows
@@ -65,7 +65,7 @@ MIT. See [LICENSE](LICENSE).
 macOS 14 или новее.
 
 1. Распакуйте архив и переместите `Nimbus.app` в папку «Программы».
-2. Приложение подписано ad-hoc. Откройте его через ПКМ → «Открыть» или снимите карантин: `xattr -dr com.apple.quarantine /Applications/Nimbus.app`.
+2. Приложение подписано ad-hoc, поэтому при первом запуске macOS его блокирует. Откройте «Системные настройки» → «Конфиденциальность и безопасность» → «Всё равно открыть» или снимите карантин: `xattr -dr com.apple.quarantine /Applications/Nimbus.app`.
 3. Нажмите на значок в строке меню, выберите стратегию и включите переключатель. macOS запросит пароль администратора.
 
 ### Windows
