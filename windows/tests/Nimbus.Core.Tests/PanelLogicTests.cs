@@ -74,88 +74,32 @@ public class LatencyTests
 
 public class MarkTests
 {
-    [Fact]
-    public void Targets()
-    {
-        Assert.Equal(new MarkParams(0, 1, 0, null), MarkParams.Target(MarkState.Off));
-        Assert.Equal(new MarkParams(16, 0, 0, null), MarkParams.Target(MarkState.On));
-        Assert.Equal(new MarkParams(16, 0, 1, null), MarkParams.Target(MarkState.Problem));
-        Assert.NotNull(MarkParams.Target(MarkState.Checking).Band);
-    }
-
-    [Fact]
-    public void BandSweepsAcrossTheGrid()
-    {
-        Assert.Equal(-6, MarkGeometry.Band(0), 6);
-        Assert.Equal(5, MarkGeometry.Band(MarkGeometry.SweepPeriod / 2), 6);
-        Assert.Equal(-6, MarkGeometry.Band(MarkGeometry.SweepPeriod), 6);
-        for (var t = 0.0; t < 2.3; t += 0.05)
-        {
-            var b = MarkGeometry.Band(t);
-            Assert.InRange(b, -6, 16);
-        }
-    }
-
-    [Fact]
-    public void SweepIsTwelveCachedFrames()
-    {
-        var bands = Enumerable.Range(0, TrayMotion.SweepFrames).Select(TrayMotion.SweepBand).ToList();
-        Assert.Equal(-6, bands[0], 6);
-        Assert.Equal(TrayMotion.StaticBand, bands[6], 6);
-        for (var i = 1; i < bands.Count; i++) Assert.True(bands[i] > bands[i - 1]);
-        Assert.All(bands, b => Assert.InRange(b, -6, 16));
-        Assert.Equal(bands[0], TrayMotion.SweepBand(TrayMotion.SweepFrames));
-        var keys = Enumerable.Range(0, 1000).Select(TrayMotion.Sweep).Distinct().Count();
-        Assert.Equal(TrayMotion.SweepFrames, keys);
-        Assert.Equal(1.2, TrayMotion.SweepFrames * TrayMotion.SweepIntervalMs / 1000.0, 6);
-        Assert.Equal(20, TrayMotion.SweepCapSeconds);
-    }
-
     [Theory]
-    [InlineData(MarkState.Off, MarkState.On)]
-    [InlineData(MarkState.On, MarkState.Problem)]
-    [InlineData(MarkState.Problem, MarkState.Off)]
-    [InlineData(MarkState.On, MarkState.Checking)]
-    public void MorphIsEightQuantisedFramesEndingOnTarget(MarkState from, MarkState to)
-    {
-        var frames = TrayMotion.Morph(MarkParams.Target(from), MarkParams.Target(to));
-        Assert.Equal(TrayMotion.MorphFrames, frames.Length);
-        Assert.Equal(TrayMotion.Quantize(MarkParams.Target(to)), frames[^1]);
-        foreach (var f in frames)
-        {
-            Assert.Equal(f, TrayMotion.Quantize(f));
-            Assert.Equal(Math.Round(f.Fill), f.Fill);
-            Assert.InRange(f.Fill, 0, 16);
-        }
-        for (var i = 1; i < frames.Length; i++)
-        {
-            var dir = Math.Sign(MarkParams.Target(to).Fill - MarkParams.Target(from).Fill);
-            Assert.True((frames[i].Fill - frames[i - 1].Fill) * dir >= 0, "no overshoot");
-        }
-        Assert.Equal(TrayMotion.MorphSeconds, TrayMotion.MorphFrames * 0.03, 6);
-    }
+    [InlineData(false, MarkState.On, "tray/white/nimbus-tray-on.ico")]
+    [InlineData(true, MarkState.On, "tray/black/nimbus-tray-on.ico")]
+    [InlineData(false, MarkState.Off, "tray/white/nimbus-tray-off.ico")]
+    [InlineData(true, MarkState.Off, "tray/black/nimbus-tray-off.ico")]
+    [InlineData(false, MarkState.Problem, "tray/white/nimbus-tray-fail.ico")]
+    [InlineData(true, MarkState.Problem, "tray/black/nimbus-tray-fail.ico")]
+    [InlineData(false, MarkState.Checking, "tray/white/nimbus-tray-connecting-static.ico")]
+    [InlineData(true, MarkState.Checking, "tray/black/nimbus-tray-connecting-static.ico")]
+    public void ResourceNameFollowsTaskbarThemeAndState(bool light, MarkState state, string name) =>
+        Assert.Equal(name, TrayIcons.ResourceName(light, state));
 
     [Fact]
-    public void MorphFramesComeFromASmallCache()
+    public void GeometryMatchesTheSixteenPixelSvg()
     {
-        var keys = new HashSet<MarkParams>();
-        var states = Enum.GetValues<MarkState>();
-        foreach (var a in states)
-        foreach (var b in states)
-        foreach (var f in TrayMotion.Morph(TrayMotion.LeaveSweep(TrayMotion.Sweep(7)) with { Fill = MarkParams.Target(a).Fill }, MarkParams.Target(b)))
-            keys.Add(f);
-        Assert.True(keys.Count <= 17 * 3 * 5 + TrayMotion.SweepFrames);
-    }
-
-    [Fact]
-    public void LeavingTheSweepContinuesTheWipeFromTheBand()
-    {
-        var start = TrayMotion.LeaveSweep(TrayMotion.Sweep(6));
-        Assert.Null(start.Band);
-        Assert.Equal(TrayMotion.StaticBand + MarkGeometry.BandWidth, start.Fill, 6);
-        Assert.Equal(MarkParams.Target(MarkState.Off), TrayMotion.LeaveSweep(MarkParams.Target(MarkState.Off)));
-        Assert.Equal(new MarkParams(0, 1, 0, TrayMotion.StaticBand), TrayMotion.Still(MarkState.Checking));
-        Assert.Equal(MarkParams.Target(MarkState.On), TrayMotion.Still(MarkState.On));
+        var mid = JumpMark.DiagonalPoint(JumpMark.FailBreakStart);
+        Assert.Equal(7.356, mid.X, 3);
+        Assert.Equal(6.684, mid.Y, 3);
+        var broken = JumpMark.DiagonalPoint(JumpMark.FailBreakEnd);
+        Assert.Equal(7.076, broken.X - JumpMark.FailShift, 3);
+        Assert.Equal(8.564, broken.Y, 3);
+        Assert.Equal(9.100, JumpMark.DiagonalX2 - JumpMark.FailShift, 3);
+        Assert.Equal(12.700, JumpMark.DiagonalY2, 3);
+        Assert.Equal(5.233, JumpMark.ConnectingDash[0], 3);
+        Assert.Equal(2.093, JumpMark.ConnectingDash[1], 3);
+        Assert.Equal(4, JumpMark.OffDots.Length);
     }
 
     [Fact]
@@ -326,96 +270,5 @@ public class PanelPlacementTests
         Assert.Equal(edge == ScreenEdge.Top ? bounds.Top + thickness : bounds.Top, area.Top);
         Assert.Equal(edge == ScreenEdge.Right ? bounds.Right - thickness : bounds.Right, area.Right);
         Assert.Equal(edge == ScreenEdge.Bottom ? bounds.Bottom - thickness : bounds.Bottom, area.Bottom);
-    }
-}
-
-public class SweepCapTests
-{
-    [Fact]
-    public void OpenPanelKeepsSweepingAfterTheCap()
-    {
-        var start = SweepCap.StartOf(MarkState.Off, MarkState.Checking, false, null, 0);
-        Assert.Equal(0, start);
-        Assert.True(SweepCap.ShouldSweep(true, panelOpen: true, start, 25));
-        Assert.False(SweepCap.ShouldSweep(true, panelOpen: false, start, 25));
-    }
-
-    [Fact]
-    public void ClosedPanelFreezesOnceTheCapElapses()
-    {
-        var start = SweepCap.StartOf(MarkState.Off, MarkState.Checking, false, null, 0);
-        Assert.True(SweepCap.ShouldSweep(true, false, start, 19.999));
-        Assert.Equal(0.001, SweepCap.Remaining(start, 19.999), 6);
-        Assert.False(SweepCap.ShouldSweep(true, false, start, 20));
-        Assert.Equal(0, SweepCap.Remaining(start, 20));
-        Assert.Equal(0, SweepCap.Remaining(start, 44));
-    }
-
-    [Fact]
-    public void ClosedPanelUsesOnlyTheRemainingTime()
-    {
-        var start = SweepCap.StartOf(MarkState.Off, MarkState.Checking, false, null, 0);
-        Assert.Equal(13, SweepCap.Remaining(start, 7), 6);
-        Assert.True(SweepCap.ShouldSweep(true, false, start, 7));
-        Assert.Equal(13, SweepCap.Remaining(start, 7), 6);
-    }
-
-    [Fact]
-    public void SleepAndWakeCountTowardTheCapAndDoNotResetIt()
-    {
-        var start = SweepCap.StartOf(MarkState.Off, MarkState.Checking, false, null, 100);
-        // the clock includes sleep: 30 s later the closed panel is already past the cap
-        Assert.False(SweepCap.ShouldSweep(true, false, start, 130));
-        Assert.Equal(start, SweepCap.StartOf(MarkState.Checking, MarkState.Checking, false, start, 130));
-        Assert.True(SweepCap.ShouldSweep(true, panelOpen: true, start, 130));
-    }
-
-    [Fact]
-    public void OpeningAndClosingThePanelDoesNotResetTheClock()
-    {
-        var start = SweepCap.StartOf(MarkState.Off, MarkState.Checking, false, null, 0);
-        var now = 0.0;
-        var sawClosedSweep = false;
-        for (var i = 0; i < 10; i++)
-        {
-            now += 0.4;
-            Assert.Equal(start, SweepCap.StartOf(MarkState.Checking, MarkState.Checking, false, start, now));
-            Assert.True(SweepCap.ShouldSweep(true, panelOpen: true, start, now));
-            now += 2.1;
-            Assert.Equal(start, SweepCap.StartOf(MarkState.Checking, MarkState.Checking, false, start, now));
-            if (now < TrayMotion.SweepCapSeconds)
-            {
-                Assert.True(SweepCap.ShouldSweep(true, panelOpen: false, start, now));
-                sawClosedSweep = true;
-            }
-            else
-                Assert.False(SweepCap.ShouldSweep(true, panelOpen: false, start, now));
-        }
-        Assert.Equal(25, now, 6);
-        Assert.True(sawClosedSweep);
-        Assert.True(SweepCap.ShouldSweep(true, panelOpen: true, start, now));
-        Assert.False(SweepCap.ShouldSweep(true, panelOpen: false, start, now));
-    }
-
-    [Fact]
-    public void ANewCheckingResetsTheClock()
-    {
-        var start = SweepCap.StartOf(MarkState.Off, MarkState.Checking, false, null, 0);
-        Assert.Null(SweepCap.StartOf(MarkState.Checking, MarkState.On, false, start, 25));
-        var again = SweepCap.StartOf(MarkState.On, MarkState.Checking, false, null, 25);
-        Assert.Equal(25, again);
-        Assert.True(SweepCap.ShouldSweep(true, false, again, 25.5));
-        Assert.False(SweepCap.ShouldSweep(true, false, again, 45));
-    }
-
-    [Fact]
-    public void AUserActionResetsTheClockWhileAlreadyChecking()
-    {
-        var start = SweepCap.StartOf(MarkState.Off, MarkState.Checking, false, null, 0);
-        Assert.Equal(start, SweepCap.StartOf(MarkState.Checking, MarkState.Checking, false, start, 25));
-        var again = SweepCap.StartOf(MarkState.Checking, MarkState.Checking, userAction: true, start, 25);
-        Assert.Equal(25, again);
-        Assert.True(SweepCap.ShouldSweep(true, false, again, 25.5));
-        Assert.False(SweepCap.ShouldSweep(true, false, again, 45));
     }
 }
