@@ -93,6 +93,7 @@ final class HUDModel: ObservableObject {
     @Published var strategies: [Strategy] = []
     @Published var ipsetMode = "none"
     @Published var loginEnabled = false
+    @Published var theme = NimbusTheme.current
     @Published var versionTitle = "Версия"
     @Published var appVersion = ""
     @Published var canInstallUpdate = false
@@ -281,6 +282,12 @@ final class HUDModel: ObservableObject {
     }
 
     var autoTitle: String { testing && testIsSmart ? "Стоп" : "Авто" }
+
+    func selectTheme(_ theme: NimbusTheme) {
+        guard theme != self.theme else { return }
+        NimbusTheme.select(theme)
+        self.theme = theme
+    }
 
     func openSettings() {
         settingsReturn = page == .more ? .more : .main
@@ -746,6 +753,7 @@ struct NimbusHUDView: View {
         // sized from the reported height, so a window that is briefly taller (while a page grows or
         // shrinks) is just transparent below the panel and nothing gets cut or centered.
         panel
+            .id(model.theme)
             .fixedSize(horizontal: false, vertical: true)
             .background(
                 GeometryReader { geo in
@@ -804,7 +812,7 @@ struct NimbusHUDView: View {
             }
         )
         .clipShape(RoundedRectangle(cornerRadius: NB.radius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: NB.radius, style: .continuous).strokeBorder(NB.line2, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: NB.radius, style: .continuous).strokeBorder(NB.edge, lineWidth: 1))
         .background(ShapeShadow(cornerRadius: NB.radius, layers: [
             .init(opacity: 0.28, radius: 16, y: 10),
             .init(opacity: 0.12, radius: 3, y: 1),
@@ -816,8 +824,10 @@ struct NimbusHUDView: View {
     @ViewBuilder
     private var pageContent: some View {
         switch model.page {
-        case .main: MainPage(model: model)
-        case .more: MorePage(model: model)
+        case .main:
+            if model.theme == .raycast { RaycastMainPage(model: model) } else { MainPage(model: model) }
+        case .more:
+            if model.theme == .raycast { MorePage(model: model) } else { GlowMorePage(model: model) }
         case .settings: SettingsPage(model: model)
         case .logs: LogsPage(model: model)
         case .lists: ListsPage(model: model)
@@ -1374,25 +1384,7 @@ struct MainPage: View {
                     .foregroundStyle(NB.t3)
                     .lineLimit(1)
             }
-            .overlay {
-                Menu {
-                    ForEach(model.strategies, id: \.id) { strategy in
-                        Button {
-                            model.selectStrategy(strategy.id)
-                        } label: {
-                            if strategy.id == model.selectedStrategyID {
-                                Label(strategy.name, systemImage: "checkmark")
-                            } else {
-                                Text(strategy.name)
-                            }
-                        }
-                    }
-                } label: { Color.clear }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .opacity(0.02)
-                .disabled(model.busy)
-            }
+            .overlay { StrategyMenu(model: model) }
             Spacer(minLength: 8)
             Button(action: model.findAndApply) {
                 Text(model.autoTitle)
@@ -1432,6 +1424,346 @@ struct MainPage: View {
             }
             .buttonStyle(.plain)
         }
+    }
+}
+
+struct RaycastMainPage: View {
+    @ObservedObject var model: HUDModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            VStack(spacing: 0) {
+                hero.reveal(0)
+                Hairline()
+                InlineLatency(name: "Discord", health: model.discord, ms: model.discordMs).reveal(1)
+                Hairline()
+                InlineLatency(name: "YouTube", health: model.youtube, ms: model.youtubeMs).reveal(2)
+                Hairline()
+                strategy.reveal(3)
+                Hairline()
+                if model.testing {
+                    ActionRow(icon: "flask", title: model.testProgress.isEmpty ? "Идёт тест" : model.testProgress, iconColor: NB.accent, action: { model.page = .more }) {
+                        ArcSpinner()
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(NB.t3)
+                    }
+                    .transition(.textSwap)
+                }
+                VStack(spacing: 0) {
+                    ActionRow(icon: "bolt", title: model.findTitle, enabled: model.findEnabled, selected: true, action: model.findAndApply) {
+                        Keycap("⌘", "F")
+                    }
+                    ActionRow(icon: "ellipsis", title: "Ещё", action: { withAnimation(Motion.smooth) { model.page = .more } }) {
+                        Keycap("⌘", "E")
+                    }
+                    ActionRow(icon: "gearshape", title: "Настройки", action: { withAnimation(Motion.smooth) { model.openSettings() } }) {
+                        Keycap("⌘", ",")
+                    }
+                }
+                .padding(.vertical, 6)
+                .reveal(4)
+            }
+            .animation(Motion.smooth, value: model.testing)
+            PanelFooter {
+                Text(model.footerStatus.text).font(NB.mono(11.5))
+            } trailing: {
+                FooterAction(title: model.running ? "Выключить" : "Включить", keys: ["⌘", "↵"], primary: true, enabled: !model.busy, action: model.performToggle)
+            }
+        }
+    }
+
+    private var header: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                MarkView(state: model.phase, size: 14, color: NB.t1)
+                    .frame(width: 24, height: 24)
+                    .background(NB.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(NB.line, lineWidth: 1))
+                Text("Nimbus").font(.system(size: 13, weight: .semibold))
+                if !model.appVersion.isEmpty {
+                    Text(model.appVersion).font(NB.mono(12)).foregroundStyle(NB.t3)
+                }
+                Spacer(minLength: 8)
+                Button {
+                    withAnimation(Motion.smooth) { model.openSettings() }
+                } label: {
+                    Keycap("⌘", ",")
+                }
+                .buttonStyle(.plain)
+                .help("Настройки (⌘,)")
+            }
+            .padding(.horizontal, 14)
+            .frame(height: NB.headerHeight - 1)
+            Hairline()
+        }
+    }
+
+    private var hero: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                SwapText(text: model.heroTitle, font: .system(size: 17, weight: .semibold), color: NB.t1)
+                    .frame(height: 22, alignment: .leading)
+                SwapText(text: model.heroSubtitle, font: .system(size: 12), color: NB.t2)
+            }
+            Spacer(minLength: 8)
+            NimbusSwitch(isOn: model.switchOn, large: true, enabled: !model.busy, action: model.performToggle)
+                .help(model.running ? "Выключить (⌘⏎)" : "Включить (⌘⏎)")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
+    }
+
+    private var strategy: some View {
+        HStack(spacing: 12) {
+            Text("Стратегия").foregroundStyle(NB.t2).frame(width: 72, alignment: .leading)
+            Text(model.strategyName)
+                .font(NB.mono(13, weight: .medium))
+                .foregroundStyle(NB.t1)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            if model.strategyAutomatic { Tag(text: "подобрана авто", accent: true) }
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 36)
+        .contentShape(Rectangle())
+        .overlay { StrategyMenu(model: model) }
+    }
+}
+
+struct InlineLatency: View {
+    let name: String
+    let health: ServiceHealth
+    let ms: Int?
+
+    private var fraction: CGFloat {
+        switch health {
+        case .bad: return 1
+        case .ok:
+            guard let ms else { return 0 }
+            return CGFloat(min(1, max(0.06, Double(ms) / 300)))
+        default: return 0
+        }
+    }
+
+    private var label: String {
+        switch health {
+        case .ok: return ms.map { "\($0) мс" } ?? "—"
+        case .bad: return "timeout"
+        default: return "—"
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(name).foregroundStyle(NB.t2).frame(width: 72, alignment: .leading)
+            Capsule()
+                .fill(NB.line2)
+                .overlay(alignment: .leading) {
+                    Capsule()
+                        .fill(health == .bad ? NB.warn : NB.accent)
+                        .scaleEffect(x: fraction, y: 1, anchor: .leading)
+                }
+                .frame(height: 3)
+            Text(label)
+                .font(NB.mono(12.5, weight: .medium))
+                .foregroundStyle(health == .bad ? NB.warn : NB.t1)
+                .monospacedDigit()
+                .frame(width: 64, alignment: .trailing)
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 32)
+        .animation(Motion.smooth, value: fraction)
+    }
+}
+
+struct GlowMorePage: View {
+    @ObservedObject var model: HUDModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Text("Ещё")
+                .font(.system(size: 22, weight: .semibold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 16)
+                .reveal(0)
+            Hairline()
+            VStack(spacing: 0) {
+                GlowRow(icon: "scope", title: model.findTitle, detail: "Подобрать стратегию сейчас", keys: ["⌘", "F"],
+                        enabled: model.findEnabled, action: model.findAndApply)
+                    .reveal(1)
+                Hairline()
+                GlowRow(icon: "flask", title: model.testTitle, detail: "Сравнить по задержке", keys: ["⌘", "T"],
+                        enabled: model.fullTestEnabled, action: model.testStrategies)
+                    .reveal(2)
+                if model.hasTestPanel {
+                    TestPanel(model: model)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .transition(.textSwap)
+                } else if !model.testing {
+                    PanelInput(placeholder: "Доп. домен для проверки", text: $model.extraHost, icon: "globe", mono: true)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                }
+                Hairline()
+                GlowRow(icon: "list.bullet", title: "Списки", detail: "Какие сайты идут через обход", keys: ["⌘", "L"], action: model.openLists)
+                    .reveal(3)
+                Hairline()
+                GlowRow(icon: "waveform.path.ecg", title: "Диагностика", detail: "Проверить сеть и службы", keys: ["⌘", "D"], action: model.openDiagnostics)
+                    .reveal(4)
+                Hairline()
+                VStack(spacing: 0) {
+                    ActionRow(icon: "arrow.triangle.2.circlepath", title: model.updatingLists ? "Обновление списков…" : "Обновить списки",
+                              enabled: model.canUpdateLists, action: model.updateLists) {
+                        if model.updatingLists { ArcSpinner() }
+                        Keycap("⌘", "U")
+                    }
+                    if model.running {
+                        ActionRow(icon: "power", title: "Перезапустить движок", enabled: !model.busy, action: model.restartService) {
+                            Keycap("⌘", "R")
+                        }
+                    }
+                    ActionRow(icon: "terminal", title: "Логи", action: model.openLogs) {
+                        Keycap("⌘", "J")
+                    }
+                    ActionRow(icon: "gearshape", title: "Настройки", action: { model.openSettings() }) {
+                        Keycap("⌘", ",")
+                    }
+                }
+                .padding(.vertical, 6)
+                .reveal(5)
+            }
+            .animation(Motion.smooth, value: model.hasTestPanel)
+            footer
+        }
+    }
+
+    private var header: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                MarkView(state: model.phase, size: 16, color: NB.t1)
+                    .frame(width: 28, height: 28)
+                    .background(NB.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(NB.line, lineWidth: 1))
+                Text("Nimbus").font(.system(size: 13, weight: .semibold))
+                Text("Дополнительно").font(.system(size: 11)).foregroundStyle(NB.t3)
+                Spacer(minLength: 8)
+                Button {
+                    withAnimation(Motion.smooth) { model.goBack() }
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(NB.t2)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Назад (esc)")
+            }
+            .padding(.leading, 12)
+            .padding(.trailing, 8)
+            .frame(height: 56)
+            Hairline()
+        }
+    }
+
+    private var footer: some View {
+        VStack(spacing: 0) {
+            Hairline()
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.strategyName)
+                        .font(NB.mono(13, weight: .medium))
+                        .foregroundStyle(NB.t1)
+                        .lineLimit(1)
+                    Text(model.strategyHint)
+                        .font(.system(size: 12))
+                        .foregroundStyle(NB.t3)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Text("Выбрать")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(NB.t1)
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
+                    .background(NB.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(NB.line2, lineWidth: 1))
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(NB.t3)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(NB.raised)
+            .overlay { StrategyMenu(model: model) }
+        }
+    }
+}
+
+struct GlowRow: View {
+    let icon: String
+    let title: String
+    let detail: String
+    let keys: [String]
+    var enabled = true
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: icon)
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundStyle(NB.t2)
+                    .frame(width: 20, height: 20)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 14)).foregroundStyle(NB.t1).lineLimit(1)
+                    Text(detail).font(.system(size: 12)).foregroundStyle(NB.t3).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Keycap(keys: keys)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(hovering ? NB.sel : Color.clear)
+            .overlay(alignment: .leading) {
+                Rectangle().fill(NB.accent).frame(width: 2).opacity(hovering ? 1 : 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.45)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.08), value: hovering)
+    }
+}
+
+struct StrategyMenu: View {
+    @ObservedObject var model: HUDModel
+
+    var body: some View {
+        Menu {
+            ForEach(model.strategies, id: \.id) { strategy in
+                Button {
+                    model.selectStrategy(strategy.id)
+                } label: {
+                    if strategy.id == model.selectedStrategyID {
+                        Label(strategy.name, systemImage: "checkmark")
+                    } else {
+                        Text(strategy.name)
+                    }
+                }
+            }
+        } label: { Color.clear }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .opacity(0.02)
+        .disabled(model.busy)
     }
 }
 
@@ -1579,6 +1911,21 @@ struct SettingsPage: View {
                 .padding(.vertical, 8)
 
                 SectionLabel(title: "Приложение")
+                MenuRow(icon: "paintpalette", title: "Тема", value: model.theme.title) {
+                    ForEach(NimbusTheme.allCases, id: \.self) { theme in
+                        Button {
+                            model.selectTheme(theme)
+                        } label: {
+                            if model.theme == theme {
+                                Label(theme.title, systemImage: "checkmark")
+                            } else {
+                                Text(theme.title)
+                            }
+                        }
+                    }
+                    Divider()
+                    Button("Другие темы скоро") {}.disabled(true)
+                }
                 if model.canInstallUpdate || model.updating {
                     ActionRow(icon: "arrow.down.to.line", title: model.updating ? "Установка…" : model.versionTitle,
                               enabled: model.canInstallUpdate && !model.updating, action: model.installUpdate) {
