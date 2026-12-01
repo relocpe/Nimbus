@@ -1600,9 +1600,7 @@ struct SettingsPage: View {
                         }
                     }
                     Divider()
-                    ForEach(NimbusTheme.upcoming, id: \.self) { name in
-                        Button("\(name) — скоро") {}.disabled(true)
-                    }
+                    Button("Другие темы скоро") {}.disabled(true)
                 }
                 if model.canInstallUpdate || model.updating {
                     ActionRow(icon: "arrow.down.to.line", title: model.updating ? "Установка…" : model.versionTitle,

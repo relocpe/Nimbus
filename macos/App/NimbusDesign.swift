@@ -79,8 +79,6 @@ enum NimbusTheme: String, CaseIterable {
         }
     }
 
-    static let upcoming = ["Home AI", "Другие темы"]
-
     var palette: ThemePalette {
         switch self {
         case .raycast:
