@@ -30,31 +30,133 @@ extension NSColor {
     }
 }
 
-enum NB {
-    private static func c(_ light: UInt32, _ dark: UInt32, la: CGFloat = 1, da: CGFloat = 1) -> Color {
-        Color(nsColor: .nimbus(light: NSColor(hex: light, alpha: la), dark: NSColor(hex: dark, alpha: da)))
+struct ThemeColor {
+    let light: UInt32
+    let dark: UInt32
+    var lightAlpha: CGFloat = 1
+    var darkAlpha: CGFloat = 1
+}
+
+struct ThemePalette {
+    var panel: ThemeColor
+    var solid: ThemeColor
+    var raised: ThemeColor
+    var line: ThemeColor
+    var line2: ThemeColor
+    var edge: ThemeColor
+    var hover: ThemeColor
+    var sel: ThemeColor
+    var kbd: ThemeColor
+    var t1: ThemeColor
+    var t2: ThemeColor
+    var t3: ThemeColor
+    var accent: ThemeColor
+    var accentSoft: ThemeColor
+    var warn: ThemeColor
+    var err: ThemeColor
+    var scrim: ThemeColor
+    var radius: CGFloat
+}
+
+enum NimbusTheme: String, CaseIterable {
+    case raycast, minimalGlow
+
+    static let defaultsKey = "NimbusPanelTheme"
+
+    static var current: NimbusTheme = {
+        UserDefaults.standard.string(forKey: defaultsKey).flatMap(NimbusTheme.init(rawValue:)) ?? .minimalGlow
+    }()
+
+    static func select(_ theme: NimbusTheme) {
+        current = theme
+        UserDefaults.standard.set(theme.rawValue, forKey: defaultsKey)
     }
 
-    static let panel = c(0xFBFBFC, 0x0F1012, la: 0.95, da: 0.82)
-    static let solid = c(0xFCFCFD, 0x0F1012)
-    static let raised = c(0x000000, 0xFFFFFF, la: 0.018, da: 0.025)
-    static let line = c(0x000000, 0xFFFFFF, la: 0.075, da: 0.075)
-    static let line2 = c(0x000000, 0xFFFFFF, la: 0.12, da: 0.12)
-    static let hover = c(0x000000, 0xFFFFFF, la: 0.035, da: 0.045)
-    static let sel = c(0x000000, 0xFFFFFF, la: 0.055, da: 0.07)
-    static let kbd = c(0x000000, 0xFFFFFF, la: 0.045, da: 0.07)
-    static let t1 = c(0x17181B, 0xEDEEF0)
-    static let t2 = c(0x686C74, 0x8A8F98)
-    static let t3 = c(0x9A9DA4, 0x5B5F67)
-    static let accent = c(0x0C7F8C, 0x2EE0F0)
-    static let accentSoft = c(0x0C7F8C, 0x2EE0F0, la: 0.12, da: 0.16)
-    static let warn = c(0xC9801A, 0xE2A33E)
-    static let err = c(0xD64545, 0xEB5C5C)
-    static let scrim = c(0xFAFAFB, 0x08090A, la: 0.55, da: 0.55)
+    var title: String {
+        switch self {
+        case .raycast: return "Raycast"
+        case .minimalGlow: return "Minimal Glow"
+        }
+    }
+
+    var palette: ThemePalette {
+        switch self {
+        case .raycast:
+            return ThemePalette(
+                panel: ThemeColor(light: 0xFBFBFC, dark: 0x161618, lightAlpha: 0.95, darkAlpha: 0.86),
+                solid: ThemeColor(light: 0xFBFBFC, dark: 0x161618),
+                raised: ThemeColor(light: 0xF4F4F6, dark: 0x121214),
+                line: ThemeColor(light: 0xE6E6EA, dark: 0x26262B),
+                line2: ThemeColor(light: 0xE7E7EC, dark: 0x26262C),
+                edge: ThemeColor(light: 0xD4D4DA, dark: 0x2C2C31),
+                hover: ThemeColor(light: 0xEDEDF1, dark: 0x232328),
+                sel: ThemeColor(light: 0xE4E4E9, dark: 0x2A2A30),
+                kbd: ThemeColor(light: 0xF1F1F4, dark: 0x202024),
+                t1: ThemeColor(light: 0x1B1B1F, dark: 0xEDEDF0),
+                t2: ThemeColor(light: 0x5F5F6A, dark: 0x9A9AA5),
+                t3: ThemeColor(light: 0x6A6A74, dark: 0x8A8A95),
+                accent: ThemeColor(light: 0x007AFF, dark: 0x0A84FF),
+                accentSoft: ThemeColor(light: 0xE6F0FF, dark: 0x17263D),
+                warn: ThemeColor(light: 0xC9801A, dark: 0xE2A33E),
+                err: ThemeColor(light: 0xFF3B30, dark: 0xFF453A),
+                scrim: ThemeColor(light: 0xFAFAFB, dark: 0x08090A, lightAlpha: 0.55, darkAlpha: 0.55),
+                radius: 12
+            )
+        case .minimalGlow:
+            return ThemePalette(
+                panel: ThemeColor(light: 0xFBFBFB, dark: 0x0E0E0F, lightAlpha: 0.97, darkAlpha: 0.94),
+                solid: ThemeColor(light: 0xFBFBFB, dark: 0x0E0E0F),
+                raised: ThemeColor(light: 0xF1F1F2, dark: 0x171718),
+                line: ThemeColor(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.10, darkAlpha: 0.09),
+                line2: ThemeColor(light: 0xE4E4E6, dark: 0x262628),
+                edge: ThemeColor(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.12, darkAlpha: 0.10),
+                hover: ThemeColor(light: 0x0C7F8C, dark: 0x2EE0F0, lightAlpha: 0.07, darkAlpha: 0.07),
+                sel: ThemeColor(light: 0x0C7F8C, dark: 0x2EE0F0, lightAlpha: 0.12, darkAlpha: 0.12),
+                kbd: ThemeColor(light: 0xEDEDEF, dark: 0x1F1F21),
+                t1: ThemeColor(light: 0x101012, dark: 0xEDEDEE),
+                t2: ThemeColor(light: 0x55555B, dark: 0xA3A3A8),
+                t3: ThemeColor(light: 0x66666D, dark: 0x8C8C92),
+                accent: ThemeColor(light: 0x0C7F8C, dark: 0x2EE0F0),
+                accentSoft: ThemeColor(light: 0x0C7F8C, dark: 0x2EE0F0, lightAlpha: 0.12, darkAlpha: 0.16),
+                warn: ThemeColor(light: 0xC9801A, dark: 0xE2A33E),
+                err: ThemeColor(light: 0xFF3B30, dark: 0xFF453A),
+                scrim: ThemeColor(light: 0xFBFBFB, dark: 0x0E0E0F, lightAlpha: 0.55, darkAlpha: 0.55),
+                radius: 14
+            )
+        }
+    }
+}
+
+enum NB {
+    private static func c(_ key: KeyPath<ThemePalette, ThemeColor>) -> Color {
+        let t = NimbusTheme.current.palette[keyPath: key]
+        return Color(nsColor: .nimbus(
+            light: NSColor(hex: t.light, alpha: t.lightAlpha),
+            dark: NSColor(hex: t.dark, alpha: t.darkAlpha)
+        ))
+    }
+
+    static var panel: Color { c(\.panel) }
+    static var solid: Color { c(\.solid) }
+    static var raised: Color { c(\.raised) }
+    static var line: Color { c(\.line) }
+    static var line2: Color { c(\.line2) }
+    static var edge: Color { c(\.edge) }
+    static var hover: Color { c(\.hover) }
+    static var sel: Color { c(\.sel) }
+    static var kbd: Color { c(\.kbd) }
+    static var t1: Color { c(\.t1) }
+    static var t2: Color { c(\.t2) }
+    static var t3: Color { c(\.t3) }
+    static var accent: Color { c(\.accent) }
+    static var accentSoft: Color { c(\.accentSoft) }
+    static var warn: Color { c(\.warn) }
+    static var err: Color { c(\.err) }
+    static var scrim: Color { c(\.scrim) }
     static let shadow = Color.black.opacity(0.35)
 
     static let width: CGFloat = 360
-    static let radius: CGFloat = 12
+    static var radius: CGFloat { NimbusTheme.current.palette.radius }
     static let rowHeight: CGFloat = 32
     static let headerHeight: CGFloat = 44
     static let footerHeight: CGFloat = 40
@@ -324,11 +426,70 @@ enum MarkGeometry {
         ctx.translateBy(x: 0, y: CGFloat(pixels))
         ctx.scaleBy(x: 1, y: -1)
         let rect = CGRect(x: 0, y: 0, width: pixels, height: pixels)
-        draw(in: ctx, rect: rect.insetBy(dx: rect.width * 0.03, dy: rect.height * 0.03), color: CGColor(gray: 0, alpha: 1), params: params)
+        ArcGlyph.draw(in: ctx, rect: rect.insetBy(dx: rect.width * 0.03, dy: rect.height * 0.03), color: CGColor(gray: 0, alpha: 1), params: params)
         guard let cgImage = ctx.makeImage() else { return nil }
         let rep = NSBitmapImageRep(cgImage: cgImage)
         rep.size = NSSize(width: pointSize, height: pointSize)
         return rep
+    }
+}
+
+enum ArcGlyph {
+    static func params(_ state: MarkState) -> MarkParams {
+        switch state {
+        case .off: return MarkParams(fill: 0, outline: 1, gap: 0, band: nil)
+        case .checking: return MarkParams(fill: 16, outline: 0, gap: 0, band: nil)
+        case .on: return MarkParams(fill: 16, outline: 0, gap: 0, band: nil)
+        case .problem: return MarkParams(fill: 16, outline: 0, gap: 1, band: nil)
+        }
+    }
+
+    static func dot(forBand band: CGFloat) -> (x: CGFloat, alpha: CGFloat) {
+        let e = min(1, max(0, Double(band + 6) / 22))
+        let u = e < 0.5 ? cbrt(e / 4) : 1 - cbrt(2 * (1 - e)) / 2
+        let p = min(1, u * 12 / 11)
+        let edge = min(p, 1 - p)
+        return (CGFloat(3.5 + 9 * p), CGFloat(0.3 + 0.7 * min(1, edge * 11)))
+    }
+
+    static func draw(in ctx: CGContext, rect: CGRect, color: CGColor, params: MarkParams) {
+        let s = rect.width / 16
+        ctx.saveGState()
+        ctx.translateBy(x: rect.minX, y: rect.minY)
+        ctx.scaleBy(x: s, y: s)
+        ctx.setStrokeColor(color)
+        ctx.setFillColor(color)
+        ctx.setLineCap(.round)
+        ctx.setLineJoin(.round)
+        let t = min(1, max(0, params.fill / 16))
+        let reach = 4 * t * 4 / 3
+        ctx.setLineWidth(1.9)
+        ctx.move(to: CGPoint(x: 1.5, y: 10.5))
+        ctx.addLine(to: CGPoint(x: 4, y: 10.5))
+        ctx.addCurve(to: CGPoint(x: 12, y: 10.5), control1: CGPoint(x: 4, y: 10.5 - reach), control2: CGPoint(x: 12, y: 10.5 - reach))
+        ctx.addLine(to: CGPoint(x: 14.5, y: 10.5))
+        ctx.strokePath()
+        let drop = 3.5 * min(1, max(0, params.gap))
+        if let band = params.band {
+            let d = dot(forBand: band)
+            ctx.setAlpha(d.alpha)
+            ctx.fillEllipse(in: CGRect(x: d.x - 1.45, y: 10.5 + drop - 1.45, width: 2.9, height: 2.9))
+        } else {
+            let y = 6.2 + 4.3 * t + drop
+            if params.outline > 0.001 {
+                ctx.saveGState()
+                ctx.setAlpha(min(1, params.outline))
+                ctx.setLineWidth(1.3)
+                ctx.strokeEllipse(in: CGRect(x: 8 - 1.75, y: y - 1.75, width: 3.5, height: 3.5))
+                ctx.restoreGState()
+            }
+            if t > 0.001 {
+                let r = 1.75 - 0.3 * t
+                ctx.setAlpha(t)
+                ctx.fillEllipse(in: CGRect(x: 8 - r, y: y - r, width: 2 * r, height: 2 * r))
+            }
+        }
+        ctx.restoreGState()
     }
 }
 
@@ -436,7 +597,7 @@ final class StatusGlyphAnimator: NSObject {
 
     private weak var button: NSStatusBarButton?
     private var timer: DispatchSourceTimer?
-    private var current = MarkParams.target(.off)
+    private var current = ArcGlyph.params(.off)
     private var state: MarkState = .off
     private var morphFrames: [(params: MarkParams, image: NSImage)] = []
     private var morphIndex = 0
@@ -617,7 +778,7 @@ final class StatusGlyphAnimator: NSObject {
             button?.image = restImage(state)
             return
         }
-        let target = MarkParams.target(state)
+        let target = ArcGlyph.params(state)
         if isSettled(current, at: target) {
             current = target
             if shouldSweep {
@@ -638,7 +799,7 @@ final class StatusGlyphAnimator: NSObject {
     }
 
     private func staticParams(_ state: MarkState) -> MarkParams {
-        var params = MarkParams.target(state)
+        var params = ArcGlyph.params(state)
         if state == .checking { params.band = 5 }
         return params
     }
@@ -652,7 +813,7 @@ final class StatusGlyphAnimator: NSObject {
 
     private func sweepImage(_ index: Int) -> NSImage {
         if let image = sweepImages[index] { return image }
-        var params = MarkParams.target(.checking)
+        var params = ArcGlyph.params(.checking)
         params.band = MarkGeometry.band(frame: index)
         let image = MarkGeometry.templateImage(params)
         sweepImages[index] = image
