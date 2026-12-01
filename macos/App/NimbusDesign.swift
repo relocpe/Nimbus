@@ -269,20 +269,163 @@ enum StatusMarkImage {
     }
 }
 
+enum MotionClock {
+    static func now() -> TimeInterval {
+        var info = mach_timebase_info_data_t()
+        mach_timebase_info(&info)
+        let nanos = mach_continuous_time() * UInt64(info.numer) / UInt64(info.denom)
+        return TimeInterval(nanos) / 1_000_000_000
+    }
+}
+
 final class StatusMarkController {
+    private static let checkingDebounce: TimeInterval = 0.25
+
     private weak var button: NSStatusBarButton?
     private var state: MarkState?
+    private var shown: MarkFrame?
+    private var checkingStarted: TimeInterval?
+    private var timer: DispatchSourceTimer?
+    private var finishLeft = 0
+    private var debounceWork: DispatchWorkItem?
+    private var observers: [NSObjectProtocol] = []
+    private var screenAsleep = false
+    private var systemAsleep = false
+    private var sessionInactive = false
+
+    private var paused: Bool { screenAsleep || systemAsleep || sessionInactive }
 
     init(button: NSStatusBarButton) {
         self.button = button
         button.imagePosition = .imageOnly
+        let center = NSWorkspace.shared.notificationCenter
+        observe(center, NSWorkspace.screensDidSleepNotification) { $0.screenAsleep = true }
+        observe(center, NSWorkspace.screensDidWakeNotification) { $0.screenAsleep = false }
+        observe(center, NSWorkspace.willSleepNotification) { $0.systemAsleep = true }
+        observe(center, NSWorkspace.didWakeNotification) { $0.systemAsleep = false }
+        observe(center, NSWorkspace.sessionDidResignActiveNotification) { $0.sessionInactive = true }
+        observe(center, NSWorkspace.sessionDidBecomeActiveNotification) { $0.sessionInactive = false }
+        observe(center, NSWorkspace.accessibilityDisplayOptionsDidChangeNotification) { _ in }
         set(.off)
     }
 
-    func set(_ next: MarkState) {
+    deinit {
+        timer?.cancel()
+        for token in observers {
+            NSWorkspace.shared.notificationCenter.removeObserver(token)
+        }
+    }
+
+    private func observe(_ center: NotificationCenter, _ name: Notification.Name, _ change: @escaping (StatusMarkController) -> Void) {
+        observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            change(self)
+            self.sync()
+        })
+    }
+
+    /// With `debounceChecking`, a switch into `checking` only shows if it is still current after 250 ms.
+    func set(_ next: MarkState, debounceChecking: Bool = false) {
+        if next != .checking || next == state { cancelDebounce() }
         guard next != state else { return }
+        if next == .checking, debounceChecking {
+            if debounceWork == nil {
+                let work = DispatchWorkItem { [weak self] in
+                    self?.debounceWork = nil
+                    self?.apply(.checking)
+                }
+                debounceWork = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.checkingDebounce, execute: work)
+            }
+            return
+        }
+        cancelDebounce()
+        apply(next)
+    }
+
+    /// Starts a new 20 s limit. For explicit user actions only.
+    func userRestartedChecking() {
+        cancelDebounce()
+        checkingStarted = MotionClock.now()
+        if state == .checking { sync() }
+    }
+
+    private func cancelDebounce() {
+        debounceWork?.cancel()
+        debounceWork = nil
+    }
+
+    private func apply(_ next: MarkState) {
+        let previous = state
         state = next
-        button?.image = StatusMarkImage.image(for: next)
+        if next == .checking {
+            checkingStarted = MotionClock.now()
+        } else if previous == .checking {
+            checkingStarted = nil
+            if next == .on, timer != nil, case .connecting(let index)? = shown {
+                let left = ConnectingMotion.framesToFinish(from: index)
+                if left > 0 {
+                    finishLeft = left
+                    return
+                }
+            }
+        }
+        sync()
+    }
+
+    private func elapsed() -> TimeInterval {
+        checkingStarted.map { MotionClock.now() - $0 } ?? 0
+    }
+
+    private func currentFrame() -> MarkFrame {
+        ConnectingMotion.frame(for: state ?? .off, elapsed: elapsed(), reduceMotion: MotionSettings.reduceMotion, paused: paused)
+    }
+
+    private func sync() {
+        finishLeft = 0
+        let frame = currentFrame()
+        show(frame)
+        if case .connecting = frame {
+            if timer == nil { startTimer() }
+        } else {
+            stopTimer()
+        }
+    }
+
+    private func tick() {
+        if finishLeft > 0, case .connecting(let index)? = shown {
+            finishLeft -= 1
+            if finishLeft == 0 {
+                show(.still(state ?? .on))
+                stopTimer()
+            } else {
+                show(.connecting(index + 1))
+            }
+            return
+        }
+        let frame = currentFrame()
+        show(frame)
+        if case .connecting = frame { return }
+        stopTimer()
+    }
+
+    private func show(_ frame: MarkFrame) {
+        guard frame != shown else { return }
+        shown = frame
+        button?.image = StatusMarkImage.image(for: frame)
+    }
+
+    private func startTimer() {
+        let source = DispatchSource.makeTimerSource(queue: .main)
+        source.schedule(deadline: .now() + ConnectingMotion.interval, repeating: ConnectingMotion.interval, leeway: .milliseconds(10))
+        source.setEventHandler { [weak self] in self?.tick() }
+        timer = source
+        source.resume()
+    }
+
+    private func stopTimer() {
+        timer?.cancel()
+        timer = nil
     }
 }
 

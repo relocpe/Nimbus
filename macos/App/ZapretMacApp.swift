@@ -337,7 +337,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func updateStatusGlyph() {
-        statusMark?.set(hudModel.phase)
+        let background = !hudModel.busy && !hudModel.testing && hudModel.switchIntent == nil
+        statusMark?.set(hudModel.phase, debounceChecking: background)
         statusItem?.button?.toolTip = "Nimbus — " + hudModel.heroTitle.lowercased()
     }
 
@@ -395,6 +396,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if isRunning() {
             runPrivileged(script: "stop.sh", arguments: [])
         } else {
+            statusMark?.userRestartedChecking()
             runPrivileged(script: "install.sh", arguments: [dataRoot.path])
         }
     }
@@ -404,6 +406,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try writeState(id, to: dataRoot.appendingPathComponent("selected-strategy"))
             refreshHUD()
             hudModel.strategyAutomatic = automatic
+            if isRunning() { statusMark?.userRestartedChecking() }
             applyIfRunning()
         } catch {
             showError(error.localizedDescription)
@@ -414,6 +417,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             try writeState(mode, to: dataRoot.appendingPathComponent("ipset-mode"))
             refreshHUD()
+            if isRunning() { statusMark?.userRestartedChecking() }
             applyIfRunning()
         } catch {
             showError(error.localizedDescription)
@@ -478,6 +482,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func restartService() {
         if isRunning() {
+            statusMark?.userRestartedChecking()
             runPrivileged(script: "restart.sh", arguments: [])
         }
     }
@@ -774,6 +779,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hudModel.testIsSmart = false
         }
         startingSmartTest = false
+        statusMark?.userRestartedChecking()
         writeTestPlan()
         try? fileManager.removeItem(at: report)
         try? fileManager.removeItem(at: live)
