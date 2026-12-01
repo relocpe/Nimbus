@@ -1,23 +1,29 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using Nimbus.Core;
 
 namespace Nimbus;
 
 /// <summary>
-/// Notification-area glyph: the solid N in three still frames (on, off, fail; connecting shows on).
+/// Notification-area glyph: the solid N (on, off, fail) and, while connecting, the «Челнок» loop
+/// (16 frames, 75 ms, at most 20 s, then the still connecting frame; timing in <see cref="ConnectingClock"/>).
 /// White icons on a dark taskbar, black on a light one (<see cref="Theme.SystemUsesLightTheme"/>).
-/// Icons are loaded once from the embedded multi-size ICO resources and cached.
+/// Every icon of both sets is loaded once from the embedded multi-size ICO resources; frames only swap references.
 /// </summary>
 internal sealed class TrayIcon : IDisposable
 {
     private readonly NotifyIcon notifyIcon = new();
     private readonly Dictionary<string, Icon> cache = new();
     private readonly System.Threading.SynchronizationContext? ui = System.Threading.SynchronizationContext.Current;
+    private readonly ConnectingClock clock = new();
+    private readonly Stopwatch time = Stopwatch.StartNew();
+    private readonly DispatcherTimer timer = new(DispatcherPriority.Background) { Interval = ConnectingClock.FrameTime };
     private MarkState state = MarkState.Off;
     private bool light;
     private bool disposed;
@@ -30,9 +36,12 @@ internal sealed class TrayIcon : IDisposable
         foreach (var themeLight in new[] { false, true })
         {
             foreach (var s in Enum.GetValues<MarkState>())
-                IconFor(themeLight, s);
+                IconFor(TrayIcons.ResourceName(themeLight, s));
+            for (var k = 0; k < TrayIcons.ConnectingFrames; k++)
+                IconFor(TrayIcons.FrameName(themeLight, k));
         }
-        notifyIcon.Icon = IconFor(light, state);
+        timer.Tick += (_, _) => Advance();
+        notifyIcon.Icon = IconFor(TrayIcons.ResourceName(light, clock.Current));
         notifyIcon.Text = "Nimbus — выключен";
         notifyIcon.Visible = true;
         notifyIcon.MouseUp += (_, e) =>
@@ -48,13 +57,16 @@ internal sealed class TrayIcon : IDisposable
 
     public void Update(MarkState next, string status)
     {
+        if (disposed) return;
         var text = "Nimbus — " + status;
         if (text.Length > 63) text = text[..63];
         if (notifyIcon.Text != text) notifyIcon.Text = text;
-        var nextLight = Theme.SystemUsesLightTheme;
-        if (next == state && nextLight == light) return;
-        state = next;
-        light = nextLight;
+        light = Theme.SystemUsesLightTheme;
+        if (next != state || !clock.Running)
+        {
+            state = next;
+            clock.Set(next, time.Elapsed, Theme.ReduceMotion);
+        }
         Show();
     }
 
@@ -67,15 +79,24 @@ internal sealed class TrayIcon : IDisposable
         Show();
     }
 
-    private void Show()
+    private void Advance()
     {
-        var icon = IconFor(light, state);
-        if (!ReferenceEquals(notifyIcon.Icon, icon)) notifyIcon.Icon = icon;
+        if (disposed) return;
+        clock.Tick(time.Elapsed);
+        Show();
     }
 
-    private Icon IconFor(bool systemUsesLightTheme, MarkState s)
+    /// <summary>Shows the clock's frame and runs the 75 ms timer only while the loop is playing.</summary>
+    private void Show()
     {
-        var name = TrayIcons.ResourceName(systemUsesLightTheme, s);
+        var icon = IconFor(TrayIcons.ResourceName(light, clock.Current));
+        if (!ReferenceEquals(notifyIcon.Icon, icon)) notifyIcon.Icon = icon;
+        if (clock.Running && !timer.IsEnabled) timer.Start();
+        else if (!clock.Running && timer.IsEnabled) timer.Stop();
+    }
+
+    private Icon IconFor(string name)
+    {
         if (!cache.TryGetValue(name, out var icon))
         {
             using var stream = new MemoryStream(Payload.Read(name));
@@ -100,6 +121,7 @@ internal sealed class TrayIcon : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        timer.Stop();
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         notifyIcon.Visible = false;
