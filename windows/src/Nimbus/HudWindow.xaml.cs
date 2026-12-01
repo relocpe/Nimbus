@@ -310,8 +310,6 @@ internal partial class HudWindow : Window
         model.ThemeApplied();
         ClipPanel();
         ApplyWindowShape();
-        foreach (var element in new FrameworkElement[] { Chart })
-            element.InvalidateVisual();
     }
 
     // ---------------- page morphs ----------------
@@ -359,7 +357,6 @@ internal partial class HudWindow : Window
     {
         if (!IsVisible) return;
         Motion.Stagger(PageRows(page), start);
-        if (page == HudPage.Settings) Chart.Replay();
     }
 
     // ---------------- keyboard ----------------
@@ -734,9 +731,9 @@ internal partial class HudWindow : Window
     private void PresetRow_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu();
-        foreach (var (id, title) in new[] { (IpsetModes.None, "Нет"), (IpsetModes.Loaded, "Стандартный"), (IpsetModes.Any, "Все") })
+        foreach (var id in IpsetModes.Menu)
         {
-            var item = new MenuItem { Header = title, IsChecked = model.IpsetMode == id };
+            var item = new MenuItem { Header = IpsetModes.Title(id), IsChecked = model.IpsetMode == id };
             item.Click += (_, _) => model.SelectIpset(id);
             menu.Items.Add(item);
         }

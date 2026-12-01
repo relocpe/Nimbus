@@ -58,14 +58,13 @@ public class PanelThemeTests : IDisposable
     }
 
     [Fact]
-    public void MenuHasTwoThemesAndDisabledSoonEntries()
+    public void MenuHasTwoThemesAndNoSoonPromise()
     {
         Assert.Equal("Тема", PanelThemes.MenuTitle);
         var enabled = PanelThemes.Items.Where(i => i.Enabled).Select(i => i.Title).ToArray();
         Assert.Equal(new[] { "Raycast", "Minimal Glow" }, enabled);
-        var soon = PanelThemes.Items.Where(i => !i.Enabled).ToArray();
-        Assert.Single(soon);
-        Assert.Equal("Другие темы скоро", soon[0].Label);
+        Assert.DoesNotContain(PanelThemes.Items, i => !i.Enabled);
+        Assert.Equal("Minimal Glow скоро", new PanelThemeItem("x", "Minimal Glow", false, PanelThemes.SoonHint).Label);
         Assert.Equal("Raycast", PanelThemes.Items[0].Label);
         Assert.Equal("Minimal Glow", PanelThemes.Title(null));
     }

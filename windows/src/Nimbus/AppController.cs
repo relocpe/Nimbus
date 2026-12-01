@@ -206,7 +206,7 @@ internal sealed class AppController
         }
         else if (availableRelease != null)
         {
-            model.VersionTitle = $"Обновить до {Versioning.Display(availableRelease.Tag)}";
+            model.VersionTitle = $"Доступна {Versioning.Display(availableRelease.Tag)} · Установить";
             model.CanInstallUpdate = !busy && !testing;
         }
         else
@@ -369,7 +369,7 @@ internal sealed class AppController
             ApplyIfRunning();
             if (switchedPreset)
             {
-                ShowNotice("Пресет переключён на «Стандартный»: без списка IP игровой фильтр не сработает.");
+                ShowNotice("Адреса обхода переключены на «Стандартные»: без списка IP игровой фильтр не сработает.");
             }
         }
         catch (Exception ex)

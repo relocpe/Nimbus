@@ -122,7 +122,7 @@ internal sealed class HudModel : INotifyPropertyChanged
     public bool Updating { get => updating; set { if (Set(ref updating, value)) Raise(nameof(ShowUpdateRow), nameof(UpdateRowTitle), nameof(UpdateRowEnabled)); } }
     public string StrategyName { get => strategyName; set => Set(ref strategyName, value); }
     public string SelectedStrategyId { get => selectedStrategyId; set => Set(ref selectedStrategyId, value); }
-    public string IpsetMode { get => ipsetMode; set { if (Set(ref ipsetMode, value)) Raise(nameof(IpsetTitle)); } }
+    public string IpsetMode { get => ipsetMode; set { if (Set(ref ipsetMode, value)) Raise(nameof(IpsetTitle), nameof(IpsetHint), nameof(HasIpsetHint)); } }
     public string GameFilterMode { get => gameFilterMode; set { if (Set(ref gameFilterMode, value)) Raise(nameof(GameFilterTitle)); } }
     public string ThemeId { get => themeId; set { if (Set(ref themeId, value)) Raise(nameof(ThemeTitle), nameof(IsRaycast), nameof(IsGlow)); } }
     /// <summary>Raycast swaps the main page for the list layout; Minimal Glow keeps the original one.</summary>
@@ -320,8 +320,8 @@ internal sealed class HudModel : INotifyPropertyChanged
             var id = strategy.Id;
             items.Add(new("s:" + id, "Стратегия", "\uE8AB", strategy.Name, "", () => SelectStrategy(id), id == selectedStrategyId, !busy));
         }
-        foreach (var (id, title) in new[] { (IpsetModes.None, "Нет"), (IpsetModes.Loaded, "Стандартный"), (IpsetModes.Any, "Все") })
-            items.Add(new("p:" + id, "Пресет", "\uE81E", "Пресет: " + title, "", () => SelectIpset(id), ipsetMode == id, !busy));
+        foreach (var id in IpsetModes.Menu)
+            items.Add(new("p:" + id, IpsetModes.MenuTitle, "\uE81E", IpsetModes.MenuTitle + ": " + IpsetModes.Title(id), "", () => SelectIpset(id), ipsetMode == id, !busy));
         foreach (var (id, title) in new[] { (GameFilterModes.Off, "Выкл"), (GameFilterModes.Games, "Игры"), (GameFilterModes.Wide, "Широкий") })
             items.Add(new("g:" + id, "Игровой фильтр", "\uE7FC", "Игровой фильтр: " + title, "", () => SelectGameFilter(id), gameFilterMode == id, !busy));
         items.Add(new("autopause", "Параметры", "\uE769", "Автопауза при VPN", "", () => ToggleAutoPause(), autoPauseVpn));
@@ -339,7 +339,7 @@ internal sealed class HudModel : INotifyPropertyChanged
             var q = paletteQuery.Trim().ToLowerInvariant();
             var all = PaletteItems().Where(i => i.Enabled);
             var list = (q.Length == 0
-                ? all.Where(i => i.Group is not ("Пресет" or "Игровой фильтр") && (i.Group != "Параметры" || i.Id == "quit"))
+                ? all.Where(i => i.Group is not (IpsetModes.MenuTitle or "Игровой фильтр") && (i.Group != "Параметры" || i.Id == "quit"))
                 : all.Where(i => i.Title.ToLowerInvariant().Contains(q) || i.Group.ToLowerInvariant().Contains(q))).ToList();
             for (var i = 0; i < list.Count; i++)
             {
@@ -372,6 +372,8 @@ internal sealed class HudModel : INotifyPropertyChanged
     }
 
     public string IpsetTitle => IpsetModes.Title(ipsetMode);
+    public string IpsetHint => IpsetModes.Hint(ipsetMode);
+    public bool HasIpsetHint => IpsetHint.Length > 0;
     public string GameFilterTitle => GameFilterModes.Title(gameFilterMode);
     public string StatusTitle => running ? "Включён" : "Выключен";
     public bool HasTestPanel => testing || testRows.Count > 0 || testBest.Length > 0;

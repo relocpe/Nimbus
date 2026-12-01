@@ -81,10 +81,20 @@ public class StrategyTests
     [Fact]
     public void IpsetTitlesMatchMac()
     {
-        Assert.Equal("Нет", IpsetModes.Title("none"));
-        Assert.Equal("Стандартный", IpsetModes.Title("loaded"));
+        Assert.Equal("Адреса обхода", IpsetModes.MenuTitle);
+        Assert.Equal("Только списки", IpsetModes.Title("none"));
+        Assert.Equal("Стандартные", IpsetModes.Title("loaded"));
         Assert.Equal("Все", IpsetModes.Title("any"));
+        Assert.Equal("Только списки", IpsetModes.Title("junk"));
+        Assert.Equal(new[] { "Стандартные", "Все", "Только списки" }, IpsetModes.Menu.Select(IpsetModes.Title));
     }
+
+    [Theory]
+    [InlineData("any", "Могут перестать открываться банки и Госуслуги")]
+    [InlineData("loaded", "")]
+    [InlineData("none", "")]
+    public void OnlyAnyCarriesAWarning(string mode, string hint) =>
+        Assert.Equal(hint, IpsetModes.Hint(mode));
 
     [Fact]
     public void GameFilterTitlesAndPorts()

@@ -4,10 +4,10 @@ using System.IO;
 
 namespace Nimbus.Core;
 
-/// <summary>One entry of the "Тема" menu. A disabled entry is shown with the "скоро" caption and cannot be picked.</summary>
+/// <summary>One entry of the "Тема" menu. A disabled entry (none at the moment) is shown with its hint and cannot be picked.</summary>
 public sealed record PanelThemeItem(string Id, string Title, bool Enabled, string Hint)
 {
-    /// <summary>Menu text: the title, and for a disabled entry the hint after it ("Другие темы скоро").</summary>
+    /// <summary>Menu text: the title, and for a disabled entry the hint after it.</summary>
     public string Label => Enabled || Hint.Length == 0 ? Title : Title + " " + Hint;
 }
 
@@ -26,7 +26,6 @@ public static class PanelThemes
     {
         new PanelThemeItem(Raycast, "Raycast", true, ""),
         new PanelThemeItem(MinimalGlow, "Minimal Glow", true, ""),
-        new PanelThemeItem("soon", "Другие темы", false, SoonHint),
     };
 
     public static bool IsAvailable(string? id)
