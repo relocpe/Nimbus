@@ -211,7 +211,13 @@ sleep 6
 T_CHECK_B=$(now)
 frames checking-later 8 0.2
 
-# rapid open and close must not crash or start an icon animation
+# the connecting animation stops 20 s after the check started
+while [ $(($(now) - T0)) -lt 22 ]; do sleep 1; done
+strip 06-menubar-capped
+frames checking-capped 8 0.2
+CAPPED=$DISTINCT
+
+# rapid open and close must not crash or restart the animation
 for _ in $(seq 1 12); do click_item; sleep 0.15; done
 sleep 1
 if [ "$(window_count)" != 0 ] && [ "$(window_count)" != "" ]; then click_item; sleep 1; fi
@@ -256,7 +262,8 @@ EOF2
   echo "| $1 | $n | $cm | $cx | $wm |"
 }
 verdict() { if [ "$1" = yes ]; then echo ok; else echo "NOT OBSERVED"; fi; }
-CHECKING_STILL=no; [ "$CHECKING" -le 2 ] && CHECKING_STILL=yes
+CHECKING_MOVES=no; [ "$CHECKING" -gt 2 ] && CHECKING_MOVES=yes
+CAPPED_STILL=no; [ "$CAPPED" -le 2 ] && CAPPED_STILL=yes
 RAPID_STILL=no; [ "$AFTER_RAPID" -le 2 ] && RAPID_STILL=yes
 
 {
@@ -277,7 +284,8 @@ RAPID_STILL=no; [ "$AFTER_RAPID" -le 2 ] && RAPID_STILL=yes
   echo "|---|---|"
   while IFS=, read -r l d c; do echo "| $l | $d / $c |"; done < "$OUT/frames.csv"
   echo
-  echo "- icon still while checking: $(verdict $CHECKING_STILL)"
+  echo "- icon animates while checking: $(verdict $CHECKING_MOVES)"
+  echo "- icon still 20 s after the check started: $(verdict $CAPPED_STILL)"
   echo "- icon still after 12 rapid open/close clicks: $(verdict $RAPID_STILL)"
 } > "$OUT/summary.md"
 cat "$OUT/summary.md"
@@ -286,7 +294,9 @@ cat "$OUT/summary.md"
 # proposed limits, reported as warnings only
 awk -v v="$IDLE_MEAN" 'BEGIN { exit !(v != "NA" && v > 2) }' && echo "::warning::idle CPU mean $IDLE_MEAN % is above 2 %"
 awk -v v="$CHECKING_MEAN" 'BEGIN { exit !(v != "NA" && v > 2) }' && echo "::warning::checking CPU mean $CHECKING_MEAN % is above 2 %"
-[ "$CHECKING_STILL" = yes ] || echo "::warning::the menu-bar icon moved while checking, check shots and osascript-errors.log"
+[ "$CHECKING_MOVES" = yes ] || echo "::warning::the menu-bar icon did not animate while checking, check shots and osascript-errors.log"
+[ "$CAPPED_STILL" = yes ] || echo "::warning::the menu-bar icon still moved after the 20 s limit"
+[ "$RAPID_STILL" = yes ] || echo "::warning::the menu-bar icon moved after rapid open/close clicks"
 
 pkill -x Nimbus 2>/dev/null
 if [ "$ALIVE" != yes ] || [ "$CRASHES" != 0 ]; then
