@@ -51,6 +51,11 @@ jobs:
             cmp "macos/Resources/$name.pdf" "build/macos/Nimbus.app/Contents/Resources/$name.pdf"
           done
           test ! -e build/macos/Nimbus.app/Contents/Resources/nimbus-menubar-connecting-static.pdf
+          for frame in 00 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 static; do
+            for scale in "" "@2x"; do
+              cmp "macos/Resources/nimbus-connecting-$frame$scale.png" "build/macos/Nimbus.app/Contents/Resources/nimbus-connecting-$frame$scale.png"
+            done
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: Nimbus-macOS-universal
