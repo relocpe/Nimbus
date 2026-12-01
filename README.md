@@ -37,9 +37,7 @@ Windows: turn off the switch or end `winws.exe`, then delete the exe, the schedu
 
 Build, internals, and troubleshooting: [docs/](docs/readme.md).
 
-## Credits
-
-Based on [bol-van/zapret](https://github.com/bol-van/zapret) and [Flowseal/zapret-mac-discord-youtube](https://github.com/Flowseal/zapret-mac-discord-youtube). Shared lists come from [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube).
+## License
 
 MIT. See [LICENSE](LICENSE).
 
@@ -84,8 +82,6 @@ Windows: выключите переключатель или завершите
 
 Сборка, устройство и решение проблем: [docs/](docs/readme.md).
 
-## Благодарности
-
-Основано на [bol-van/zapret](https://github.com/bol-van/zapret) и [Flowseal/zapret-mac-discord-youtube](https://github.com/Flowseal/zapret-mac-discord-youtube). Общие списки — из [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube).
+## Лицензия
 
 MIT. Подробности в [LICENSE](LICENSE).
