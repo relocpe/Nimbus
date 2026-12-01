@@ -888,7 +888,7 @@ struct PanelFooter<Leading: View, Trailing: View>: View {
 
 struct FooterAction: View {
     let title: String
-    let keys: [String]
+    var keys: [String] = []
     var primary = false
     var enabled = true
     let action: () -> Void
@@ -901,7 +901,7 @@ struct FooterAction: View {
                     .foregroundStyle(primary ? NB.t1 : NB.t2)
                     .lineLimit(1)
                     .fixedSize()
-                Keycap(keys: keys)
+                if !keys.isEmpty { Keycap(keys: keys) }
             }
             .contentShape(Rectangle())
         }
@@ -1477,15 +1477,9 @@ struct RaycastMainPage: View {
                         .transition(.textSwap)
                     }
                     VStack(spacing: 0) {
-                        ActionRow(icon: "bolt", title: model.findTitle, enabled: model.findEnabled, selected: true, action: model.findAndApply) {
-                            Keycap("⌘", "F")
-                        }
-                        ActionRow(icon: "ellipsis", title: "Ещё", action: { withAnimation(Motion.smooth) { model.page = .more } }) {
-                            Keycap("⌘", "E")
-                        }
-                        ActionRow(icon: "gearshape", title: "Настройки", action: { withAnimation(Motion.smooth) { model.openSettings() } }) {
-                            Keycap("⌘", ",")
-                        }
+                        ActionRow(icon: "bolt", title: model.findTitle, enabled: model.findEnabled, selected: true, action: model.findAndApply)
+                        ActionRow(icon: "ellipsis", title: "Ещё", action: { withAnimation(Motion.smooth) { model.page = .more } })
+                        ActionRow(icon: "gearshape", title: "Настройки", action: { withAnimation(Motion.smooth) { model.openSettings() } })
                     }
                     .padding(.vertical, 6)
                     .reveal(4)
@@ -1515,7 +1509,11 @@ struct RaycastMainPage: View {
                 Button {
                     withAnimation(Motion.smooth) { model.openSettings() }
                 } label: {
-                    Keycap("⌘", ",")
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(NB.t2)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("Настройки (⌘,)")
@@ -1619,11 +1617,11 @@ struct GlowMorePage: View {
                         .reveal(0)
                     Hairline()
                     VStack(spacing: 0) {
-                        GlowRow(icon: "scope", title: model.findTitle, detail: "Подобрать стратегию сейчас", keys: ["⌘", "F"],
+                        GlowRow(icon: "scope", title: model.findTitle, detail: "Подобрать стратегию сейчас",
                                 enabled: model.findEnabled, action: model.findAndApply)
                             .reveal(1)
                         Hairline()
-                        GlowRow(icon: "flask", title: model.testTitle, detail: "Сравнить по задержке", keys: ["⌘", "T"],
+                        GlowRow(icon: "flask", title: model.testTitle, detail: "Сравнить по задержке",
                                 enabled: model.fullTestEnabled, action: model.testStrategies)
                             .reveal(2)
                         if model.hasTestPanel {
@@ -1637,29 +1635,22 @@ struct GlowMorePage: View {
                                 .padding(.vertical, 6)
                         }
                         Hairline()
-                        GlowRow(icon: "list.bullet", title: "Списки", detail: "Какие сайты идут через обход", keys: ["⌘", "L"], action: model.openLists)
+                        GlowRow(icon: "list.bullet", title: "Списки", detail: "Какие сайты идут через обход", action: model.openLists)
                             .reveal(3)
                         Hairline()
-                        GlowRow(icon: "waveform.path.ecg", title: "Диагностика", detail: "Проверить сеть и службы", keys: ["⌘", "D"], action: model.openDiagnostics)
+                        GlowRow(icon: "waveform.path.ecg", title: "Диагностика", detail: "Проверить сеть и службы", action: model.openDiagnostics)
                             .reveal(4)
                         Hairline()
                         VStack(spacing: 0) {
                             ActionRow(icon: "arrow.triangle.2.circlepath", title: model.updatingLists ? "Обновление списков…" : "Обновить списки",
                                       enabled: model.canUpdateLists, action: model.updateLists) {
                                 if model.updatingLists { ArcSpinner() }
-                                Keycap("⌘", "U")
                             }
                             if model.running {
-                                ActionRow(icon: "power", title: "Перезапустить движок", enabled: !model.busy, action: model.restartService) {
-                                    Keycap("⌘", "R")
-                                }
+                                ActionRow(icon: "power", title: "Перезапустить движок", enabled: !model.busy, action: model.restartService)
                             }
-                            ActionRow(icon: "terminal", title: "Логи", action: model.openLogs) {
-                                Keycap("⌘", "J")
-                            }
-                            ActionRow(icon: "gearshape", title: "Настройки", action: { model.openSettings() }) {
-                                Keycap("⌘", ",")
-                            }
+                            ActionRow(icon: "terminal", title: "Логи", action: model.openLogs)
+                            ActionRow(icon: "gearshape", title: "Настройки", action: { model.openSettings() })
                         }
                         .padding(.vertical, 6)
                         .reveal(5)
@@ -1738,7 +1729,6 @@ struct GlowRow: View {
     let icon: String
     let title: String
     let detail: String
-    let keys: [String]
     var enabled = true
     let action: () -> Void
     @State private var hovering = false
@@ -1755,7 +1745,6 @@ struct GlowRow: View {
                     Text(detail).font(.system(size: 12)).foregroundStyle(NB.t3).lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                Keycap(keys: keys)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -2002,9 +1991,7 @@ struct MorePage: View {
             SubHeader(model: model, title: "Ещё")
             PageScroll {
                 VStack(spacing: 0) {
-                    PanelInput(placeholder: "Поиск действий…", text: $model.moreQuery, trailing: {
-                        Button { model.openPalette() } label: { Keycap("⌘", "K") }.buttonStyle(.plain)
-                    })
+                    PanelInput(placeholder: "Поиск действий…", text: $model.moreQuery)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)
                     .reveal(0)
@@ -2059,9 +2046,7 @@ struct MorePage: View {
             if showFind {
                 ActionRow(icon: "bolt", title: model.findTitle,
                           iconColor: model.testing && model.testIsSmart ? NB.warn : NB.t2,
-                          enabled: model.findEnabled, action: model.findAndApply) {
-                    Keycap("⌘", "F")
-                }
+                          enabled: model.findEnabled, action: model.findAndApply)
                 .reveal(2)
             }
             if showTest {
@@ -2069,7 +2054,6 @@ struct MorePage: View {
                           iconColor: model.testing && !model.testIsSmart ? NB.warn : NB.t2,
                           enabled: model.fullTestEnabled, action: model.testStrategies) {
                     MetaText(text: "\(model.strategies.count) стратегий")
-                    Keycap("⌘", "T")
                 }
                 .reveal(3)
                 if !model.testing {
@@ -2083,14 +2067,11 @@ struct MorePage: View {
                 ActionRow(icon: "arrow.triangle.2.circlepath", title: model.updatingLists ? "Обновление списков…" : "Обновить списки",
                           enabled: model.canUpdateLists, action: model.updateLists) {
                     if model.updatingLists { ArcSpinner() }
-                    Keycap("⌘", "U")
                 }
                 .reveal(5)
             }
             if showRestart {
-                ActionRow(icon: "power", title: "Перезапустить движок", enabled: !model.busy, action: model.restartService) {
-                    Keycap("⌘", "R")
-                }
+                ActionRow(icon: "power", title: "Перезапустить движок", enabled: !model.busy, action: model.restartService)
                 .reveal(6)
             }
         }
@@ -2106,7 +2087,6 @@ struct MorePage: View {
             if showLists {
                 ActionRow(icon: "list.bullet", title: "Списки", action: model.openLists) {
                     if !model.lists.isEmpty { MetaText(text: "\(model.lists.count)") }
-                    Keycap("⌘", "L")
                 }
                 .reveal(8)
             }
@@ -2117,20 +2097,15 @@ struct MorePage: View {
                     } else if model.diagnostics.contains(where: \.isWarn) || model.hasVpnWarning {
                         Circle().fill(NB.warn).frame(width: 6, height: 6)
                     }
-                    Keycap("⌘", "D")
                 }
                 .reveal(9)
             }
             if showLogs {
-                ActionRow(icon: "terminal", title: "Логи", action: model.openLogs) {
-                    Keycap("⌘", "J")
-                }
+                ActionRow(icon: "terminal", title: "Логи", action: model.openLogs)
                 .reveal(10)
             }
             if visible("Настройки") || visible("адреса") || visible("автозапуск") {
-                ActionRow(icon: "gearshape", title: "Настройки", action: { model.openSettings() }) {
-                    Keycap("⌘", ",")
-                }
+                ActionRow(icon: "gearshape", title: "Настройки", action: { model.openSettings() })
                 .reveal(11)
             }
         }
@@ -2276,7 +2251,8 @@ struct LogsPage: View {
             PanelFooter {
                 Text("\(LogParser.groupThousands(lines.count)) строк").monospacedDigit()
             } trailing: {
-                FooterAction(title: "Копировать", keys: ["⌘", "C"], primary: true, action: model.copyLogs)
+                FooterAction(title: "Копировать", primary: true, action: model.copyLogs)
+                    .help("Копировать (⌘C)")
                 FooterSeparator()
                 ActionsFooterButton(model: model)
             }
@@ -2335,7 +2311,7 @@ struct ListsPage: View {
                         PanelInput(placeholder: "домен или IP", text: $model.listInput, icon: nil, onSubmit: {
                             if model.canSubmitList { model.addBypass() }
                         })
-                        PanelButton(title: "Обход", primary: true, keys: ["⏎"], height: 32, enabled: model.canSubmitList, action: model.addBypass)
+                        PanelButton(title: "Обход", primary: true, height: 32, enabled: model.canSubmitList, action: model.addBypass)
                         PanelButton(title: "Исключить", height: 32, enabled: model.canSubmitList, action: model.addExclude)
                     }
                     .padding(.horizontal, 10)
@@ -2419,12 +2395,12 @@ struct EditorPage: View {
             PanelFooter {
                 Text("Строка \(model.editorCaret.line), столбец \(model.editorCaret.column)").monospacedDigit()
             } trailing: {
-                FooterAction(title: "Отмена", keys: ["esc"]) {
+                FooterAction(title: "Отмена") {
                     model.editorText = model.editorOriginal
                     withAnimation(Motion.smooth) { model.goBack() }
                 }
                 FooterSeparator()
-                FooterAction(title: "Сохранить", keys: ["⌘", "S"], primary: true, enabled: !model.busy && model.editorDirty) {
+                FooterAction(title: "Сохранить", primary: true, enabled: !model.busy && model.editorDirty) {
                     model.saveList()
                     model.editorOriginal = model.editorText
                 }
@@ -2598,7 +2574,7 @@ struct DiagnosticsPage: View {
     var body: some View {
         VStack(spacing: 0) {
             SubHeader(model: model, title: "Диагностика") {
-                PanelButton(title: "Повторить", keys: ["⌘", "R"], height: 24, enabled: !model.diagnosticsRunning, action: model.openDiagnostics)
+                PanelButton(title: "Повторить", height: 24, enabled: !model.diagnosticsRunning, action: model.openDiagnostics)
             }
             PageScroll {
                 VStack(spacing: 0) {
@@ -2644,7 +2620,8 @@ struct DiagnosticsPage: View {
             PanelFooter {
                 Text(SystemInfo.summary)
             } trailing: {
-                FooterAction(title: "Скопировать отчёт", keys: ["⌘", "C"], primary: true, enabled: !model.diagnosticText.isEmpty, action: model.copyDiagnostics)
+                FooterAction(title: "Скопировать отчёт", primary: true, enabled: !model.diagnosticText.isEmpty, action: model.copyDiagnostics)
+                    .help("Скопировать отчёт (⌘C)")
             }
         }
     }
