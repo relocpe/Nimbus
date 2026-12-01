@@ -309,13 +309,16 @@ internal sealed class AppController
         }
     }
 
-    private void SelectStrategy(string id)
+    private void SelectStrategy(string id) => SelectStrategy(id, automatic: false);
+
+    private void SelectStrategy(string id, bool automatic)
     {
         if (testing) return;
         try
         {
             State.Write(Paths.SelectedStrategy, id);
             Refresh();
+            model.StrategyAutomatic = automatic;
             ApplyIfRunning();
         }
         catch (Exception ex)
@@ -417,7 +420,7 @@ internal sealed class AppController
             ShowError($"Не нашёл стратегию {name}");
             return;
         }
-        SelectStrategy(strategy.Id);
+        SelectStrategy(strategy.Id, automatic: true);
         ShowNotice($"Стратегия: {name}");
     }
 
@@ -491,7 +494,7 @@ internal sealed class AppController
         model.TestRows = liveRows.Select(r => r with { IsBest = BestTracker.IsBestInSummary(summary, r.Name) }).ToList();
         if (autoId != null)
         {
-            SelectStrategy(autoId);
+            SelectStrategy(autoId, automatic: true);
             if (autoName != null) ShowNotice("Стратегия: " + autoName);
         }
         model.Page = HudPage.More;

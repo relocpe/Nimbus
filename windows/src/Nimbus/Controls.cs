@@ -95,22 +95,16 @@ internal static class Motion
     }
 
     /// <summary>
-    /// WPF ticks animations at 60 fps unless told otherwise; on a 120/144 Hz screen that halves the motion.
+    /// Locks storyboard motion to 60 fps. Asking WPF for the monitor rate (120/144) switches the
+    /// animation clock off vsync, so presents bunch up and the panel skips frames. 60 lands on
+    /// every refresh of a 60 Hz panel and on every other refresh of a 120 Hz one.
     /// Call once at startup.
     /// </summary>
     public static void UseDisplayRate()
     {
-        var hz = 60;
-        var dc = GetDC(IntPtr.Zero);
-        if (dc != IntPtr.Zero)
-        {
-            var reported = GetDeviceCaps(dc, 116 /* VREFRESH */);
-            ReleaseDC(IntPtr.Zero, dc);
-            if (reported > 1) hz = Math.Clamp(reported, 60, 240);
-        }
         try
         {
-            Timeline.DesiredFrameRateProperty.OverrideMetadata(typeof(Timeline), new FrameworkPropertyMetadata { DefaultValue = (int?)hz });
+            Timeline.DesiredFrameRateProperty.OverrideMetadata(typeof(Timeline), new FrameworkPropertyMetadata { DefaultValue = (int?)60 });
         }
         catch (ArgumentException)
         {
@@ -118,21 +112,12 @@ internal static class Motion
         }
     }
 
-    /// <summary>Endless decorative loops (status pulse, skeleton) tick at 30 fps instead of the display rate.</summary>
+    /// <summary>Endless decorative loops (status pulse, spinner, skeleton) tick at 60 fps, on the vsync.</summary>
     public static T Decorative<T>(T timeline) where T : Timeline
     {
-        Timeline.SetDesiredFrameRate(timeline, 30);
+        Timeline.SetDesiredFrameRate(timeline, 60);
         return timeline;
     }
-
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    private static extern IntPtr GetDC(IntPtr hwnd);
-
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    private static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
-
-    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
-    private static extern int GetDeviceCaps(IntPtr dc, int index);
 
     /// <summary>Rows fade + lift in one after another (22 ms apart).</summary>
     public static void Stagger(Panel? panel, double start = 0)
@@ -212,7 +197,7 @@ internal sealed class MarkView : FrameworkElement
     private MarkParams current = MarkParams.Target(MarkState.Off);
     private (double Fill, double Outline, double Gap) velocity;
     private readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
-    private double last, sweepStart;
+    private double last, drawn, sweepStart;
     private bool hooked;
 
     public MarkView()
@@ -261,8 +246,12 @@ internal sealed class MarkView : FrameworkElement
     private void OnFrame(object? sender, EventArgs e)
     {
         var now = clock.Elapsed.TotalSeconds;
+        // CompositionTarget fires at the display rate. Drawing the mark faster than 60 Hz
+        // only spends CPU; the eye does not get a smoother 16 px glyph.
+        if (now - drawn < 1.0 / 60.0) return;
         var dt = Math.Clamp(now - last, 0, 0.05);
         last = now;
+        drawn = now;
         var target = MarkParams.Target(State);
         var (f, vf) = Spring.Step(current.Fill, velocity.Fill, target.Fill, 0.34, dt);
         var (o, vo) = Spring.Step(current.Outline, velocity.Outline, target.Outline, 0.34, dt);

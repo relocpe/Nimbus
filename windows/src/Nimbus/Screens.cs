@@ -25,6 +25,7 @@ internal static class Screens
         void On(HudModel m)
         {
             m.Running = true;
+            m.StrategyAutomatic = true;
             m.LoginEnabled = true;
             m.IpsetMode = IpsetModes.Loaded;
             m.GameFilterMode = GameFilterModes.Games;

@@ -402,10 +402,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func selectStrategy(id: String) {
+    private func selectStrategy(id: String, automatic: Bool = false) {
         do {
             try writeState(id, to: dataRoot.appendingPathComponent("selected-strategy"))
             refreshHUD()
+            hudModel.strategyAutomatic = automatic
             if isRunning() { glyph?.userRestartedChecking() }
             applyIfRunning()
         } catch {
@@ -504,7 +505,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showError("Не нашёл стратегию \(name)")
             return
         }
-        selectStrategy(id: id)
+        selectStrategy(id: id, automatic: true)
         showNotice("Стратегия: \(name)")
     }
 
@@ -809,7 +810,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if self.hudModel.testIsSmart {
                 let apply = (try? String(contentsOf: self.dataRoot.appendingPathComponent("strategy-test-apply"), encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 if !apply.isEmpty, self.strategies.contains(where: { $0.id == apply }) {
-                    self.selectStrategy(id: apply)
+                    self.selectStrategy(id: apply, automatic: true)
                     let name = self.strategies.first(where: { $0.id == apply })?.name ?? apply
                     self.showNotice("Стратегия: \(name)")
                 }

@@ -95,7 +95,7 @@ internal partial class HudWindow : Window
     private static int Depth(HudPage page) => page switch
     {
         HudPage.Main => 0,
-        HudPage.More => 1,
+        HudPage.More or HudPage.Settings => 1,
         HudPage.Editor => 3,
         _ => 2,
     };
@@ -157,7 +157,7 @@ internal partial class HudWindow : Window
         {
             // blur-in: the panel rises from the taskbar slightly small, transparent and blurred, then springs to rest
             Root.RenderTransformOrigin = new Point(0.5, TaskbarOnTop ? 0 : 1);
-            Motion.BlurShiftIn(Root, 0, TaskbarOnTop ? -6 : 6, 8, SpringKind.Panel, 0, 0.96);
+            Motion.BlurShiftIn(Root, 0, TaskbarOnTop ? -6 : 6, 0, SpringKind.Panel, 0, 0.96);
             RevealPage(model.Page, 0.04);
         }
         UpdateTestBar();
@@ -310,6 +310,7 @@ internal partial class HudWindow : Window
     private FrameworkElement PageElement(HudPage page) => page switch
     {
         HudPage.More => MorePage,
+        HudPage.Settings => SettingsPage,
         HudPage.Logs => LogsPage,
         HudPage.Lists => ListsPage,
         HudPage.Editor => EditorPage,
@@ -320,6 +321,7 @@ internal partial class HudWindow : Window
     private Panel? PageRows(HudPage page) => page switch
     {
         HudPage.More => MoreRows,
+        HudPage.Settings => SettingsRows,
         HudPage.Logs => LogsRows,
         HudPage.Lists => ListsRows,
         HudPage.Editor => EditorRows,
@@ -333,7 +335,7 @@ internal partial class HudWindow : Window
         shownPage = page;
         if (page != HudPage.More && model.MoreQuery.Length > 0) model.MoreQuery = "";
         var element = PageElement(page);
-        if (IsVisible) Motion.BlurShiftIn(element, forward ? 20 : -20, 0, 4, SpringKind.Smooth);
+        if (IsVisible) Motion.BlurShiftIn(element, forward ? 20 : -20, 0, 0, SpringKind.Smooth);
         RevealPage(page, 0.03);
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
         {
@@ -348,7 +350,7 @@ internal partial class HudWindow : Window
     {
         if (!IsVisible) return;
         Motion.Stagger(PageRows(page), start);
-        if (page == HudPage.Main) Chart.Replay();
+        if (page == HudPage.Settings) Chart.Replay();
     }
 
     // ---------------- keyboard ----------------
@@ -417,6 +419,8 @@ internal partial class HudWindow : Window
                 case Key.D: model.OpenDiagnostics(); break;
                 case Key.J: model.OpenLogs(); break;
                 case Key.Q: model.Quit(); break;
+                case Key.E: model.Page = HudPage.More; break;
+                case Key.OemComma: model.OpenSettings(); break;
                 case Key.S:
                     if (model.Page == HudPage.Editor) Save();
                     else e.Handled = false;
@@ -456,7 +460,7 @@ internal partial class HudWindow : Window
         if (animate)
         {
             Scrim.BeginAnimation(OpacityProperty, Motion.FromTo(0, 1, SpringKind.Smooth));
-            Motion.BlurShiftIn(Palette, 0, 6, 6, SpringKind.Smooth, 0, 0.97);
+            Motion.BlurShiftIn(Palette, 0, 6, 0, SpringKind.Smooth, 0, 0.97);
         }
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { PaletteBox.Focus(); Keyboard.Focus(PaletteBox); });
     }
@@ -747,6 +751,8 @@ internal partial class HudWindow : Window
     private void ToggleService_Click(object sender, RoutedEventArgs e) => model.PerformToggle();
     private void ToggleLogin_Click(object sender, RoutedEventArgs e) => model.ToggleLogin();
     private void More_Click(object sender, RoutedEventArgs e) => model.Page = HudPage.More;
+
+    private void Settings_Click(object sender, RoutedEventArgs e) => model.OpenSettings();
     private void Back_Click(object sender, RoutedEventArgs e)
     {
         if (model.Page == HudPage.Editor) CancelEdit();
@@ -871,6 +877,18 @@ internal sealed class HealthBrushConverter : IValueConverter
             ServiceHealth.Bad => "WarnBrush",
             _ => "T3Brush",
         };
+        return Application.Current.TryFindResource(key) ?? Brushes.Gray;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>Mark phase → the status glow (accent when the bypass is up, amber when a site failed).</summary>
+internal sealed class PhaseBrushConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        var key = value is MarkState.Problem ? "WarnBrush" : value is MarkState.On ? "AccentBrush" : "T3Brush";
         return Application.Current.TryFindResource(key) ?? Brushes.Gray;
     }
 

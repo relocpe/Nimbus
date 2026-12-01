@@ -10,7 +10,7 @@ namespace Nimbus;
 
 internal enum ServiceHealth { Off, Unknown, Checking, Ok, Bad }
 
-internal enum HudPage { Main, More, Logs, Lists, Editor, Diagnostics }
+internal enum HudPage { Main, More, Settings, Logs, Lists, Editor, Diagnostics }
 
 internal sealed record TestRow(string Name, string Score, bool IsBest);
 
@@ -95,6 +95,8 @@ internal sealed class HudModel : INotifyPropertyChanged
     private string strategyName = "—", selectedStrategyId = "", ipsetMode = "none", gameFilterMode = "off", versionTitle = "Версия", testTitle = "Тест стратегий";
     private string testProgress = "", testBest = "", logs = "", editorName = "", editorTitle = "", editorText = "", notice = "", vpnWarning = "", vpnNote = "", leaveAlone = "", listInput = "", extraHost = "", diagnosticText = "";
     private HudPage page = HudPage.Main;
+    private HudPage settingsReturn = HudPage.Main;
+    private bool strategyAutomatic;
     private ServiceHealth discord = ServiceHealth.Unknown, youtube = ServiceHealth.Unknown;
     private IReadOnlyList<TestRow> testRows = Array.Empty<TestRow>();
     private IReadOnlyList<ListRow> lists = Array.Empty<ListRow>();
@@ -115,7 +117,7 @@ internal sealed class HudModel : INotifyPropertyChanged
     public bool Running { get => running; set { if (Set(ref running, value)) Raise(nameof(StatusTitle), nameof(ShowRestart)); } }
     public bool Busy { get => busy; set { if (Set(ref busy, value)) Raise(nameof(NotBusy), nameof(CanRestart), nameof(CanApplyRow), nameof(CanSubmitList), nameof(CanUpdateLists), nameof(FindEnabled), nameof(FullTestEnabled)); } }
     public bool NotBusy => !busy;
-    public bool Testing { get => testing; set { if (Set(ref testing, value)) Raise(nameof(HasTestPanel), nameof(CanApplyRow), nameof(FindTitle), nameof(FindEnabled), nameof(FullTestEnabled), nameof(CanUpdateLists), nameof(ShowTestBar)); } }
+    public bool Testing { get => testing; set { if (Set(ref testing, value)) Raise(nameof(HasTestPanel), nameof(CanApplyRow), nameof(FindTitle), nameof(FindEnabled), nameof(FullTestEnabled), nameof(CanUpdateLists), nameof(ShowTestBar), nameof(AutoTitle), nameof(ToggleDetail)); } }
     public bool CancellingTest { get => cancellingTest; set { if (Set(ref cancellingTest, value)) Raise(nameof(FindTitle)); } }
     public bool Updating { get => updating; set { if (Set(ref updating, value)) Raise(nameof(ShowUpdateRow), nameof(UpdateRowTitle), nameof(UpdateRowEnabled)); } }
     public string StrategyName { get => strategyName; set => Set(ref strategyName, value); }
@@ -131,7 +133,7 @@ internal sealed class HudModel : INotifyPropertyChanged
         set
         {
             if (Set(ref page, value))
-                Raise(nameof(IsMain), nameof(IsMore), nameof(IsLogs), nameof(IsLists), nameof(IsEditor), nameof(IsDiagnostics));
+                Raise(nameof(IsMain), nameof(IsMore), nameof(IsSettings), nameof(IsLogs), nameof(IsLists), nameof(IsEditor), nameof(IsDiagnostics));
         }
     }
     public string TestTitle { get => testTitle; set => Set(ref testTitle, value); }
@@ -161,7 +163,8 @@ internal sealed class HudModel : INotifyPropertyChanged
     public IReadOnlyList<DiagnosticViewRow> Diagnostics { get => diagnostics; set => Set(ref diagnostics, value); }
     public string DiagnosticText { get => diagnosticText; set { if (Set(ref diagnosticText, value)) Raise(nameof(HasDiagnosticText)); } }
     public bool UpdatingLists { get => updatingLists; set { if (Set(ref updatingLists, value)) Raise(nameof(UpdateListsTitle), nameof(CanUpdateLists)); } }
-    public bool TestIsSmart { get => testIsSmart; set { if (Set(ref testIsSmart, value)) Raise(nameof(FindTitle), nameof(FindEnabled), nameof(FullTestEnabled)); } }
+    public bool TestIsSmart { get => testIsSmart; set { if (Set(ref testIsSmart, value)) Raise(nameof(FindTitle), nameof(FindEnabled), nameof(FullTestEnabled), nameof(AutoTitle)); } }
+    public bool StrategyAutomatic { get => strategyAutomatic; set => Set(ref strategyAutomatic, value); }
     public int? DiscordMs { get => discordMs; set => Set(ref discordMs, value); }
     public int? YouTubeMs { get => youTubeMs; set => Set(ref youTubeMs, value); }
     public IReadOnlyList<double> LatencySamples { get => latencySamples; set => Set(ref latencySamples, value); }
@@ -195,16 +198,28 @@ internal sealed class HudModel : INotifyPropertyChanged
     {
         MarkState.Off => "Обход выключен",
         MarkState.Checking => testing ? (testIsSmart ? "Подбор стратегии…" : "Тест стратегий…") : running ? "Проверка сервисов…" : "Подключение…",
-        MarkState.On => "Обход активен",
+        MarkState.On => "Обход включён",
         _ => FailingServices.Length == 1 ? $"{FailingServices[0]} недоступен" : "Сервисы недоступны",
     };
     public string HeroSubtitle => Phase switch
     {
-        MarkState.Off => "Ctrl+Enter — включить",
-        MarkState.Checking => testing && testProgress.Length > 0 ? testProgress : $"{strategyName} · проверка сервисов",
-        MarkState.On => $"{strategyName} · ipset {IpsetTitle.ToLowerInvariant()}",
-        _ => $"{strategyName} · {(youtube == ServiceHealth.Bad ? "youtube.com" : "discord.com")} timeout",
+        MarkState.Off => "Сайты Discord и YouTube не открываются",
+        MarkState.Checking => testing && testProgress.Length > 0 ? testProgress : "Проверяем Discord и YouTube",
+        MarkState.On => "Сайты Discord и YouTube отвечают",
+        _ => $"{(youtube == ServiceHealth.Bad ? "youtube.com" : "discord.com")} не отвечает",
     };
+    public string ToggleDetail => Phase == MarkState.Checking && !running ? "Подключение…" : testing ? "Идёт проверка…" : running ? "Сейчас включён" : "Сейчас выключен";
+    public string StrategyHint => strategyAutomatic ? "Подобрана автоматически" : "Текущая стратегия";
+    public string AutoTitle => testing && testIsSmart ? "Стоп" : "Авто";
+    public double DiscordMeter => Meter(discord, discordMs);
+    public double YouTubeMeter => Meter(youtube, youTubeMs);
+
+    private static double Meter(ServiceHealth health, int? ms)
+    {
+        if (health == ServiceHealth.Bad) return 1;
+        if (health != ServiceHealth.Ok || ms is not int value) return 0;
+        return Math.Clamp(Math.Max(0.06, value / 300.0), 0, 1);
+    }
     public string UptimeText => running && engineStarted is { } start ? EngineClock.Format(DateTime.Now - start) : "—";
     public string LatencySummary => running ? LatencyStats.Summary(latencySamples) : "нет данных";
     public IReadOnlyList<double> ChartSamples => running ? latencySamples : Array.Empty<double>();
@@ -257,7 +272,7 @@ internal sealed class HudModel : INotifyPropertyChanged
     {
         ServiceHealth.Ok => ms is { } v ? v.ToString(System.Globalization.CultureInfo.InvariantCulture) : "—",
         ServiceHealth.Bad => "timeout",
-        ServiceHealth.Checking => "— ms",
+        ServiceHealth.Checking => "—",
         _ => "—",
     };
 
@@ -282,7 +297,8 @@ internal sealed class HudModel : INotifyPropertyChanged
             new("lists-update", "Nimbus", "\uE895", UpdateListsTitle, "Ctrl U", () => UpdateLists(), enabled: CanUpdateLists),
         };
         if (running) items.Add(new("restart", "Nimbus", "\uE72C", "Перезапустить движок", "Ctrl R", () => RestartService(), enabled: !busy));
-        items.Add(new("go-more", "Перейти", "\uE712", "Ещё", "", () => Page = HudPage.More));
+        items.Add(new("go-more", "Перейти", "\uE712", "Ещё", "Ctrl E", () => Page = HudPage.More));
+        items.Add(new("go-settings", "Перейти", "\uE713", "Настройки", "Ctrl ,", OpenSettings));
         items.Add(new("go-lists", "Перейти", "\uEA37", "Списки", "Ctrl L", () => OpenLists()));
         items.Add(new("go-diag", "Перейти", "\uE9D2", "Диагностика", "Ctrl D", () => OpenDiagnostics()));
         items.Add(new("go-logs", "Перейти", "\uE756", "Логи", "Ctrl J", () => OpenLogs()));
@@ -376,6 +392,7 @@ internal sealed class HudModel : INotifyPropertyChanged
 
     public bool IsMain => page == HudPage.Main;
     public bool IsMore => page == HudPage.More;
+    public bool IsSettings => page == HudPage.Settings;
     public bool IsLogs => page == HudPage.Logs;
     public bool IsLists => page == HudPage.Lists;
     public bool IsEditor => page == HudPage.Editor;
@@ -409,19 +426,26 @@ internal sealed class HudModel : INotifyPropertyChanged
     public Action AddExclude = () => { };
     public Action<UserEntryRow> RemoveUserEntry = _ => { };
 
+    public void OpenSettings()
+    {
+        settingsReturn = page == HudPage.More ? HudPage.More : HudPage.Main;
+        Page = HudPage.Settings;
+    }
+
     public void GoBack()
     {
         Page = page switch
         {
             HudPage.Editor => HudPage.Lists,
             HudPage.Logs or HudPage.Lists or HudPage.Diagnostics => HudPage.More,
+            HudPage.Settings => settingsReturn == HudPage.Settings ? HudPage.Main : settingsReturn,
             _ => HudPage.Main,
         };
     }
 
     private static readonly string[] Derived =
     {
-        nameof(Phase), nameof(SwitchOn), nameof(IsProblem), nameof(IsOff), nameof(HeroTitle), nameof(HeroSubtitle), nameof(UptimeText),
+        nameof(Phase), nameof(SwitchOn), nameof(IsProblem), nameof(IsOff), nameof(HeroTitle), nameof(HeroSubtitle), nameof(ToggleDetail), nameof(StrategyHint), nameof(AutoTitle), nameof(DiscordMeter), nameof(YouTubeMeter), nameof(UptimeText),
         nameof(LatencySummary), nameof(ChartSamples), nameof(ProbeSince), nameof(DiscordValue), nameof(YouTubeValue), nameof(DiscordOk), nameof(YouTubeOk),
         nameof(NetworkLabel), nameof(VpnLabel), nameof(FooterStatusText), nameof(FooterStatusBrush), nameof(FooterPulsing), nameof(ShowFindFooter),
         nameof(FooterVersionLine), nameof(StrategyCountText), nameof(ListsCountText), nameof(DiagnosticsHaveFail), nameof(DiagnosticsHaveWarn),

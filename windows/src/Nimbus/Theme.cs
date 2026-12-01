@@ -51,9 +51,9 @@ internal static class Theme
         Set(resources, "T1Brush", light ? Hex(0x17181B) : Hex(0xEDEEF0));
         Set(resources, "T2Brush", light ? Hex(0x686C74) : Hex(0x8A8F98));
         Set(resources, "T3Brush", light ? Hex(0x9A9DA4) : Hex(0x5B5F67));
-        Set(resources, "AccentBrush", light ? Hex(0x5E6AD2) : Hex(0x7C84FF));
-        Set(resources, "AccentSoftBrush", light ? Hex(0x5E6AD2, 0.11) : Hex(0x7C84FF, 0.14));
-        Set(resources, "AccentTextBrush", light ? Hex(0x5E6AD2) : Hex(0xA5ABFF));
+        Set(resources, "AccentBrush", light ? Hex(0x0C7F8C) : Hex(0x2EE0F0));
+        Set(resources, "AccentSoftBrush", light ? Hex(0x0C7F8C, 0.12) : Hex(0x2EE0F0, 0.16));
+        Set(resources, "AccentTextBrush", light ? Hex(0x0C7F8C) : Hex(0xB6F6FA));
         Set(resources, "WarnBrush", light ? Hex(0xC9801A) : Hex(0xE2A33E));
         Set(resources, "ErrBrush", light ? Hex(0xD64545) : Hex(0xEB5C5C));
         Set(resources, "ErrSoftBrush", light ? Hex(0xD64545, 0.08) : Hex(0xEB5C5C, 0.10));

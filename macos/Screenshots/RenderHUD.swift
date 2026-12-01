@@ -30,6 +30,7 @@ struct RenderHUD {
             m.strategies = strategies
             m.selectedStrategyID = "s3"
             m.strategyName = "general (ALT3)"
+            m.strategyAutomatic = true
             m.running = true
             m.loginEnabled = true
             m.ipsetMode = "loaded"

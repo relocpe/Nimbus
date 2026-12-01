@@ -46,8 +46,8 @@ enum NB {
     static let t1 = c(0x17181B, 0xEDEEF0)
     static let t2 = c(0x686C74, 0x8A8F98)
     static let t3 = c(0x9A9DA4, 0x5B5F67)
-    static let accent = c(0x5E6AD2, 0x7C84FF)
-    static let accentSoft = c(0x5E6AD2, 0x7C84FF, la: 0.11, da: 0.14)
+    static let accent = c(0x0C7F8C, 0x2EE0F0)
+    static let accentSoft = c(0x0C7F8C, 0x2EE0F0, la: 0.12, da: 0.16)
     static let warn = c(0xC9801A, 0xE2A33E)
     static let err = c(0xD64545, 0xEB5C5C)
     static let scrim = c(0xFAFAFB, 0x08090A, la: 0.55, da: 0.55)
@@ -343,7 +343,7 @@ struct MarkView: View {
 
     var body: some View {
         let target = MarkParams.target(state)
-        TimelineView(.animation(minimumInterval: nil, paused: state != .checking || Motion.reduce || !panelActive)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: state != .checking || Motion.reduce || !panelActive)) { timeline in
             let now = timeline.date.timeIntervalSinceReferenceDate
             let band: CGFloat? = state == .checking ? (Motion.reduce ? 5 : MarkGeometry.band(at: now, start: sweepStart)) : nil
             MarkShapeView(fill: target.fill, outline: target.outline, gap: target.gap, band: band, color: color)
@@ -425,10 +425,10 @@ enum MotionClock {
 final class StatusGlyphAnimator: NSObject {
     private enum Timing {
         static let sweepInterval: TimeInterval = 0.1
-        static let sweepLeeway: TimeInterval = 0.02
+        static let sweepLeeway: TimeInterval = 0.001
         static let morphFrames = 8
         static let morphInterval: TimeInterval = 0.03
-        static let morphLeeway: TimeInterval = 0.005
+        static let morphLeeway: TimeInterval = 0.001
         static let morphResponse: CGFloat = 0.30
         static var closedPanelCeiling: TimeInterval { MotionClock.cap }
         static let checkingDebounce: TimeInterval = 0.25
@@ -441,6 +441,8 @@ final class StatusGlyphAnimator: NSObject {
     private var morphFrames: [(params: MarkParams, image: NSImage)] = []
     private var morphIndex = 0
     private var sweepIndex = 0
+    private var sweepOrigin: TimeInterval = 0
+    private var shownSweep = -1
     private var sweepImages = [NSImage?](repeating: nil, count: MarkGeometry.sweepFrames)
     private var restImages: [MarkState: NSImage] = [:]
     private var panelActive = false
@@ -728,6 +730,10 @@ final class StatusGlyphAnimator: NSObject {
     private func startSweep(from index: Int = 0, after delay: TimeInterval = 0) {
         guard shouldSweep else { return }
         sweepIndex = index
+        shownSweep = -1
+        // origin is on the monotonic clock, so a late tick shows the frame that is due
+        // instead of stalling and then stepping one bitmap at a time
+        sweepOrigin = now() + delay - Double(index) * Timing.sweepInterval
         schedule(after: delay, every: Timing.sweepInterval, leeway: Timing.sweepLeeway) { [weak self] in
             self?.sweepTick()
         }
@@ -760,9 +766,13 @@ final class StatusGlyphAnimator: NSObject {
     }
 
     private func sweepTick() {
-        current.band = MarkGeometry.band(frame: sweepIndex)
-        button?.image = sweepImage(sweepIndex)
-        sweepIndex = (sweepIndex + 1) % MarkGeometry.sweepFrames
+        let elapsed = max(0, now() - sweepOrigin)
+        let index = Int(elapsed / Timing.sweepInterval) % MarkGeometry.sweepFrames
+        sweepIndex = index
+        guard index != shownSweep else { return }
+        shownSweep = index
+        current.band = MarkGeometry.band(frame: index)
+        button?.image = sweepImage(index)
     }
 
     private func schedule(after delay: TimeInterval, every interval: TimeInterval, leeway: TimeInterval, _ handler: @escaping () -> Void) {
@@ -1038,7 +1048,7 @@ struct ArcSpinner: View {
     @Environment(\.panelActive) private var panelActive
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: nil, paused: Motion.reduce || !panelActive)) { t in
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: Motion.reduce || !panelActive)) { t in
             let angle = Motion.reduce ? 0 : (t.date.timeIntervalSinceReferenceDate * 480).truncatingRemainder(dividingBy: 360)
             ZStack {
                 Circle().stroke(NB.line2, lineWidth: 1.5)

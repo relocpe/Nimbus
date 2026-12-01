@@ -21,6 +21,7 @@
         <BooleanToVisibilityConverter x:Key="Vis" />
         <local:InverseVisibilityConverter x:Key="NotVis" />
         <local:HealthBrushConverter x:Key="HealthBrush" />
+        <local:PhaseBrushConverter x:Key="PhaseBrush" />
         <local:EmptyToVisibilityConverter x:Key="EmptyVis" />
 
         <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
@@ -484,73 +485,76 @@
                     <!-- ===== Главная ===== -->
                     <DockPanel x:Name="MainPage" Visibility="{Binding IsMain, Converter={StaticResource Vis}}">
                         <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
-                            <DockPanel Style="{StaticResource Header}" Margin="14,0,8,0">
-                                <local:MarkView DockPanel.Dock="Left" State="{Binding Phase}" Fill="{DynamicResource T1Brush}" VerticalAlignment="Center" />
-                                <TextBlock DockPanel.Dock="Left" Text="Nimbus" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center" />
-                                <TextBlock DockPanel.Dock="Left" Text="{Binding AppVersion}" Style="{StaticResource MonoT3}" Margin="8,0,0,0" />
-                                <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Click="More_Click" Width="24" Height="24" ToolTip="Ещё">
-                                    <TextBlock Text="&#xE712;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{DynamicResource T2Brush}" HorizontalAlignment="Center" />
+                            <DockPanel Height="56" Margin="12,0,8,0" LastChildFill="False">
+                                <Border DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="8" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" VerticalAlignment="Center">
+                                    <local:MarkView State="{Binding Phase}" Fill="{DynamicResource T1Brush}" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel DockPanel.Dock="Left" Margin="10,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Nimbus" FontWeight="SemiBold" />
+                                    <TextBlock Text="Обход для Discord и YouTube" FontSize="11" Style="{StaticResource T3}" />
+                                </StackPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Click="Settings_Click" Width="28" Height="28" ToolTip="Настройки (Ctrl+,)">
+                                    <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="14" Foreground="{DynamicResource T2Brush}" HorizontalAlignment="Center" />
                                 </Button>
                             </DockPanel>
                         </Border>
                         <Border Style="{StaticResource Footer}">
                             <DockPanel LastChildFill="False">
-                                <local:StatusDot DockPanel.Dock="Left" BrushKey="{Binding FooterStatusBrush}" Pulsing="{Binding FooterPulsing}" Margin="0,0,8,0" />
-                                <local:SwapText DockPanel.Dock="Left" Text="{Binding FooterStatusText}" VerticalAlignment="Center" MaxWidth="190" />
-                                <Button DockPanel.Dock="Right" Style="{StaticResource FooterAction}" Click="Palette_Click">
-                                    <StackPanel Orientation="Horizontal"><TextBlock Text="Действия" Margin="0,0,6,0" VerticalAlignment="Center" /><local:KeyCaps Keys="Ctrl K" /></StackPanel>
+                                <Button DockPanel.Dock="Left" Style="{StaticResource Plain}" Click="More_Click" ToolTip="Ещё (Ctrl+E)">
+                                    <TextBlock Text="Ещё" FontWeight="Medium" VerticalAlignment="Center" />
                                 </Button>
-                                <Border DockPanel.Dock="Right" Style="{StaticResource VSep}" Visibility="{Binding ShowFindFooter, Converter={StaticResource Vis}}" />
-                                <Button DockPanel.Dock="Right" Style="{StaticResource FooterPrimary}" Click="FindAndApply_Click" Visibility="{Binding ShowFindFooter, Converter={StaticResource Vis}}">
-                                    <StackPanel Orientation="Horizontal"><TextBlock Text="Подобрать" Margin="0,0,6,0" VerticalAlignment="Center" /><local:KeyCaps Keys="↵" /></StackPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Click="More_Click">
+                                    <local:KeyCaps Keys="Ctrl E" />
                                 </Button>
                             </DockPanel>
                         </Border>
-                        <StackPanel x:Name="MainRows" Margin="0,0,0,6">
-                            <!-- hero -->
-                            <DockPanel Margin="16,16,16,12">
-                                <StackPanel DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                    <Button Style="{StaticResource SwitchLarge}" Tag="{Binding SwitchOn}" IsEnabled="{Binding NotBusy}" Click="ToggleService_Click" HorizontalAlignment="Right" ToolTip="Включить / выключить (Ctrl+Enter)" />
-                                    <TextBlock Text="{Binding UptimeText}" Style="{StaticResource MonoT3}" FontSize="11" HorizontalAlignment="Right" Margin="0,6,0,0" />
-                                </StackPanel>
+                        <StackPanel x:Name="MainRows" Margin="0,0,0,8">
+                            <DockPanel Margin="16,14">
+                                <Grid DockPanel.Dock="Left" Width="18" Height="18" Margin="0,0,12,0" VerticalAlignment="Center">
+                                    <Ellipse Width="18" Height="18" Fill="{Binding Phase, Converter={StaticResource PhaseBrush}}" Opacity="0.28" />
+                                    <Ellipse Width="8" Height="8" Fill="{Binding Phase, Converter={StaticResource PhaseBrush}}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Grid>
                                 <StackPanel VerticalAlignment="Center">
                                     <local:SwapText Text="{Binding HeroTitle}" Height="24" TextElement.FontSize="18" TextElement.FontWeight="SemiBold" />
-                                    <local:SwapText Text="{Binding HeroSubtitle}" Margin="0,3,0,0" TextElement.FontFamily="{StaticResource MonoFont}" TextElement.FontSize="12" TextElement.Foreground="{DynamicResource T2Brush}" />
+                                    <local:SwapText Text="{Binding HeroSubtitle}" Margin="0,3,0,0" TextElement.FontSize="12" TextElement.Foreground="{DynamicResource T2Brush}" />
                                 </StackPanel>
                             </DockPanel>
-                            <!-- latency -->
-                            <Border Margin="16,0,16,4" Padding="0,10,0,12" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1">
-                                <StackPanel>
-                                    <DockPanel Margin="0,0,0,8">
-                                        <local:RollingText DockPanel.Dock="Right" Text="{Binding LatencySummary}" TextElement.FontFamily="{StaticResource MonoFont}" TextElement.FontSize="11.5" TextElement.Foreground="{DynamicResource T2Brush}" />
-                                        <TextBlock Text="Задержка · 30 мин" FontSize="11.5" Style="{StaticResource T3}" />
-                                    </DockPanel>
-                                    <local:LatencyChart x:Name="Chart" Samples="{Binding ChartSamples}" Alert="{Binding IsProblem}" />
+                            <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" />
+                            <DockPanel Margin="16,12">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource SwitchLarge}" Tag="{Binding SwitchOn}" IsEnabled="{Binding NotBusy}" Click="ToggleService_Click" VerticalAlignment="Center" ToolTip="Включить / выключить (Ctrl+Enter)" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Включить обход" FontWeight="Medium" />
+                                    <TextBlock Text="{Binding ToggleDetail}" FontSize="12" Style="{StaticResource T3}" Margin="0,2,0,0" />
                                 </StackPanel>
-                            </Border>
-                            <DockPanel Style="{StaticResource Section}">
-                                <TextBlock Style="{StaticResource SectionMeta}" Text="{Binding ProbeSince}" />
-                                <TextBlock Style="{StaticResource SectionText}" Text="Сервисы" />
                             </DockPanel>
-                            <DockPanel Style="{StaticResource StaticRow}">
-                                <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE8BD;" />
-                                <TextBlock DockPanel.Dock="Left" Text="Discord" VerticalAlignment="Center" />
-                                <TextBlock DockPanel.Dock="Left" Text="discord.com:443" Style="{StaticResource MonoT3}" Margin="10,0,0,0" />
-                                <Ellipse DockPanel.Dock="Right" Width="6" Height="6" Fill="{Binding Discord, Converter={StaticResource HealthBrush}}" Margin="8,0,0,0" />
-                                <TextBlock DockPanel.Dock="Right" Text=" ms" Style="{StaticResource MonoT3}" FontSize="12.5" Visibility="{Binding DiscordOk, Converter={StaticResource Vis}}" />
-                                <local:RollingText DockPanel.Dock="Right" Text="{Binding DiscordValue}" VerticalAlignment="Center" TextElement.FontFamily="{StaticResource MonoFont}" TextElement.FontSize="12.5" TextElement.Foreground="{Binding Discord, Converter={StaticResource HealthBrush}, ConverterParameter=text}" />
-                                <Border />
-                            </DockPanel>
-                            <DockPanel Style="{StaticResource StaticRow}">
-                                <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE714;" />
-                                <TextBlock DockPanel.Dock="Left" Text="YouTube" VerticalAlignment="Center" />
-                                <TextBlock DockPanel.Dock="Left" Text="youtube.com:443" Style="{StaticResource MonoT3}" Margin="10,0,0,0" />
-                                <Ellipse DockPanel.Dock="Right" Width="6" Height="6" Fill="{Binding YouTube, Converter={StaticResource HealthBrush}}" Margin="8,0,0,0" />
-                                <TextBlock DockPanel.Dock="Right" Text=" ms" Style="{StaticResource MonoT3}" FontSize="12.5" Visibility="{Binding YouTubeOk, Converter={StaticResource Vis}}" />
-                                <local:RollingText DockPanel.Dock="Right" Text="{Binding YouTubeValue}" VerticalAlignment="Center" TextElement.FontFamily="{StaticResource MonoFont}" TextElement.FontSize="12.5" TextElement.Foreground="{Binding YouTube, Converter={StaticResource HealthBrush}, ConverterParameter=text}" />
-                                <Border />
-                            </DockPanel>
-                            <!-- live test -->
+                            <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" />
+                            <TextBlock Text="ЗАДЕРЖКА" FontSize="11" FontWeight="Medium" Style="{StaticResource T3}" Margin="16,12,16,6" />
+                            <StackPanel Margin="16,4,16,6">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text=" мс" FontFamily="{StaticResource MonoFont}" FontSize="12.5" Style="{StaticResource T3}" Visibility="{Binding DiscordOk, Converter={StaticResource Vis}}" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding DiscordValue}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" FontWeight="Medium" />
+                                    <TextBlock Text="Discord" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <Grid Height="3" Margin="0,6,0,0">
+                                    <Border CornerRadius="1.5" Background="{DynamicResource Line2Brush}" />
+                                    <Border CornerRadius="1.5" Background="{Binding Discord, Converter={StaticResource HealthBrush}}" RenderTransformOrigin="0,0.5">
+                                        <Border.RenderTransform><ScaleTransform ScaleX="{Binding DiscordMeter}" /></Border.RenderTransform>
+                                    </Border>
+                                </Grid>
+                            </StackPanel>
+                            <StackPanel Margin="16,4,16,8">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text=" мс" FontFamily="{StaticResource MonoFont}" FontSize="12.5" Style="{StaticResource T3}" Visibility="{Binding YouTubeOk, Converter={StaticResource Vis}}" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding YouTubeValue}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" FontWeight="Medium" />
+                                    <TextBlock Text="YouTube" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <Grid Height="3" Margin="0,6,0,0">
+                                    <Border CornerRadius="1.5" Background="{DynamicResource Line2Brush}" />
+                                    <Border CornerRadius="1.5" Background="{Binding YouTube, Converter={StaticResource HealthBrush}}" RenderTransformOrigin="0,0.5">
+                                        <Border.RenderTransform><ScaleTransform ScaleX="{Binding YouTubeMeter}" /></Border.RenderTransform>
+                                    </Border>
+                                </Grid>
+                            </StackPanel>
                             <Button Style="{StaticResource Row}" Click="More_Click" Visibility="{Binding Testing, Converter={StaticResource Vis}}">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE9D9;" Foreground="{DynamicResource AccentBrush}" />
@@ -559,64 +563,18 @@
                                     <TextBlock Text="{Binding LiveTestText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 </DockPanel>
                             </Button>
-                            <DockPanel Style="{StaticResource Section}">
-                                <TextBlock Style="{StaticResource SectionText}" Text="Конфигурация" />
-                            </DockPanel>
-                            <Button x:Name="StrategyRow" Style="{StaticResource Row}" Click="StrategyRow_Click" IsEnabled="{Binding NotBusy}">
+                            <Border Margin="10,8,10,4" Padding="0" CornerRadius="8" Background="{DynamicResource SelBrush}">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE8AB;" />
-                                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource UpDown}" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding StrategyName}" Style="{StaticResource Mono}" FontSize="12.5" MaxWidth="170" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="Стратегия" VerticalAlignment="Center" />
+                                    <Border DockPanel.Dock="Left" Width="2" Background="{DynamicResource AccentBrush}" CornerRadius="1" Margin="10,10,0,10" />
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="{Binding AutoTitle}" Click="FindAndApply_Click" IsEnabled="{Binding FindEnabled}" Margin="8,10,10,10" VerticalAlignment="Center" ToolTip="Найти и применить (Ctrl+F)" />
+                                    <Button x:Name="StrategyRow" Style="{StaticResource Plain}" Click="StrategyRow_Click" IsEnabled="{Binding NotBusy}" HorizontalContentAlignment="Left" Margin="12,8,0,8">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding StrategyName}" FontFamily="{StaticResource MonoFont}" FontSize="13" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding StrategyHint}" FontSize="12" Style="{StaticResource T3}" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </Button>
                                 </DockPanel>
-                            </Button>
-                            <Button x:Name="PresetRow" Style="{StaticResource Row}" Click="PresetRow_Click" IsEnabled="{Binding NotBusy}">
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE81E;" />
-                                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource UpDown}" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding IpsetTitle}" Style="{StaticResource T2}" />
-                                    <TextBlock Text="Пресет" VerticalAlignment="Center" />
-                                </DockPanel>
-                            </Button>
-                            <Button x:Name="GameFilterRow" Style="{StaticResource Row}" Click="GameFilterRow_Click" IsEnabled="{Binding NotBusy}"
-                                    ToolTip="Расширяет обход на игровые порты (CoD, Steam, Battle.net). Если пресет «Нет», он переключится на «Стандартный».">
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE7FC;" />
-                                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource UpDown}" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding GameFilterTitle}" Style="{StaticResource T2}" />
-                                    <TextBlock Text="Игровой фильтр" VerticalAlignment="Center" />
-                                </DockPanel>
-                            </Button>
-                            <DockPanel Style="{StaticResource StaticRow}">
-                                <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE701;" />
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding NetworkLabel}" Style="{StaticResource MonoT2}" FontSize="12.5" />
-                                <TextBlock Text="Сеть" VerticalAlignment="Center" />
-                            </DockPanel>
-                            <DockPanel Style="{StaticResource StaticRow}" ToolTip="{Binding VpnWarning}">
-                                <TextBlock DockPanel.Dock="Left" Text="&#xE705;">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Glyph}">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HasVpnWarning}" Value="True">
-                                                    <Setter Property="Foreground" Value="{DynamicResource WarnBrush}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding VpnLabel}" MaxWidth="220" TextTrimming="CharacterEllipsis">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock" BasedOn="{StaticResource T2}">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HasVpnWarning}" Value="True">
-                                                    <Setter Property="Foreground" Value="{DynamicResource WarnBrush}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                                <TextBlock Text="VPN" VerticalAlignment="Center" />
-                            </DockPanel>
+                            </Border>
                         </StackPanel>
                     </DockPanel>
 
@@ -781,22 +739,71 @@
                                 </DockPanel>
                             </Button>
 
-                            <DockPanel Style="{StaticResource Section}" Tag="settings"><TextBlock Style="{StaticResource SectionText}" Text="Параметры" /></DockPanel>
-                            <Button Style="{StaticResource Row}" Click="ToggleLogin_Click" local:Search.Keywords="открывать при входе автозапуск">
+                            <Button Style="{StaticResource Row}" Click="Settings_Click" local:Search.Keywords="настройки пресет автозапуск vpn">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE713;" />
+                                    <local:KeyCaps DockPanel.Dock="Right" Keys="Ctrl ," />
+                                    <TextBlock Text="Настройки" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Button>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <!-- ===== Настройки ===== -->
+                    <DockPanel x:Name="SettingsPage" Visibility="{Binding IsSettings, Converter={StaticResource Vis}}">
+                        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+                            <DockPanel Style="{StaticResource Header}">
+                                <Button DockPanel.Dock="Left" Style="{StaticResource Plain}" Click="Back_Click" ToolTip="Назад (Esc)">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE76B;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{DynamicResource T2Brush}" Width="16" VerticalAlignment="Center" />
+                                        <TextBlock Text="Nimbus" Style="{StaticResource T3}" Margin="8,0,0,0" /><TextBlock Text="/" Style="{StaticResource T3}" Margin="8,0,0,0" />
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock DockPanel.Dock="Left" Text="Настройки" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                        <Border Style="{StaticResource Footer}">
+                            <DockPanel LastChildFill="False">
+                                <TextBlock DockPanel.Dock="Left" Text="Пресет, сеть и автозапуск" Style="{StaticResource T3}" FontSize="12" />
+                                <Button DockPanel.Dock="Right" Style="{StaticResource FooterAction}" Click="Palette_Click">
+                                    <StackPanel Orientation="Horizontal"><TextBlock Text="Действия" Margin="0,0,6,0" VerticalAlignment="Center" /><local:KeyCaps Keys="Ctrl K" /></StackPanel>
+                                </Button>
+                            </DockPanel>
+                        </Border>
+                        <StackPanel x:Name="SettingsRows" Margin="0,0,0,6">
+                            <DockPanel Style="{StaticResource Section}"><TextBlock Style="{StaticResource SectionText}" Text="Обход" /></DockPanel>
+                            <Button x:Name="PresetRow" Style="{StaticResource Row}" Click="PresetRow_Click" IsEnabled="{Binding NotBusy}">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE81E;" />
+                                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource UpDown}" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding IpsetTitle}" Style="{StaticResource T2}" />
+                                    <TextBlock Text="Пресет" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Button>
+                            <Button x:Name="GameFilterRow" Style="{StaticResource Row}" Click="GameFilterRow_Click" IsEnabled="{Binding NotBusy}"
+                                    ToolTip="Расширяет обход на игровые порты (CoD, Steam, Battle.net). Если пресет «Нет», он переключится на «Стандартный».">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE7FC;" />
+                                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource UpDown}" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding GameFilterTitle}" Style="{StaticResource T2}" />
+                                    <TextBlock Text="Игровой фильтр" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Button>
+                            <Button Style="{StaticResource Row}" Click="ToggleLogin_Click">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE8FA;" />
                                     <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding LoginEnabled}" IsHitTestVisible="False" />
                                     <TextBlock Text="Открывать при входе" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Button>
-                            <Button Style="{StaticResource Row}" Click="ToggleAutoPause_Click" IsEnabled="{Binding NotBusy}" local:Search.Keywords="автопауза при vpn">
+                            <Button Style="{StaticResource Row}" Click="ToggleAutoPause_Click" IsEnabled="{Binding NotBusy}">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE769;" />
                                     <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding AutoPauseVpn}" IsHitTestVisible="False" />
                                     <TextBlock Text="Автопауза при VPN" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Button>
-                            <Border Style="{StaticResource InputBox}" Margin="10,4" local:Search.Keywords="не трогать адреса исключения vpn">
+                            <Border Style="{StaticResource InputBox}" Margin="10,4">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE72E;" Foreground="{DynamicResource T3Brush}" Margin="0,0,8,0" />
                                     <Grid>
@@ -805,7 +812,53 @@
                                     </Grid>
                                 </DockPanel>
                             </Border>
-                            <Button Style="{StaticResource Row}" Click="InstallUpdate_Click" IsEnabled="{Binding UpdateRowEnabled}" Visibility="{Binding ShowUpdateRow, Converter={StaticResource Vis}}" local:Search.Keywords="обновить обновление версия">
+                            <DockPanel Style="{StaticResource Section}"><TextBlock Style="{StaticResource SectionText}" Text="Сеть" /></DockPanel>
+                            <DockPanel Style="{StaticResource StaticRow}">
+                                <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE701;" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding NetworkLabel}" Style="{StaticResource MonoT2}" FontSize="12.5" />
+                                <TextBlock Text="Сеть" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource StaticRow}" ToolTip="{Binding VpnWarning}">
+                                <TextBlock DockPanel.Dock="Left" Text="&#xE705;">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Glyph}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasVpnWarning}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource WarnBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding VpnLabel}" MaxWidth="220" TextTrimming="CharacterEllipsis">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource T2}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasVpnWarning}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource WarnBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Text="VPN" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource StaticRow}">
+                                <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE823;" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding UptimeText}" Style="{StaticResource MonoT3}" FontSize="12.5" />
+                                <TextBlock Text="Время работы" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <Border Margin="16,8,16,4" Padding="0,4,0,8">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <local:RollingText DockPanel.Dock="Right" Text="{Binding LatencySummary}" TextElement.FontFamily="{StaticResource MonoFont}" TextElement.FontSize="11.5" TextElement.Foreground="{DynamicResource T2Brush}" />
+                                        <TextBlock Text="Задержка · 30 мин" FontSize="11.5" Style="{StaticResource T3}" />
+                                    </DockPanel>
+                                    <local:LatencyChart x:Name="Chart" Samples="{Binding ChartSamples}" Alert="{Binding IsProblem}" />
+                                </StackPanel>
+                            </Border>
+                            <DockPanel Style="{StaticResource Section}"><TextBlock Style="{StaticResource SectionText}" Text="Приложение" /></DockPanel>
+                            <Button Style="{StaticResource Row}" Click="InstallUpdate_Click" IsEnabled="{Binding UpdateRowEnabled}" Visibility="{Binding ShowUpdateRow, Converter={StaticResource Vis}}">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE896;" />
                                     <Border DockPanel.Dock="Right" Style="{StaticResource TagAccent}" Visibility="{Binding Updating, Converter={StaticResource NotVis}}"><TextBlock Text="новое" /></Border>
@@ -813,13 +866,18 @@
                                     <TextBlock Text="{Binding UpdateRowTitle}" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Button>
-                            <Button Style="{StaticResource Row}" Click="GitHub_Click" local:Search.Keywords="github исходники">
+                            <DockPanel Style="{StaticResource StaticRow}" Visibility="{Binding ShowUpdateRow, Converter={StaticResource NotVis}}">
+                                <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE946;" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding AppVersion}" Style="{StaticResource MonoT2}" FontSize="12.5" />
+                                <TextBlock Text="Версия" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <Button Style="{StaticResource Row}" Click="GitHub_Click">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE8A7;" />
                                     <TextBlock Text="GitHub" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Button>
-                            <Button Style="{StaticResource Row}" Click="Quit_Click" local:Search.Keywords="выйти выход quit">
+                            <Button Style="{StaticResource Row}" Click="Quit_Click">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE711;" />
                                     <local:KeyCaps DockPanel.Dock="Right" Keys="Ctrl Q" />

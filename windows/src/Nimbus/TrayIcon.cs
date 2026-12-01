@@ -29,6 +29,7 @@ internal sealed class TrayIcon : IDisposable
     private MarkParams shown = TrayMotion.Still(MarkState.Off);
     private MarkParams[]? morph;
     private int frame;
+    private double sweepOrigin;
     private double? checkingStarted;
     private bool panelOpen, locked, suspended, disposed;
 
@@ -123,7 +124,12 @@ internal sealed class TrayIcon : IDisposable
             Gate();
             return;
         }
-        frame = (frame + 1) % TrayMotion.SweepFrames;
+        var step = TrayMotion.SweepIntervalMs / 1000.0;
+        var elapsed = SecondsNow() - sweepOrigin;
+        var index = (int)Math.Floor(elapsed / step) % TrayMotion.SweepFrames;
+        if (index < 0) index += TrayMotion.SweepFrames;
+        if (index == frame) return;
+        frame = index;
         Show(TrayMotion.Sweep(frame));
     }
 
@@ -138,6 +144,7 @@ internal sealed class TrayIcon : IDisposable
             return;
         }
         if (timer.Enabled) return;
+        sweepOrigin = SecondsNow() - frame * (TrayMotion.SweepIntervalMs / 1000.0);
         Show(TrayMotion.Sweep(frame));
         timer.Interval = TrayMotion.SweepIntervalMs;
         timer.Start();
