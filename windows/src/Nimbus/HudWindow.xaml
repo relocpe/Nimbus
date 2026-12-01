@@ -425,6 +425,27 @@
             </Style.Triggers>
         </Style>
 
+        <!-- page body: header and footer stay put, the middle scrolls; thin bar over the content, no fade -->
+        <Style x:Key="PageScroll" TargetType="ScrollViewer">
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+            <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="PanningMode" Value="VerticalOnly" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollViewer">
+                        <Grid>
+                            <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" CanContentScroll="{TemplateBinding CanContentScroll}" />
+                            <ScrollBar x:Name="PART_VerticalScrollBar" HorizontalAlignment="Right" Margin="0,4,2,4" Orientation="Vertical"
+                                       Maximum="{TemplateBinding ScrollableHeight}" ViewportSize="{TemplateBinding ViewportHeight}"
+                                       Value="{Binding VerticalOffset, Mode=OneWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                       Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- page chrome -->
         <Style x:Key="Header" TargetType="DockPanel">
             <Setter Property="Height" Value="43" />
@@ -542,7 +563,8 @@
                                 </Button>
                             </DockPanel>
                         </Border>
-                        <Grid>
+                        <ScrollViewer Style="{StaticResource PageScroll}">
+                        <Grid x:Name="MainBody">
                         <StackPanel x:Name="MainRows" Margin="0,0,0,8" Visibility="{Binding IsGlow, Converter={StaticResource Vis}}">
                             <DockPanel Margin="16,14">
                                 <Grid DockPanel.Dock="Left" Width="18" Height="18" Margin="0,0,12,0" VerticalAlignment="Center">
@@ -706,6 +728,7 @@
                             </Button>
                         </StackPanel>
                         </Grid>
+                        </ScrollViewer>
                     </DockPanel>
 
                     <!-- ===== Ещё ===== -->
@@ -729,6 +752,7 @@
                                 </Button>
                             </DockPanel>
                         </Border>
+                        <ScrollViewer Style="{StaticResource PageScroll}">
                         <StackPanel x:Name="MoreRows" Margin="0,0,0,6">
                             <Border Style="{StaticResource InputBox}" Margin="10,8">
                                 <DockPanel>
@@ -877,6 +901,7 @@
                                 </DockPanel>
                             </Button>
                         </StackPanel>
+                        </ScrollViewer>
                     </DockPanel>
 
                     <!-- ===== Настройки ===== -->
@@ -900,6 +925,7 @@
                                 </Button>
                             </DockPanel>
                         </Border>
+                        <ScrollViewer Style="{StaticResource PageScroll}">
                         <StackPanel x:Name="SettingsRows" Margin="0,0,0,6">
                             <DockPanel Style="{StaticResource Section}"><TextBlock Style="{StaticResource SectionText}" Text="Обход" /></DockPanel>
                             <Button x:Name="PresetRow" Style="{StaticResource Row}" Click="PresetRow_Click" IsEnabled="{Binding NotBusy}">
@@ -1023,6 +1049,7 @@
                                 </DockPanel>
                             </Button>
                         </StackPanel>
+                        </ScrollViewer>
                     </DockPanel>
 
                     <!-- ===== Логи ===== -->
@@ -1130,6 +1157,7 @@
                                 </Button>
                             </DockPanel>
                         </Border>
+                        <ScrollViewer Style="{StaticResource PageScroll}">
                         <StackPanel x:Name="ListsRows" Margin="0,0,0,6">
                             <DockPanel Margin="10,8">
                                 <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Height="32" Margin="6,0,0,0" Content="Исключить" Click="AddExclude_Click" IsEnabled="{Binding CanSubmitList}" />
@@ -1184,6 +1212,7 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </StackPanel>
+                        </ScrollViewer>
                     </DockPanel>
 
                     <!-- ===== Редактор ===== -->
@@ -1257,6 +1286,7 @@
                                 </Button>
                             </DockPanel>
                         </Border>
+                        <ScrollViewer Style="{StaticResource PageScroll}">
                         <StackPanel x:Name="DiagnosticsRows" Margin="0,0,0,8">
                             <DockPanel Margin="16,12,16,10" LastChildFill="False" TextElement.FontSize="12">
                                 <Ellipse DockPanel.Dock="Left" Width="6" Height="6" Fill="{DynamicResource AccentBrush}" Margin="0,0,6,0" />
@@ -1303,6 +1333,7 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </StackPanel>
+                        </ScrollViewer>
                     </DockPanel>
                 </Grid>
             </DockPanel>
