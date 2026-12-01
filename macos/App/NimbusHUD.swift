@@ -515,6 +515,8 @@ final class HUDController {
     private var monitor: Any?
     private var localMonitor: Any?
     private var keyMonitor: Any?
+    private var menuObservers: [NSObjectProtocol] = []
+    private var menuTracking = false
     private var closing = false
     private var subscriptions = Set<AnyCancellable>()
     private weak var statusButton: NSStatusBarButton?
@@ -696,6 +698,15 @@ final class HUDController {
 
     private func startMonitors() {
         stopMonitors()
+        let center = NotificationCenter.default
+        menuObservers = [
+            center.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.menuTracking = true
+            },
+            center.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.menuTracking = false
+            },
+        ]
         monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
             self?.closeIfOutside(event)
         }
@@ -719,13 +730,20 @@ final class HUDController {
         monitor = nil
         localMonitor = nil
         keyMonitor = nil
+        for observer in menuObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        menuObservers = []
+        menuTracking = false
     }
 
     private func closeIfOutside(_ event: NSEvent) {
         guard panel.isVisible, !closing else { return }
         if event.window === panel { return }
-        if event.window?.level == .popUpMenu { return }
         if let button = statusButton, event.window === button.window { return }
+        if menuTracking { return }
+        if event.window?.level == .popUpMenu { return }
+        if let window = event.window, NSApp.windows.contains(where: { $0 === window }) { return }
         let loc = NSEvent.mouseLocation
         if panelRect.contains(loc) { return }
         if let button = statusButton, let window = button.window {
