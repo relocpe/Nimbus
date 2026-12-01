@@ -1412,7 +1412,7 @@ struct MainPage: View {
                 Button(action: model.findAndApply) {
                     Text(model.autoTitle)
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(model.phase == .problem ? NB.accent : NB.t1)
+                        .foregroundStyle(NB.t1)
                         .padding(.horizontal, 10)
                         .frame(height: 26)
                         .background(model.phase == .problem ? NB.accentSoft : NB.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))

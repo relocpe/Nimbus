@@ -24,6 +24,7 @@ struct ThemePalette {
     var accentSoft: ThemeColor
     var warn: ThemeColor
     var err: ThemeColor
+    var switchOff: ThemeColor
     var scrim: ThemeColor
     var radius: CGFloat
 }
@@ -69,8 +70,9 @@ enum NimbusTheme: String, CaseIterable {
                 t3: ThemeColor(light: 0x6A6A74, dark: 0x8A8A95),
                 accent: ThemeColor(light: 0x007AFF, dark: 0x0A84FF),
                 accentSoft: ThemeColor(light: 0xE6F0FF, dark: 0x17263D),
-                warn: ThemeColor(light: 0xC9801A, dark: 0xE2A33E),
-                err: ThemeColor(light: 0xFF3B30, dark: 0xFF453A),
+                warn: ThemeColor(light: 0x8A5300, dark: 0xE2A33E),
+                err: ThemeColor(light: 0xC42B1C, dark: 0xFF453A),
+                switchOff: ThemeColor(light: 0x8E8E93, dark: 0x65656B),
                 scrim: ThemeColor(light: 0xFAFAFB, dark: 0x08090A, lightAlpha: 0.55, darkAlpha: 0.55),
                 radius: 12
             )
@@ -87,11 +89,12 @@ enum NimbusTheme: String, CaseIterable {
                 kbd: ThemeColor(light: 0xEDEDEF, dark: 0x1F1F21),
                 t1: ThemeColor(light: 0x101012, dark: 0xEDEDEE),
                 t2: ThemeColor(light: 0x55555B, dark: 0xA3A3A8),
-                t3: ThemeColor(light: 0x66666D, dark: 0x8C8C92),
+                t3: ThemeColor(light: 0x62626A, dark: 0x8C8C92),
                 accent: ThemeColor(light: 0x0C7F8C, dark: 0x2EE0F0),
                 accentSoft: ThemeColor(light: 0x0C7F8C, dark: 0x2EE0F0, lightAlpha: 0.12, darkAlpha: 0.16),
-                warn: ThemeColor(light: 0xC9801A, dark: 0xE2A33E),
-                err: ThemeColor(light: 0xFF3B30, dark: 0xFF453A),
+                warn: ThemeColor(light: 0x8A5300, dark: 0xE2A33E),
+                err: ThemeColor(light: 0xC42B1C, dark: 0xFF453A),
+                switchOff: ThemeColor(light: 0x8E8E93, dark: 0x65656B),
                 scrim: ThemeColor(light: 0xFBFBFB, dark: 0x0E0E0F, lightAlpha: 0.55, darkAlpha: 0.55),
                 radius: 14
             )

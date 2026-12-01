@@ -49,6 +49,7 @@ enum NB {
     static var accentSoft: Color { c(\.accentSoft) }
     static var warn: Color { c(\.warn) }
     static var err: Color { c(\.err) }
+    static var switchOff: Color { c(\.switchOff) }
     static var scrim: Color { c(\.scrim) }
     static let shadow = Color.black.opacity(0.35)
 
@@ -378,7 +379,7 @@ struct NimbusSwitch: View {
         let knob: CGFloat = h - 4
         Button(action: action) {
             ZStack(alignment: isOn ? .trailing : .leading) {
-                Capsule().fill(isOn ? NB.accent : NB.line2)
+                Capsule().fill(isOn ? NB.accent : NB.switchOff)
                 Circle()
                     .fill(Color.white)
                     .shadow(color: .black.opacity(0.3), radius: 1, y: 1)

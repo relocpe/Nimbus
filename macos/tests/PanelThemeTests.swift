@@ -47,5 +47,31 @@ eq(StatusMark.assetName(for: .problem), "nimbus-menubar-fail", "fail asset")
 eq(StatusMark.assetName(for: .checking), "nimbus-menubar-on", "connecting asset")
 eq(Set(MarkState.allCases.map(StatusMark.assetName(for:))), ["nimbus-menubar-on", "nimbus-menubar-off", "nimbus-menubar-fail"], "asset set")
 
+func luminance(_ hex: UInt32) -> Double {
+    func channel(_ v: UInt32) -> Double {
+        let c = Double(v) / 255
+        return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * channel((hex >> 16) & 0xFF) + 0.7152 * channel((hex >> 8) & 0xFF) + 0.0722 * channel(hex & 0xFF)
+}
+func contrast(_ a: UInt32, _ b: UInt32) -> Double {
+    let la = luminance(a), lb = luminance(b)
+    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+}
+for theme in NimbusTheme.allCases {
+    let p = theme.palette
+    for (name, dark) in [("light", false), ("dark", true)] {
+        func hex(_ c: ThemeColor) -> UInt32 { dark ? c.dark : c.light }
+        for surface in [p.solid, p.raised] {
+            for (label, token) in [("t1", p.t1), ("t2", p.t2), ("t3", p.t3), ("warn", p.warn), ("err", p.err)] {
+                let ratio = contrast(hex(token), hex(surface))
+                check(ratio >= 4.5, "\(theme.rawValue) \(name) \(label) contrast \(ratio)")
+            }
+        }
+        let track = contrast(hex(p.switchOff), hex(p.solid))
+        check(track >= 3, "\(theme.rawValue) \(name) switch off contrast \(track)")
+    }
+}
+
 print(failures == 0 ? "ALL OK" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)
