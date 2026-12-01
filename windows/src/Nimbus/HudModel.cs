@@ -124,7 +124,10 @@ internal sealed class HudModel : INotifyPropertyChanged
     public string SelectedStrategyId { get => selectedStrategyId; set => Set(ref selectedStrategyId, value); }
     public string IpsetMode { get => ipsetMode; set { if (Set(ref ipsetMode, value)) Raise(nameof(IpsetTitle)); } }
     public string GameFilterMode { get => gameFilterMode; set { if (Set(ref gameFilterMode, value)) Raise(nameof(GameFilterTitle)); } }
-    public string ThemeId { get => themeId; set { if (Set(ref themeId, value)) Raise(nameof(ThemeTitle)); } }
+    public string ThemeId { get => themeId; set { if (Set(ref themeId, value)) Raise(nameof(ThemeTitle), nameof(IsRaycast), nameof(IsGlow)); } }
+    /// <summary>Raycast swaps the main page for the list layout; Minimal Glow keeps the original one.</summary>
+    public bool IsRaycast => themeId == PanelThemes.Raycast;
+    public bool IsGlow => !IsRaycast;
     /// <summary>The theme resources were replaced: re-run the converters that hand out theme brushes and effects.</summary>
     public void ThemeApplied() => Raise(nameof(Phase), nameof(Discord), nameof(YouTube));
     public string ThemeTitle => PanelThemes.Title(themeId);

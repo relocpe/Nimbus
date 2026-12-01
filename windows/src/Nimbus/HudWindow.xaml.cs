@@ -329,7 +329,7 @@ internal partial class HudWindow : Window
         HudPage.Lists => ListsRows,
         HudPage.Editor => EditorRows,
         HudPage.Diagnostics => DiagnosticsRows,
-        _ => MainRows,
+        _ => model.IsRaycast ? RaycastRows : MainRows,
     };
 
     private void MorphToPage(HudPage page)
