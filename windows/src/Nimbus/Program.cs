@@ -11,6 +11,10 @@ internal static class Program
 {
     private const string MutexName = @"Local\Nimbus.Windows.Gui";
     private const string ShowEventName = @"Local\Nimbus.Windows.Show";
+    private const int AsfwAny = -1;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool AllowSetForegroundWindow(int processId);
 
     [STAThread]
     private static int Main(string[] args)
@@ -49,6 +53,9 @@ internal static class Program
         using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
         if (!owns)
         {
+            // The second instance is the one the user just started, so it may hand the foreground right on:
+            // without it the running instance's Activate() is refused, the panel opens unfocused and never gets Deactivated.
+            AllowSetForegroundWindow(AsfwAny);
             showEvent.Set();
             return 0;
         }
