@@ -694,12 +694,12 @@
                         <StackPanel x:Name="RaycastRows" Margin="0,0,0,8" Visibility="{Binding IsRaycast, Converter={StaticResource Vis}}">
                             <DockPanel Margin="16,14,16,12">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding ToggleDetail}" FontSize="12" Style="{StaticResource T3}" Margin="0,0,10,0" />
                                     <Button Style="{StaticResource SwitchLarge}" Tag="{Binding SwitchOn}" IsEnabled="{Binding NotBusy}" Click="ToggleService_Click" VerticalAlignment="Center" ToolTip="Включить / выключить (Ctrl+Enter)" />
                                 </StackPanel>
                                 <StackPanel VerticalAlignment="Center">
                                     <local:SwapText Text="{Binding HeroTitle}" Height="24" TextElement.FontSize="17" TextElement.FontWeight="SemiBold" />
                                     <local:SwapText Text="{Binding HeroSubtitle}" Margin="0,2,0,0" TextElement.FontSize="12" TextElement.Foreground="{DynamicResource T2Brush}" />
+                                    <TextBlock Text="{Binding ToggleDetail}" FontSize="11.5" Style="{StaticResource T3}" Margin="0,2,0,0" />
                                 </StackPanel>
                             </DockPanel>
                             <DockPanel Style="{StaticResource Section}">
@@ -974,7 +974,7 @@
                         <ScrollViewer Style="{StaticResource PageScroll}">
                         <StackPanel x:Name="SettingsRows" Margin="0,0,0,6">
                             <!-- r10: two groups; Сеть, Время работы and the 30-min chart are gone, «Выйти» is in the footer -->
-                            <DockPanel Style="{StaticResource Section}" Margin="16,0,16,4"><TextBlock Style="{StaticResource SectionText}" Text="Обход" /></DockPanel>
+                            <DockPanel Style="{StaticResource Section}"><TextBlock Style="{StaticResource SectionText}" Text="Обход" /></DockPanel>
                             <Button x:Name="PresetRow" Style="{StaticResource Row}" Click="PresetRow_Click" IsEnabled="{Binding NotBusy}">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE81E;" />
@@ -1026,7 +1026,7 @@
                                 </TextBlock>
                                 <TextBlock Text="VPN" VerticalAlignment="Center" />
                             </DockPanel>
-                            <TextBlock Text="Не трогать адреса" FontSize="12" Style="{StaticResource T2}" Margin="16,8,16,6" />
+                            <TextBlock Text="Не трогать адреса" FontSize="12" Style="{StaticResource T2}" Margin="16,6,16,4" />
                             <Border Style="{StaticResource InputBox}" Margin="10,0,10,4">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE72E;" Foreground="{DynamicResource T3Brush}" Margin="0,0,8,0" />
@@ -1037,7 +1037,7 @@
                                 </DockPanel>
                             </Border>
 
-                            <DockPanel Style="{StaticResource Section}" Margin="16,4,16,4"><TextBlock Style="{StaticResource SectionText}" Text="Приложение" /></DockPanel>
+                            <DockPanel Style="{StaticResource Section}" Margin="16,4,16,0"><TextBlock Style="{StaticResource SectionText}" Text="Приложение" /></DockPanel>
                             <Button Style="{StaticResource Row}" Click="ToggleLogin_Click">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE8FA;" />
