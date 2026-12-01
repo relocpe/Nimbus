@@ -161,20 +161,111 @@ public enum MarkState
 }
 
 /// <summary>
-/// Static solid N (r10 V3) tray icons: white on a dark taskbar, black on a light one
-/// (<c>SystemUsesLightTheme</c>). Connecting shows the «on» frame until the new motion lands.
+/// Solid N (r10 V3) tray icons: white on a dark taskbar, black on a light one (<c>SystemUsesLightTheme</c>).
+/// Connecting is the «Челнок» loop (16 frames) or its still frame (diagonal at half alpha).
 /// </summary>
 public static class TrayIcons
 {
+    public const int ConnectingFrames = 16;
+
+    private static string Folder(bool systemUsesLightTheme) => "tray/" + (systemUsesLightTheme ? "black" : "white") + "/";
+
+    /// <summary>Still icon of a state; connecting is the still «подключается» frame.</summary>
     public static string ResourceName(bool systemUsesLightTheme, MarkState state) =>
-        "tray/" + (systemUsesLightTheme ? "black" : "white") + "/" + FileName(state);
+        Folder(systemUsesLightTheme) + FileName(state);
+
+    /// <summary>One frame of the connecting loop, 0…15.</summary>
+    public static string FrameName(bool systemUsesLightTheme, int frame) =>
+        Folder(systemUsesLightTheme) + $"nimbus-tray-connecting-{frame:00}.ico";
+
+    public static string ResourceName(bool systemUsesLightTheme, TrayFrame frame) =>
+        frame.Frame >= 0 ? FrameName(systemUsesLightTheme, frame.Frame) : ResourceName(systemUsesLightTheme, frame.State);
 
     public static string FileName(MarkState state) => state switch
     {
-        MarkState.On or MarkState.Checking => "nimbus-tray-on.ico",
+        MarkState.On => "nimbus-tray-on.ico",
         MarkState.Problem => "nimbus-tray-fail.ico",
+        MarkState.Checking => "nimbus-tray-connecting-static.ico",
         _ => "nimbus-tray-off.ico",
     };
+}
+
+/// <summary>What the tray shows: a still state icon (<see cref="Frame"/> = -1) or a connecting frame 0…15.</summary>
+public readonly record struct TrayFrame(MarkState State, int Frame)
+{
+    public static TrayFrame Still(MarkState state) => new(state, -1);
+}
+
+/// <summary>
+/// Timing of the «Челнок» connecting loop in the tray (n-v3-connecting, «Финал для разработчиков»):
+/// 16 frames × 75 ms = 1.2 s cycle; at most 20 s, then the still connecting frame; Reduce Motion shows the still
+/// frame at once. A failure or «off» switches at once. On «on» the cycle plays out when at most 300 ms of it are
+/// left (the last frames are the whole N anyway), otherwise «on» shows at once. Pure: the caller passes the clock.
+/// </summary>
+public sealed class ConnectingClock
+{
+    public static readonly TimeSpan FrameTime = TimeSpan.FromMilliseconds(75);
+    public static readonly TimeSpan Cycle = FrameTime * TrayIcons.ConnectingFrames;
+    public static readonly TimeSpan Cap = TimeSpan.FromSeconds(20);
+    public static readonly TimeSpan FinishWindow = TimeSpan.FromMilliseconds(300);
+
+    private TimeSpan started, finishAt;
+    private bool animating, finishing;
+
+    public TrayFrame Current { get; private set; } = TrayFrame.Still(MarkState.Off);
+
+    /// <summary>True while frames have to be advanced (the caller runs its 75 ms timer only then).</summary>
+    public bool Running => animating;
+
+    /// <summary>The state the app is in now. Returns the frame to show.</summary>
+    public TrayFrame Set(MarkState state, TimeSpan now, bool reduceMotion)
+    {
+        if (state == MarkState.Checking)
+        {
+            finishing = false;
+            if (animating) return Tick(now);
+            if (Current is { State: MarkState.Checking, Frame: < 0 }) return Current; // already capped or still
+            if (reduceMotion) return Current = TrayFrame.Still(MarkState.Checking);
+            animating = true;
+            started = now;
+            return Current = new TrayFrame(MarkState.Checking, 0);
+        }
+        if (state == MarkState.On && animating)
+        {
+            var elapsed = Max(now - started, TimeSpan.Zero);
+            var cycleEnd = started + TimeSpan.FromTicks((elapsed.Ticks / Cycle.Ticks + 1) * Cycle.Ticks);
+            if (finishing || cycleEnd - now <= FinishWindow)
+            {
+                if (!finishing) finishAt = cycleEnd;
+                finishing = true;
+                return Tick(now);
+            }
+        }
+        animating = finishing = false;
+        return Current = TrayFrame.Still(state);
+    }
+
+    /// <summary>Advances the loop to <paramref name="now"/>.</summary>
+    public TrayFrame Tick(TimeSpan now)
+    {
+        if (!animating) return Current;
+        var elapsed = Max(now - started, TimeSpan.Zero);
+        if (finishing && now >= finishAt)
+        {
+            animating = finishing = false;
+            return Current = TrayFrame.Still(MarkState.On);
+        }
+        if (!finishing && elapsed >= Cap)
+        {
+            animating = false;
+            return Current = TrayFrame.Still(MarkState.Checking);
+        }
+        return Current = new TrayFrame(MarkState.Checking, FrameOf(elapsed));
+    }
+
+    private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
+
+    private static int FrameOf(TimeSpan elapsed) => (int)(elapsed.Ticks / FrameTime.Ticks % TrayIcons.ConnectingFrames);
 }
 
 /// <summary>
