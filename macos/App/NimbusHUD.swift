@@ -824,7 +824,8 @@ struct NimbusHUDView: View {
     @ViewBuilder
     private var pageContent: some View {
         switch model.page {
-        case .main: MainPage(model: model)
+        case .main:
+            if model.theme == .raycast { RaycastMainPage(model: model) } else { MainPage(model: model) }
         case .more: MorePage(model: model)
         case .settings: SettingsPage(model: model)
         case .logs: LogsPage(model: model)
@@ -1422,6 +1423,155 @@ struct MainPage: View {
             }
             .buttonStyle(.plain)
         }
+    }
+}
+
+struct RaycastMainPage: View {
+    @ObservedObject var model: HUDModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            VStack(spacing: 0) {
+                hero.reveal(0)
+                Hairline()
+                InlineLatency(name: "Discord", health: model.discord, ms: model.discordMs).reveal(1)
+                Hairline()
+                InlineLatency(name: "YouTube", health: model.youtube, ms: model.youtubeMs).reveal(2)
+                Hairline()
+                strategy.reveal(3)
+                Hairline()
+                if model.testing {
+                    ActionRow(icon: "flask", title: model.testProgress.isEmpty ? "Идёт тест" : model.testProgress, iconColor: NB.accent, action: { model.page = .more }) {
+                        ArcSpinner()
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(NB.t3)
+                    }
+                    .transition(.textSwap)
+                }
+                VStack(spacing: 0) {
+                    ActionRow(icon: "bolt", title: model.findTitle, enabled: model.findEnabled, selected: true, action: model.findAndApply) {
+                        Keycap("⌘", "F")
+                    }
+                    ActionRow(icon: "ellipsis", title: "Ещё", action: { withAnimation(Motion.smooth) { model.page = .more } }) {
+                        Keycap("⌘", "E")
+                    }
+                    ActionRow(icon: "gearshape", title: "Настройки", action: { withAnimation(Motion.smooth) { model.openSettings() } }) {
+                        Keycap("⌘", ",")
+                    }
+                }
+                .padding(.vertical, 6)
+                .reveal(4)
+            }
+            .animation(Motion.smooth, value: model.testing)
+            PanelFooter {
+                Text(model.footerStatus.text).font(NB.mono(11.5))
+            } trailing: {
+                FooterAction(title: model.running ? "Выключить" : "Включить", keys: ["⌘", "↵"], primary: true, enabled: !model.busy, action: model.performToggle)
+            }
+        }
+    }
+
+    private var header: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                MarkView(state: model.phase, size: 14, color: NB.t1)
+                    .frame(width: 24, height: 24)
+                    .background(NB.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(NB.line, lineWidth: 1))
+                Text("Nimbus").font(.system(size: 13, weight: .semibold))
+                if !model.appVersion.isEmpty {
+                    Text(model.appVersion).font(NB.mono(12)).foregroundStyle(NB.t3)
+                }
+                Spacer(minLength: 8)
+                Button {
+                    withAnimation(Motion.smooth) { model.openSettings() }
+                } label: {
+                    Keycap("⌘", ",")
+                }
+                .buttonStyle(.plain)
+                .help("Настройки (⌘,)")
+            }
+            .padding(.horizontal, 14)
+            .frame(height: NB.headerHeight - 1)
+            Hairline()
+        }
+    }
+
+    private var hero: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                SwapText(text: model.heroTitle, font: .system(size: 17, weight: .semibold), color: NB.t1)
+                    .frame(height: 22, alignment: .leading)
+                SwapText(text: model.heroSubtitle, font: .system(size: 12), color: NB.t2)
+            }
+            Spacer(minLength: 8)
+            NimbusSwitch(isOn: model.switchOn, large: true, enabled: !model.busy, action: model.performToggle)
+                .help(model.running ? "Выключить (⌘⏎)" : "Включить (⌘⏎)")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
+    }
+
+    private var strategy: some View {
+        HStack(spacing: 12) {
+            Text("Стратегия").foregroundStyle(NB.t2).frame(width: 72, alignment: .leading)
+            Text(model.strategyName)
+                .font(NB.mono(13, weight: .medium))
+                .foregroundStyle(NB.t1)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            if model.strategyAutomatic { Tag(text: "подобрана авто", accent: true) }
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 36)
+        .contentShape(Rectangle())
+        .overlay { StrategyMenu(model: model) }
+    }
+}
+
+struct InlineLatency: View {
+    let name: String
+    let health: ServiceHealth
+    let ms: Int?
+
+    private var fraction: CGFloat {
+        switch health {
+        case .bad: return 1
+        case .ok:
+            guard let ms else { return 0 }
+            return CGFloat(min(1, max(0.06, Double(ms) / 300)))
+        default: return 0
+        }
+    }
+
+    private var label: String {
+        switch health {
+        case .ok: return ms.map { "\($0) мс" } ?? "—"
+        case .bad: return "timeout"
+        default: return "—"
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(name).foregroundStyle(NB.t2).frame(width: 72, alignment: .leading)
+            Capsule()
+                .fill(NB.line2)
+                .overlay(alignment: .leading) {
+                    Capsule()
+                        .fill(health == .bad ? NB.warn : NB.accent)
+                        .scaleEffect(x: fraction, y: 1, anchor: .leading)
+                }
+                .frame(height: 3)
+            Text(label)
+                .font(NB.mono(12.5, weight: .medium))
+                .foregroundStyle(health == .bad ? NB.warn : NB.t1)
+                .monospacedDigit()
+                .frame(width: 64, alignment: .trailing)
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 32)
+        .animation(Motion.smooth, value: fraction)
     }
 }
 
