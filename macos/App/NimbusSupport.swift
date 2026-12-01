@@ -413,6 +413,13 @@ enum EngineClock {
         return String(format: "%02d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60)
     }
 
+    static func words(_ seconds: TimeInterval) -> String {
+        let m = max(0, Int(seconds)) / 60
+        if m < 1 { return "меньше минуты" }
+        if m < 60 { return "\(m) мин" }
+        return m % 60 == 0 ? "\(m / 60) ч" : "\(m / 60) ч \(m % 60) мин"
+    }
+
     /// `ps` etime: [[dd-]hh:]mm:ss → seconds.
     static func parseElapsed(_ text: String) -> TimeInterval? {
         let trimmed = text.trimmingCharacters(in: .whitespaces)

@@ -260,7 +260,7 @@ final class HUDModel: ObservableObject {
 
     var heroSubtitle: String {
         switch phase {
-        case .off: return "Сайты Discord и YouTube не открываются"
+        case .off: return "Discord и YouTube могут не открываться"
         case .checking:
             if testing, !testProgress.isEmpty { return testProgress }
             return "Проверяем Discord и YouTube"
@@ -271,17 +271,17 @@ final class HUDModel: ObservableObject {
         }
     }
 
-    var toggleDetail: String {
+    var toggleDetail: String? {
         if phase == .checking, !running { return "Подключение…" }
         if testing { return "Идёт проверка…" }
-        return running ? "Сейчас включён" : "Сейчас выключен"
+        return running ? nil : "Не запущен"
     }
 
     var strategyHint: String {
         strategyAutomatic ? "Подобрана автоматически" : "Текущая стратегия"
     }
 
-    var autoTitle: String { testing && testIsSmart ? "Стоп" : "Авто" }
+    var autoTitle: String { testing && testIsSmart ? "Стоп" : "Подобрать" }
 
     func selectTheme(_ theme: NimbusTheme) {
         guard theme != self.theme else { return }
@@ -299,7 +299,7 @@ final class HUDModel: ObservableObject {
         case .off: return ("Не активен", NB.t3, false)
         case .checking: return (testing ? "Идёт тест…" : "Проверка…", NB.t3, true)
         case .on: return ("Все сервисы доступны", NB.accent, false)
-        case .problem: return (failingServices.map { "\($0): timeout" }.joined(separator: " · "), NB.warn, false)
+        case .problem: return (failingServices.map { "\($0): нет ответа" }.joined(separator: " · "), NB.warn, false)
         }
     }
 
@@ -1246,13 +1246,37 @@ struct UptimeText: View {
     }
 }
 
-struct SinceText: View {
-    let date: Date?
-    let checking: Bool
+struct RunningText: View {
+    let started: Date?
     @Environment(\.panelActive) private var panelActive
 
     var body: some View {
-        if panelActive {
+        if panelActive, let started {
+            TimelineView(.periodic(from: started, by: 60)) { context in
+                text(now: context.date)
+            }
+        } else {
+            text(now: Date())
+        }
+    }
+
+    private func text(now: Date) -> some View {
+        Text(started.map { "Работает " + EngineClock.words(now.timeIntervalSince($0)) } ?? "Работает")
+            .font(.system(size: 12))
+            .foregroundStyle(NB.t3)
+            .monospacedDigit()
+            .lineLimit(1)
+    }
+}
+
+struct SinceText: View {
+    let date: Date?
+    let checking: Bool
+    var running = true
+    @Environment(\.panelActive) private var panelActive
+
+    var body: some View {
+        if panelActive && running && !checking && date != nil {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 text(now: context.date)
             }
@@ -1263,12 +1287,14 @@ struct SinceText: View {
 
     private func text(now: Date) -> some View {
         Text(label(now: now))
-            .font(NB.mono(11))
+            .font(.system(size: 11))
             .foregroundStyle(NB.t3)
+            .monospacedDigit()
             .lineLimit(1)
     }
 
     private func label(now: Date) -> String {
+        if !running { return "не измеряется" }
         if checking { return "проверка…" }
         guard let date else { return "" }
         let s = max(0, Int(now.timeIntervalSince(date)))
@@ -1289,15 +1315,15 @@ struct MainPage: View {
                     Hairline()
                     toggle.reveal(1)
                     Hairline()
-                    Text("ЗАДЕРЖКА")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(NB.t3)
-                        .tracking(0.6)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
-                        .padding(.top, 12)
-                        .padding(.bottom, 6)
-                        .reveal(2)
+                    HStack(spacing: 8) {
+                        Text("Задержка").font(NB.label).foregroundStyle(NB.t2)
+                        Spacer(minLength: 8)
+                        SinceText(date: model.lastProbe, checking: model.discord == .checking || model.youtube == .checking, running: model.running)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                    .padding(.bottom, 2)
+                    .reveal(2)
                     LatencyMeter(name: "Discord", health: model.discord, ms: model.discordMs).reveal(3)
                     LatencyMeter(name: "YouTube", health: model.youtube, ms: model.youtubeMs).reveal(4)
                     if model.testing {
@@ -1369,14 +1395,19 @@ struct MainPage: View {
             Spacer(minLength: 8)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.top, 18)
+        .padding(.bottom, 16)
     }
 
     private var toggle: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Включить обход").font(NB.bodyMedium)
-                Text(model.toggleDetail).font(.system(size: 12)).foregroundStyle(NB.t3)
+                if let detail = model.toggleDetail {
+                    Text(detail).font(.system(size: 12)).foregroundStyle(NB.t3)
+                } else {
+                    RunningText(started: model.engineStarted)
+                }
             }
             Spacer(minLength: 8)
             NimbusSwitch(isOn: model.switchOn, large: true, enabled: !model.busy, action: model.performToggle)
@@ -1387,42 +1418,56 @@ struct MainPage: View {
     }
 
     private var strategy: some View {
-        HStack(spacing: 10) {
-            RoundedRectangle(cornerRadius: 1, style: .continuous)
-                .fill(NB.accent)
-                .frame(width: 2)
-                .padding(.vertical, 2)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.strategyName)
-                    .font(NB.mono(13, weight: .medium))
-                    .foregroundStyle(NB.t1)
-                    .lineLimit(1)
-                Text(model.strategyHint)
-                    .font(.system(size: 12))
-                    .foregroundStyle(NB.t3)
-                    .lineLimit(1)
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Стратегия")
+                .font(NB.label)
+                .foregroundStyle(NB.t2)
+                .padding(.horizontal, 16)
+                .frame(height: 22, alignment: .bottom)
+                .padding(.bottom, 6)
+            HStack(spacing: 10) {
+                RoundedRectangle(cornerRadius: 1, style: .continuous)
+                    .fill(NB.accent)
+                    .frame(width: 2)
+                    .padding(.vertical, 2)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(model.strategyName)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(NB.t1)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(NB.t3)
+                    }
+                    Text(model.strategyHint)
+                        .font(.system(size: 12))
+                        .foregroundStyle(NB.t3)
+                        .lineLimit(1)
+                }
+                .overlay { StrategyMenu(model: model) }
+                Spacer(minLength: 8)
+                Button(action: model.findAndApply) {
+                    Text(model.autoTitle)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(model.phase == .problem ? NB.accent : NB.t1)
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(model.phase == .problem ? NB.accentSoft : NB.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(model.phase == .problem ? Color.clear : NB.line2, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .disabled(!model.findEnabled)
+                .help("Подобрать стратегию (⌘F)")
             }
-            .overlay { StrategyMenu(model: model) }
-            Spacer(minLength: 8)
-            Button(action: model.findAndApply) {
-                Text(model.autoTitle)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(NB.t1)
-                    .padding(.horizontal, 10)
-                    .frame(height: 26)
-                    .background(NB.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(NB.line2, lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-            .disabled(!model.findEnabled)
-            .help("Найти и применить (⌘F)")
+            .padding(.leading, 12)
+            .padding(.trailing, 10)
+            .padding(.vertical, 10)
+            .background(NB.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(NB.line2, lineWidth: 1))
+            .padding(.horizontal, 10)
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 10)
-        .padding(.vertical, 10)
-        .background(NB.sel, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .padding(.horizontal, 10)
-        .padding(.top, 8)
+        .padding(.top, 6)
     }
 
     private var footer: some View {
@@ -1430,17 +1475,18 @@ struct MainPage: View {
             Button {
                 withAnimation(Motion.smooth) { model.page = .more }
             } label: {
-                Text("Ещё").font(NB.bodyMedium).foregroundStyle(NB.t1)
+                HStack(spacing: 6) {
+                    Text("Ещё").font(NB.bodyMedium).foregroundStyle(NB.t1)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(NB.t3)
+                }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("Ещё (⌘E)")
         } trailing: {
-            Button {
-                withAnimation(Motion.smooth) { model.page = .more }
-            } label: {
-                Keycap("⌘", "E")
-            }
-            .buttonStyle(.plain)
+            ActionsFooterButton(model: model)
         }
     }
 }
@@ -1485,9 +1531,9 @@ struct RaycastMainPage: View {
                 .animation(Motion.smooth, value: model.testing)
             }
             PanelFooter {
-                Text(model.footerStatus.text).font(NB.mono(11.5))
+                SinceText(date: model.lastProbe, checking: model.discord == .checking || model.youtube == .checking, running: model.running)
             } trailing: {
-                FooterAction(title: model.running ? "Выключить" : "Включить", keys: ["⌘", "↵"], primary: true, enabled: !model.busy, action: model.performToggle)
+                ActionsFooterButton(model: model)
             }
         }
     }
@@ -1537,9 +1583,12 @@ struct RaycastMainPage: View {
         HStack(spacing: 12) {
             Text("Стратегия").foregroundStyle(NB.t2).frame(width: 72, alignment: .leading)
             Text(model.strategyName)
-                .font(NB.mono(13, weight: .medium))
+                .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(NB.t1)
                 .lineLimit(1)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(NB.t3)
             Spacer(minLength: 8)
             if model.strategyAutomatic { Tag(text: "подобрана авто", accent: true) }
         }
@@ -1557,7 +1606,6 @@ struct InlineLatency: View {
 
     private var fraction: CGFloat {
         switch health {
-        case .bad: return 1
         case .ok:
             guard let ms else { return 0 }
             return CGFloat(min(1, max(0.06, Double(ms) / 300)))
@@ -1568,7 +1616,7 @@ struct InlineLatency: View {
     private var label: String {
         switch health {
         case .ok: return ms.map { "\($0) мс" } ?? "—"
-        case .bad: return "timeout"
+        case .bad: return "нет ответа"
         default: return "—"
         }
     }
@@ -1580,15 +1628,12 @@ struct InlineLatency: View {
                 .fill(NB.line2)
                 .overlay(alignment: .leading) {
                     Capsule()
-                        .fill(health == .bad ? NB.warn : NB.accent)
+                        .fill(NB.accent)
                         .scaleEffect(x: fraction, y: 1, anchor: .leading)
                 }
                 .frame(height: 3)
-            Text(label)
-                .font(NB.mono(12.5, weight: .medium))
-                .foregroundStyle(health == .bad ? NB.warn : NB.t1)
-                .monospacedDigit()
-                .frame(width: 64, alignment: .trailing)
+            LatencyValue(health: health, label: label)
+                .frame(width: 96, alignment: .trailing)
         }
         .padding(.horizontal, 16)
         .frame(height: 32)
@@ -1799,7 +1844,6 @@ struct LatencyMeter: View {
 
     private var fraction: CGFloat {
         switch health {
-        case .bad: return 1
         case .ok:
             guard let ms else { return 0 }
             return CGFloat(min(1, max(0.06, Double(ms) / 300)))
@@ -1812,16 +1856,13 @@ struct LatencyMeter: View {
             HStack {
                 Text(name)
                 Spacer(minLength: 8)
-                Text(label)
-                    .font(NB.mono(12.5, weight: .medium))
-                    .foregroundStyle(health == .bad ? NB.warn : NB.t1)
-                    .monospacedDigit()
+                LatencyValue(health: health, label: label)
             }
             Capsule()
                 .fill(NB.line2)
                 .overlay(alignment: .leading) {
                     Capsule()
-                        .fill(health == .bad ? NB.warn : NB.accent)
+                        .fill(NB.accent)
                         .scaleEffect(x: fraction, y: 1, anchor: .leading)
                 }
                 .frame(height: 3)
@@ -1834,10 +1875,26 @@ struct LatencyMeter: View {
     private var label: String {
         switch health {
         case .ok: return ms.map { "\($0) мс" } ?? "—"
-        case .bad: return "timeout"
-        case .checking: return "—"
+        case .bad: return "нет ответа"
         default: return "—"
         }
+    }
+}
+
+struct LatencyValue: View {
+    let health: ServiceHealth
+    let label: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if health == .bad {
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10.5))
+            }
+            Text(label).monospacedDigit()
+        }
+        .font(.system(size: 12.5, weight: .medium))
+        .foregroundStyle(health == .bad ? NB.warn : NB.t1)
+        .lineLimit(1)
     }
 }
 
