@@ -195,11 +195,7 @@ final class HUDModel: ObservableObject {
     var requestClose: () -> Void = {}
 
     var ipsetTitle: String {
-        switch ipsetMode {
-        case "loaded": return "Стандартный"
-        case "any": return "Все"
-        default: return "Нет"
-        }
+        SegmentOption.presets.first { $0.id == ipsetMode }?.title ?? SegmentOption.presets[0].title
     }
 
     var statusTitle: String { running ? "Включён" : "Выключен" }
@@ -303,14 +299,6 @@ final class HUDModel: ObservableObject {
         }
     }
 
-    var latencySummary: String {
-        let finite = latencySamples.filter { $0.isFinite }
-        guard finite.count >= 2 else { return "нет данных" }
-        let p50 = LatencyStats.percentile(finite, 0.5)
-        let p95 = LatencyStats.percentile(finite, 0.95)
-        return "p50 \(Int(p50.rounded())) ms · p95 \(Int(p95.rounded())) ms"
-    }
-
     var visibleLogLines: [LogLine] {
         let q = logQuery.trimmingCharacters(in: .whitespaces).lowercased()
         return logLines.filter { line in
@@ -362,7 +350,7 @@ final class HUDModel: ObservableObject {
         }
         for preset in SegmentOption.presets {
             let id = preset.id, title = preset.title
-            items.append(PaletteItem(id: "p:" + id, group: "Пресет", icon: "square.stack.3d.up", title: "Пресет: \(title)", keys: [], checked: ipsetMode == id, enabled: !busy) { [weak self] in self?.selectIPSet(id) })
+            items.append(PaletteItem(id: "p:" + id, group: "Адреса обхода", icon: "square.stack.3d.up", title: "Адреса обхода: \(title)", keys: [], checked: ipsetMode == id, enabled: !busy) { [weak self] in self?.selectIPSet(id) })
         }
         items += [
             PaletteItem(id: "autopause", group: "Параметры", icon: "pause", title: "Автопауза при VPN", keys: [], checked: autoPauseVpn) { [weak self] in self?.toggleAutoPause() },
@@ -378,7 +366,7 @@ final class HUDModel: ObservableObject {
         let q = paletteQuery.trimmingCharacters(in: .whitespaces).lowercased()
         let all = paletteItems().filter(\.enabled)
         if q.isEmpty {
-            return all.filter { $0.group != "Пресет" && ($0.group != "Параметры" || $0.id == "quit") }
+            return all.filter { $0.group != "Адреса обхода" && ($0.group != "Параметры" || $0.id == "quit") }
         }
         return all.filter { $0.title.lowercased().contains(q) || $0.group.lowercased().contains(q) }
     }
@@ -1107,8 +1095,8 @@ struct SegmentOption: Identifiable {
     let title: String
 
     static let presets = [
-        SegmentOption(id: "none", title: "Нет"),
-        SegmentOption(id: "loaded", title: "Стандартный"),
+        SegmentOption(id: "none", title: "Только домены"),
+        SegmentOption(id: "loaded", title: "Стандартные"),
         SegmentOption(id: "any", title: "Все"),
     ]
 }
@@ -1222,29 +1210,6 @@ struct MetaText: View {
 }
 
 // MARK: - Главная
-
-struct UptimeText: View {
-    let started: Date?
-    let running: Bool
-    @Environment(\.panelActive) private var panelActive
-
-    var body: some View {
-        if panelActive {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                clock(now: context.date)
-            }
-        } else {
-            clock(now: Date())
-        }
-    }
-
-    private func clock(now: Date) -> some View {
-        Text(running ? (started.map { EngineClock.format(now.timeIntervalSince($0)) } ?? "—") : "—")
-            .font(NB.mono(11))
-            .foregroundStyle(NB.t3)
-            .monospacedDigit()
-    }
-}
 
 struct RunningText: View {
     let started: Date?
@@ -1928,18 +1893,13 @@ struct GlowDot: View {
 struct SettingsPage: View {
     @ObservedObject var model: HUDModel
 
-    private var networkLabel: String {
-        let parts = [model.networkInterface, model.networkAddress].filter { !$0.isEmpty }
-        return parts.isEmpty ? "—" : parts.joined(separator: " · ")
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             SubHeader(model: model, title: "Настройки")
             PageScroll {
                 VStack(spacing: 0) {
                     SectionLabel(title: "Обход")
-                    MenuRow(icon: "square.stack.3d.up", title: "Пресет", value: model.ipsetTitle, enabled: !model.busy) {
+                    MenuRow(icon: "square.stack.3d.up", title: "Адреса обхода", value: model.ipsetTitle, enabled: !model.busy) {
                         ForEach(SegmentOption.presets) { option in
                             Button {
                                 model.selectIPSet(option.id)
@@ -1952,20 +1912,16 @@ struct SettingsPage: View {
                             }
                         }
                     }
-                    SwitchRow(icon: "rectangle.portrait.and.arrow.right", title: "Открывать при входе", isOn: model.loginEnabled, action: model.toggleLogin)
-                    SwitchRow(icon: "pause", title: "Автопауза при VPN", isOn: model.autoPauseVpn, action: model.toggleAutoPause)
-                    PanelInput(placeholder: "Не трогать адреса", text: $model.leaveAlone, icon: "eye.slash", mono: true, onSubmit: model.commitLeaveAlone)
-                        .help("IP или сеть через запятую, например 203.0.113.7, 203.0.113.0/24")
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-
-                    SectionLabel(title: "Сеть")
-                    RowChrome {
-                        RowIcon(name: "wifi")
-                        Text("Сеть")
-                        Spacer(minLength: 8)
-                        Text(networkLabel).font(NB.mono(12.5)).foregroundStyle(NB.t2).lineLimit(1)
+                    if model.ipsetMode == "any" {
+                        Text("Могут перестать открываться банки и Госуслуги")
+                            .font(.system(size: 11))
+                            .foregroundStyle(NB.t3)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.leading, 42)
+                            .padding(.trailing, 16)
+                            .padding(.bottom, 4)
                     }
+                    SwitchRow(icon: "pause", title: "Автопауза при VPN", isOn: model.autoPauseVpn, action: model.toggleAutoPause)
                     RowChrome {
                         RowIcon(name: "point.3.connected.trianglepath.dotted", color: model.hasVpnWarning ? NB.warn : NB.t2)
                         Text("VPN")
@@ -1973,26 +1929,23 @@ struct SettingsPage: View {
                         Text(model.hasVpnWarning ? model.vpnWarning : (model.vpnNote.isEmpty ? "не обнаружен" : model.vpnNote))
                             .foregroundStyle(model.hasVpnWarning ? NB.warn : NB.t2)
                             .lineLimit(1)
+                            .truncationMode(.middle)
                     }
                     .help(model.hasVpnWarning ? model.vpnWarning : model.vpnNote)
-                    RowChrome {
-                        RowIcon(name: "clock")
-                        Text("Время работы")
-                        Spacer(minLength: 8)
-                        UptimeText(started: model.engineStarted, running: model.running)
-                    }
-                    VStack(spacing: 8) {
-                        HStack {
-                            Text("Задержка · 30 мин").font(.system(size: 11.5)).foregroundStyle(NB.t3)
-                            Spacer()
-                            RollingText(text: model.running ? model.latencySummary : "нет данных", font: NB.mono(11.5), color: NB.t2)
-                        }
-                        LatencyBars(samples: model.running ? model.latencySamples : [], alert: model.phase == .problem)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
+                    Text("Не трогать адреса")
+                        .font(NB.small)
+                        .foregroundStyle(NB.t2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 6)
+                        .padding(.bottom, 4)
+                    PanelInput(placeholder: "IP или сеть через запятую", text: $model.leaveAlone, icon: "eye.slash", onSubmit: model.commitLeaveAlone)
+                        .help("Например 203.0.113.7, 203.0.113.0/24")
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 4)
 
                     SectionLabel(title: "Приложение")
+                    SwitchRow(icon: "rectangle.portrait.and.arrow.right", title: "Открывать при входе", isOn: model.loginEnabled, action: model.toggleLogin)
                     MenuRow(icon: "paintpalette", title: "Тема", value: model.theme.title) {
                         ForEach(NimbusTheme.allCases, id: \.self) { theme in
                             Button {
@@ -2005,8 +1958,6 @@ struct SettingsPage: View {
                                 }
                             }
                         }
-                        Divider()
-                        Button("Другие темы скоро") {}.disabled(true)
                     }
                     if model.canInstallUpdate || model.updating {
                         ActionRow(icon: "arrow.down.to.line", title: model.updating ? "Установка…" : model.versionTitle,
@@ -2018,18 +1969,19 @@ struct SettingsPage: View {
                             RowIcon(name: "info.circle")
                             Text("Версия")
                             Spacer(minLength: 8)
-                            Text(model.appVersion.isEmpty ? model.versionTitle : model.appVersion).font(NB.mono(12.5)).foregroundStyle(NB.t2)
+                            Text(model.appVersion.isEmpty ? model.versionTitle : model.appVersion).foregroundStyle(NB.t2).monospacedDigit()
                         }
                     }
                     ActionRow(icon: "arrow.up.right", title: "GitHub", action: model.openGitHub)
-                    ActionRow(icon: "xmark", title: "Выйти из Nimbus", action: model.quit) {
-                        Keycap("⌘", "Q")
-                    }
                 }
                 .padding(.bottom, 6)
             }
             PanelFooter {
-                Text("Пресет, сеть и автозапуск").font(NB.small).foregroundStyle(NB.t3)
+                Button(action: model.quit) {
+                    Text("Выйти из Nimbus").font(NB.small).foregroundStyle(NB.t2).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Выйти из Nimbus (⌘Q)")
             } trailing: {
                 ActionsFooterButton(model: model)
             }
@@ -2178,7 +2130,7 @@ struct MorePage: View {
                 }
                 .reveal(10)
             }
-            if visible("Настройки") || visible("пресет") || visible("автозапуск") {
+            if visible("Настройки") || visible("адреса") || visible("автозапуск") {
                 ActionRow(icon: "gearshape", title: "Настройки", action: { model.openSettings() }) {
                     Keycap("⌘", ",")
                 }

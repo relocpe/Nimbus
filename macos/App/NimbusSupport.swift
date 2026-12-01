@@ -394,19 +394,6 @@ enum LogParser {
     }
 }
 
-enum LatencyStats {
-    /// Linear-interpolated percentile, p in 0…1.
-    static func percentile(_ values: [Double], _ p: Double) -> Double {
-        let sorted = values.filter { $0.isFinite }.sorted()
-        guard !sorted.isEmpty else { return 0 }
-        if sorted.count == 1 { return sorted[0] }
-        let rank = min(max(p, 0), 1) * Double(sorted.count - 1)
-        let lo = Int(rank.rounded(.down))
-        let hi = min(lo + 1, sorted.count - 1)
-        return sorted[lo] + (sorted[hi] - sorted[lo]) * (rank - Double(lo))
-    }
-}
-
 enum EngineClock {
     static func format(_ seconds: TimeInterval) -> String {
         let s = max(0, Int(seconds))
