@@ -7,7 +7,7 @@ public sealed record ListValidation(bool Ok, string Reason)
 }
 
 /// <summary>
-/// Downloads and validates upstream Flowseal hostlists / ipsets. Never writes *-user.txt.
+/// Downloads and validates upstream hostlists and ipsets. Never writes *-user.txt.
 /// </summary>
 public static class ListUpdater
 {

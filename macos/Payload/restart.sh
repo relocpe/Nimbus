@@ -1,10 +1,26 @@
 #!/bin/sh
 set -eu
 
-PLIST=/Library/LaunchDaemons/io.github.flowseal.zapretmac.plist
+LABEL=io.github.nimbus.engine
+PLIST=/Library/LaunchDaemons/$LABEL.plist
+ENGINE='/Library/Application Support/ZapretMac/run.sh'
+
+if [ ! -f "$PLIST" ]; then
+    for plist in /Library/LaunchDaemons/*.plist; do
+        [ -f "$plist" ] || continue
+        program=$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$plist" 2>/dev/null || true)
+        case "$program" in
+            "$ENGINE")
+                PLIST=$plist
+                LABEL=$(/usr/libexec/PlistBuddy -c 'Print :Label' "$plist")
+                break
+                ;;
+        esac
+    done
+fi
 if [ ! -f "$PLIST" ]; then exit 0; fi
-/bin/launchctl enable system/io.github.flowseal.zapretmac
-if ! /bin/launchctl print system/io.github.flowseal.zapretmac >/dev/null 2>&1; then
+/bin/launchctl enable "system/$LABEL"
+if ! /bin/launchctl print "system/$LABEL" >/dev/null 2>&1; then
     /bin/launchctl bootstrap system "$PLIST"
 fi
-/bin/launchctl kickstart -k system/io.github.flowseal.zapretmac
+/bin/launchctl kickstart -k "system/$LABEL"

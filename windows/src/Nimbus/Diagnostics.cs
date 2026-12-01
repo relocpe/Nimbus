@@ -129,7 +129,7 @@ internal static class SystemDiagnostics
 
     private static DiagnosticRow ConflictingProcesses()
     {
-        var names = new[] { "goodbyedpi", "winws1", "zapret", "flowseal", "discordfixer" };
+        var names = new[] { "goodbyedpi", "winws1", "zapret", "discordfixer" };
         var hits = new List<string>();
         foreach (var name in names)
         {

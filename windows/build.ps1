@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
-# zapret release that provides winws.exe and WinDivert (bol-van/zapret, binaries/windows-x86_64)
+# zapret upstream release: winws.exe and WinDivert (binaries/windows-x86_64)
 $ZapretVersion = "v72.13"
 $ZapretSha256 = "c493e33a0dc4eba23a8686efdaba55f59755ad6ade3564aebd9d13f4c65e2e0c"
 $EngineFiles = @("winws.exe", "cygwin1.dll", "WinDivert.dll", "WinDivert64.sys")

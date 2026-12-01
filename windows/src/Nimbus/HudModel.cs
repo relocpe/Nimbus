@@ -240,7 +240,7 @@ internal sealed class HudModel : INotifyPropertyChanged
     public string FooterStatusBrush => Phase switch { MarkState.On => "AccentBrush", MarkState.Problem => "WarnBrush", _ => "T3Brush" };
     public bool FooterPulsing => Phase == MarkState.Checking;
     public bool ShowFindFooter => Phase == MarkState.Problem && FindEnabled;
-    public string FooterVersionLine => $"{(appVersion.Length > 0 ? appVersion : versionTitle)} · Flowseal · bol-van/zapret";
+    public string FooterVersionLine => appVersion.Length > 0 ? appVersion : versionTitle;
     public string StrategyCountText => $"{Strategies.Count} стратегий";
     public string ListsCountText => lists.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
     public bool DiagnosticsHaveFail => diagnostics.Any(d => d.IsFail);

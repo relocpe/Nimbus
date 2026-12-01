@@ -1664,7 +1664,7 @@ struct MorePage: View {
 
     private var footerVersion: String {
         let v = model.appVersion.isEmpty ? model.versionTitle : model.appVersion
-        return "\(v) · Flowseal · bol-van/zapret"
+        return v
     }
 
     @ViewBuilder

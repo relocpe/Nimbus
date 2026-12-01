@@ -1,7 +1,8 @@
 #!/bin/sh
 
-LABEL=io.github.flowseal.zapretmac
+LABEL=io.github.nimbus.engine
 ANCHOR=com.apple/zapret-macos
+ENGINE='/Library/Application Support/ZapretMac/run.sh'
 TOKEN_FILE=/var/run/zapret-macos.pf-token
 KEEPINIT_FILE=/var/db/zapret-macos.keepinit
 
@@ -11,6 +12,20 @@ stop_once() {
     /bin/launchctl disable "system/$LABEL" >/dev/null 2>&1 || true
     /bin/launchctl bootout "system/$LABEL" >/dev/null 2>&1 || true
     /bin/launchctl remove "$LABEL" >/dev/null 2>&1 || true
+    for plist in /Library/LaunchDaemons/*.plist; do
+        [ -f "$plist" ] || continue
+        program=$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$plist" 2>/dev/null || true)
+        case "$program" in
+            "$ENGINE")
+                old=$(/usr/libexec/PlistBuddy -c 'Print :Label' "$plist" 2>/dev/null || true)
+                if [ -n "$old" ]; then
+                    /bin/launchctl disable "system/$old" >/dev/null 2>&1 || true
+                    /bin/launchctl bootout "system/$old" >/dev/null 2>&1 || true
+                    /bin/launchctl remove "$old" >/dev/null 2>&1 || true
+                fi
+                ;;
+        esac
+    done
     /usr/bin/pkill -9 -f 'ZapretMac/run\.sh' >/dev/null 2>&1 || true
     /usr/bin/pkill -9 -f 'ZapretMac/watchdog\.sh' >/dev/null 2>&1 || true
     /usr/bin/pkill -9 -x utunws >/dev/null 2>&1 || true
