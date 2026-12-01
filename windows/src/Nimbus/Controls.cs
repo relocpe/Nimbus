@@ -186,89 +186,27 @@ internal sealed class SkeletonRow : DockPanel, IAmbient
     }
 }
 
-/// <summary>The offset-N mark with animated state morphs and the checking sweep (header of the panel).</summary>
+/// <summary>The Jump mark in the panel header: one still frame per state, tinted by the theme fill.</summary>
 internal sealed class MarkView : FrameworkElement
 {
     public static readonly DependencyProperty StateProperty = DependencyProperty.Register(
-        nameof(State), typeof(MarkState), typeof(MarkView), new PropertyMetadata(MarkState.Off, (d, _) => ((MarkView)d).Retarget()));
+        nameof(State), typeof(MarkState), typeof(MarkView),
+        new FrameworkPropertyMetadata(MarkState.Off, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty FillProperty = DependencyProperty.Register(
-        nameof(Fill), typeof(Brush), typeof(MarkView), new FrameworkPropertyMetadata(Brushes.White, FrameworkPropertyMetadataOptions.AffectsRender));
-
-    private MarkParams current = MarkParams.Target(MarkState.Off);
-    private (double Fill, double Outline, double Gap) velocity;
-    private readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
-    private double last, drawn, sweepStart;
-    private bool hooked;
+        nameof(Fill), typeof(Brush), typeof(MarkView),
+        new FrameworkPropertyMetadata(Brushes.White, FrameworkPropertyMetadataOptions.AffectsRender));
 
     public MarkView()
     {
         Width = 16;
         Height = 16;
-        Unloaded += (_, _) => Unhook();
-        Loaded += (_, _) => Retarget();
-        IsVisibleChanged += (_, _) =>
-        {
-            if (IsVisible) Retarget();
-            else Unhook();
-        };
     }
 
     public MarkState State { get => (MarkState)GetValue(StateProperty); set => SetValue(StateProperty, value); }
     public Brush Fill { get => (Brush)GetValue(FillProperty); set => SetValue(FillProperty, value); }
 
-    private void Retarget()
-    {
-        var now = clock.Elapsed.TotalSeconds;
-        if (State == MarkState.Checking) sweepStart = now;
-        else if (current.Band is double band) current = current with { Fill = Math.Max(current.Fill, Math.Min(16, band + MarkGeometry.BandWidth)), Band = null };
-        if (Motion.Reduce || !IsVisible)
-        {
-            current = MarkParams.Target(State) with { Band = State == MarkState.Checking ? 5 : null };
-            velocity = default;
-            InvalidateVisual();
-            return;
-        }
-        last = now;
-        if (!hooked)
-        {
-            hooked = true;
-            CompositionTarget.Rendering += OnFrame;
-        }
-    }
-
-    private void Unhook()
-    {
-        if (!hooked) return;
-        hooked = false;
-        CompositionTarget.Rendering -= OnFrame;
-    }
-
-    private void OnFrame(object? sender, EventArgs e)
-    {
-        var now = clock.Elapsed.TotalSeconds;
-        // CompositionTarget fires at the display rate. Drawing the mark faster than 60 Hz
-        // only spends CPU; the eye does not get a smoother 16 px glyph.
-        if (now - drawn < 1.0 / 60.0) return;
-        var dt = Math.Clamp(now - last, 0, 0.05);
-        last = now;
-        drawn = now;
-        var target = MarkParams.Target(State);
-        var (f, vf) = Spring.Step(current.Fill, velocity.Fill, target.Fill, 0.34, dt);
-        var (o, vo) = Spring.Step(current.Outline, velocity.Outline, target.Outline, 0.34, dt);
-        var (g, vg) = Spring.Step(current.Gap, velocity.Gap, target.Gap, 0.34, dt);
-        velocity = (vf, vo, vg);
-        double? band = State == MarkState.Checking ? MarkGeometry.Band(now - sweepStart) : null;
-        current = new MarkParams(f, o, g, band);
-        if (State != MarkState.Checking && Spring.Settled(f, vf, target.Fill) && Spring.Settled(o, vo, target.Outline, 0.005) && Spring.Settled(g, vg, target.Gap, 0.005))
-        {
-            current = target;
-            velocity = default;
-            Unhook();
-        }
-        InvalidateVisual();
-    }
-
-    protected override void OnRender(DrawingContext dc) => MarkShape.Draw(dc, Math.Min(ActualWidth, ActualHeight), Fill, current);
+    protected override void OnRender(DrawingContext dc) =>
+        MarkShape.Draw(dc, Math.Min(ActualWidth, ActualHeight), Fill, State);
 }
 
 /// <summary>40-bar latency history; bars grow in left → right, the newest bar is accented.</summary>
