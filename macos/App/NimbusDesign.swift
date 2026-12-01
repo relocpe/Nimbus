@@ -428,11 +428,70 @@ enum MarkGeometry {
         ctx.translateBy(x: 0, y: CGFloat(pixels))
         ctx.scaleBy(x: 1, y: -1)
         let rect = CGRect(x: 0, y: 0, width: pixels, height: pixels)
-        draw(in: ctx, rect: rect.insetBy(dx: rect.width * 0.03, dy: rect.height * 0.03), color: CGColor(gray: 0, alpha: 1), params: params)
+        ArcGlyph.draw(in: ctx, rect: rect.insetBy(dx: rect.width * 0.03, dy: rect.height * 0.03), color: CGColor(gray: 0, alpha: 1), params: params)
         guard let cgImage = ctx.makeImage() else { return nil }
         let rep = NSBitmapImageRep(cgImage: cgImage)
         rep.size = NSSize(width: pointSize, height: pointSize)
         return rep
+    }
+}
+
+enum ArcGlyph {
+    static func params(_ state: MarkState) -> MarkParams {
+        switch state {
+        case .off: return MarkParams(fill: 0, outline: 1, gap: 0, band: nil)
+        case .checking: return MarkParams(fill: 16, outline: 0, gap: 0, band: nil)
+        case .on: return MarkParams(fill: 16, outline: 0, gap: 0, band: nil)
+        case .problem: return MarkParams(fill: 16, outline: 0, gap: 1, band: nil)
+        }
+    }
+
+    static func dot(forBand band: CGFloat) -> (x: CGFloat, alpha: CGFloat) {
+        let e = min(1, max(0, Double(band + 6) / 22))
+        let u = e < 0.5 ? cbrt(e / 4) : 1 - cbrt(2 * (1 - e)) / 2
+        let p = min(1, u * 12 / 11)
+        let edge = min(p, 1 - p)
+        return (CGFloat(3.5 + 9 * p), CGFloat(0.3 + 0.7 * min(1, edge * 11)))
+    }
+
+    static func draw(in ctx: CGContext, rect: CGRect, color: CGColor, params: MarkParams) {
+        let s = rect.width / 16
+        ctx.saveGState()
+        ctx.translateBy(x: rect.minX, y: rect.minY)
+        ctx.scaleBy(x: s, y: s)
+        ctx.setStrokeColor(color)
+        ctx.setFillColor(color)
+        ctx.setLineCap(.round)
+        ctx.setLineJoin(.round)
+        let t = min(1, max(0, params.fill / 16))
+        let reach = 4 * t * 4 / 3
+        ctx.setLineWidth(1.9)
+        ctx.move(to: CGPoint(x: 1.5, y: 10.5))
+        ctx.addLine(to: CGPoint(x: 4, y: 10.5))
+        ctx.addCurve(to: CGPoint(x: 12, y: 10.5), control1: CGPoint(x: 4, y: 10.5 - reach), control2: CGPoint(x: 12, y: 10.5 - reach))
+        ctx.addLine(to: CGPoint(x: 14.5, y: 10.5))
+        ctx.strokePath()
+        let drop = 3.5 * min(1, max(0, params.gap))
+        if let band = params.band {
+            let d = dot(forBand: band)
+            ctx.setAlpha(d.alpha)
+            ctx.fillEllipse(in: CGRect(x: d.x - 1.45, y: 10.5 + drop - 1.45, width: 2.9, height: 2.9))
+        } else {
+            let y = 6.2 + 4.3 * t + drop
+            if params.outline > 0.001 {
+                ctx.saveGState()
+                ctx.setAlpha(min(1, params.outline))
+                ctx.setLineWidth(1.3)
+                ctx.strokeEllipse(in: CGRect(x: 8 - 1.75, y: y - 1.75, width: 3.5, height: 3.5))
+                ctx.restoreGState()
+            }
+            if t > 0.001 {
+                let r = 1.75 - 0.3 * t
+                ctx.setAlpha(t)
+                ctx.fillEllipse(in: CGRect(x: 8 - r, y: y - r, width: 2 * r, height: 2 * r))
+            }
+        }
+        ctx.restoreGState()
     }
 }
 
@@ -540,7 +599,7 @@ final class StatusGlyphAnimator: NSObject {
 
     private weak var button: NSStatusBarButton?
     private var timer: DispatchSourceTimer?
-    private var current = MarkParams.target(.off)
+    private var current = ArcGlyph.params(.off)
     private var state: MarkState = .off
     private var morphFrames: [(params: MarkParams, image: NSImage)] = []
     private var morphIndex = 0
@@ -721,7 +780,7 @@ final class StatusGlyphAnimator: NSObject {
             button?.image = restImage(state)
             return
         }
-        let target = MarkParams.target(state)
+        let target = ArcGlyph.params(state)
         if isSettled(current, at: target) {
             current = target
             if shouldSweep {
@@ -742,7 +801,7 @@ final class StatusGlyphAnimator: NSObject {
     }
 
     private func staticParams(_ state: MarkState) -> MarkParams {
-        var params = MarkParams.target(state)
+        var params = ArcGlyph.params(state)
         if state == .checking { params.band = 5 }
         return params
     }
@@ -756,7 +815,7 @@ final class StatusGlyphAnimator: NSObject {
 
     private func sweepImage(_ index: Int) -> NSImage {
         if let image = sweepImages[index] { return image }
-        var params = MarkParams.target(.checking)
+        var params = ArcGlyph.params(.checking)
         params.band = MarkGeometry.band(frame: index)
         let image = MarkGeometry.templateImage(params)
         sweepImages[index] = image
