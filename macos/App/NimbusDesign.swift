@@ -53,6 +53,7 @@ enum NB {
     static let shadow = Color.black.opacity(0.35)
 
     static let width: CGFloat = 360
+    static let panelHeight: CGFloat = 440
     static var radius: CGFloat { NimbusTheme.current.palette.radius }
     static let rowHeight: CGFloat = 32
     static let headerHeight: CGFloat = 44
@@ -308,6 +309,18 @@ struct Keycap: View {
                     .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(NB.line, lineWidth: 1))
             }
         }
+    }
+}
+
+struct PageScroll<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ScrollView(.vertical) {
+            content().frame(maxWidth: .infinity, alignment: .top)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
