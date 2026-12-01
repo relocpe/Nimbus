@@ -70,6 +70,24 @@ public class LatencyTests
         Assert.Equal("проверено 12 с назад", EngineClock.Since(TimeSpan.FromSeconds(12)));
         Assert.Equal("проверено 2 мин назад", EngineClock.Since(TimeSpan.FromSeconds(150)));
     }
+
+    [Theory]
+    [InlineData(0, "Работает меньше минуты")]
+    [InlineData(59, "Работает меньше минуты")]
+    [InlineData(14 * 60, "Работает 14 мин")]
+    [InlineData(2 * 3600 + 14 * 60 + 5, "Работает 2 ч 14 мин")]
+    [InlineData(3 * 86400 + 5 * 3600, "Работает 3 д 5 ч")]
+    [InlineData(-5, "Работает меньше минуты")]
+    public void UptimeReadsInWords(int seconds, string expected) =>
+        Assert.Equal(expected, EngineClock.Uptime(TimeSpan.FromSeconds(seconds)));
+
+    [Theory]
+    [InlineData(0, "проверено 0 с назад")]
+    [InlineData(59, "проверено 59 с назад")]
+    [InlineData(60, "проверено 1 мин назад")]
+    [InlineData(-3, "проверено 0 с назад")]
+    public void SinceEdges(int seconds, string expected) =>
+        Assert.Equal(expected, EngineClock.Since(TimeSpan.FromSeconds(seconds)));
 }
 
 public class MarkTests

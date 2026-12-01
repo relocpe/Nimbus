@@ -139,6 +139,16 @@ public static class EngineClock
         var s = Math.Max(0, (long)elapsed.TotalSeconds);
         return s < 60 ? $"проверено {s} с назад" : $"проверено {s / 60} мин назад";
     }
+
+    /// <summary>Uptime under the switch: "Работает меньше минуты" / "Работает 14 мин" / "Работает 2 ч 14 мин" / "Работает 3 д 5 ч".</summary>
+    public static string Uptime(TimeSpan elapsed)
+    {
+        var m = Math.Max(0, (long)elapsed.TotalMinutes);
+        if (m < 1) return "Работает меньше минуты";
+        if (m < 60) return $"Работает {m} мин";
+        if (m < 24 * 60) return $"Работает {m / 60} ч {m % 60} мин";
+        return $"Работает {m / 1440} д {m / 60 % 24} ч";
+    }
 }
 
 /// <summary>Panel / tray glyph states of the N mark.</summary>

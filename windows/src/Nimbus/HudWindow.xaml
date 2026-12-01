@@ -176,6 +176,8 @@
             <Setter Property="Margin" Value="16,0" />
         </Style>
         <Style x:Key="Btn" TargetType="Button" BasedOn="{StaticResource Plain}">
+            <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Line2Brush}" />
             <Setter Property="Height" Value="26" />
             <Setter Property="Padding" Value="10,0" />
             <Setter Property="FontSize" Value="12" />
@@ -183,7 +185,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Root" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource Line2Brush}" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Root" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
                             <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -221,6 +223,31 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- «Подобрать»: accent-soft fill while a service is not answering -->
+        <Style x:Key="PickBtn" TargetType="Button" BasedOn="{StaticResource Btn}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsProblem}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                    <Setter Property="BorderBrush" Value="Transparent" />
+                    <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <!-- latency value: tabular digits in the UI font; «⚠ нет ответа» in amber when the service is down -->
+        <Style x:Key="LatencyValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="NoAnswer" TargetType="StackPanel">
+            <Setter Property="Orientation" Value="Horizontal" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource WarnBrush}" />
+            <Setter Property="TextElement.FontSize" Value="12.5" />
+            <Setter Property="TextElement.FontWeight" Value="Medium" />
+        </Style>
+
         <!-- footer action: "Label [keys]" -->
         <Style x:Key="FooterAction" TargetType="Button" BasedOn="{StaticResource Plain}">
             <Setter Property="Foreground" Value="{DynamicResource T2Brush}" />
@@ -532,10 +559,13 @@
                         <Border Style="{StaticResource Footer}" Visibility="{Binding IsGlow, Converter={StaticResource Vis}}">
                             <DockPanel LastChildFill="False">
                                 <Button DockPanel.Dock="Left" Style="{StaticResource Plain}" Click="More_Click" ToolTip="Ещё (Ctrl+E)">
-                                    <TextBlock Text="Ещё" FontWeight="Medium" VerticalAlignment="Center" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="Ещё" FontWeight="Medium" VerticalAlignment="Center" />
+                                        <TextBlock Style="{StaticResource Chevron}" Margin="6,0,0,0" />
+                                    </StackPanel>
                                 </Button>
-                                <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Click="More_Click">
-                                    <local:KeyCaps Keys="Ctrl E" />
+                                <Button DockPanel.Dock="Right" Style="{StaticResource FooterAction}" Click="Palette_Click">
+                                    <StackPanel Orientation="Horizontal"><TextBlock Text="Действия" Margin="0,0,6,0" VerticalAlignment="Center" /><local:KeyCaps Keys="Ctrl K" /></StackPanel>
                                 </Button>
                             </DockPanel>
                         </Border>
@@ -557,7 +587,12 @@
                         </Border>
                         <Border Style="{StaticResource Footer}" Visibility="{Binding IsRaycast, Converter={StaticResource Vis}}">
                             <DockPanel LastChildFill="False">
-                                <TextBlock DockPanel.Dock="Left" Text="{Binding FooterStatusText}" Style="{StaticResource T2}" TextTrimming="CharacterEllipsis" MaxWidth="200" />
+                                <Button DockPanel.Dock="Left" Style="{StaticResource Plain}" Click="More_Click" ToolTip="Ещё (Ctrl+E)">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="Ещё" FontWeight="Medium" VerticalAlignment="Center" />
+                                        <TextBlock Style="{StaticResource Chevron}" Margin="6,0,0,0" />
+                                    </StackPanel>
+                                </Button>
                                 <Button DockPanel.Dock="Right" Style="{StaticResource FooterAction}" Click="Palette_Click">
                                     <StackPanel Orientation="Horizontal"><TextBlock Text="Действия" Margin="0,0,6,0" VerticalAlignment="Center" /><local:KeyCaps Keys="Ctrl K" /></StackPanel>
                                 </Button>
@@ -566,7 +601,7 @@
                         <ScrollViewer Style="{StaticResource PageScroll}">
                         <Grid x:Name="MainBody">
                         <StackPanel x:Name="MainRows" Margin="0,0,0,8" Visibility="{Binding IsGlow, Converter={StaticResource Vis}}">
-                            <DockPanel Margin="16,14">
+                            <DockPanel Margin="16,18,16,16">
                                 <Grid DockPanel.Dock="Left" Width="18" Height="18" Margin="0,0,12,0" VerticalAlignment="Center">
                                     <Ellipse Width="18" Height="18" Fill="{Binding Phase, Converter={StaticResource PhaseBrush}}" Opacity="0.28" />
                                     <Ellipse Width="8" Height="8" Fill="{Binding Phase, Converter={StaticResource PhaseBrush}}" Effect="{Binding Phase, Converter={StaticResource GlowEffect}, ConverterParameter=phase}" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -585,11 +620,20 @@
                                 </StackPanel>
                             </DockPanel>
                             <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" />
-                            <TextBlock Text="ЗАДЕРЖКА" FontSize="11" FontWeight="Medium" Style="{StaticResource T3}" Margin="16,12,16,6" />
-                            <StackPanel Margin="16,4,16,6">
+                            <DockPanel Style="{StaticResource Section}">
+                                <TextBlock Style="{StaticResource SectionMeta}" Text="{Binding LatencyMeta}" />
+                                <TextBlock Style="{StaticResource SectionText}" Text="Задержка" />
+                            </DockPanel>
+                            <StackPanel Margin="16,0,16,6">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" Text=" мс" FontFamily="{StaticResource MonoFont}" FontSize="12.5" Style="{StaticResource T3}" Visibility="{Binding DiscordOk, Converter={StaticResource Vis}}" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding DiscordValue}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" FontWeight="Medium" />
+                                    <StackPanel DockPanel.Dock="Right" Style="{StaticResource NoAnswer}" Visibility="{Binding DiscordBad, Converter={StaticResource Vis}}">
+                                        <TextBlock Text="&#xE7BA;" FontFamily="{StaticResource IconFont}" FontSize="11" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="нет ответа" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding DiscordBad, Converter={StaticResource NotVis}}">
+                                        <TextBlock Text="{Binding DiscordValue}" Style="{StaticResource LatencyValue}" />
+                                        <TextBlock Text=" мс" FontSize="12.5" Style="{StaticResource T2}" Visibility="{Binding DiscordOk, Converter={StaticResource Vis}}" />
+                                    </StackPanel>
                                     <TextBlock Text="Discord" VerticalAlignment="Center" />
                                 </DockPanel>
                                 <Grid Height="3" Margin="0,6,0,0">
@@ -601,8 +645,14 @@
                             </StackPanel>
                             <StackPanel Margin="16,4,16,8">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" Text=" мс" FontFamily="{StaticResource MonoFont}" FontSize="12.5" Style="{StaticResource T3}" Visibility="{Binding YouTubeOk, Converter={StaticResource Vis}}" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding YouTubeValue}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" FontWeight="Medium" />
+                                    <StackPanel DockPanel.Dock="Right" Style="{StaticResource NoAnswer}" Visibility="{Binding YouTubeBad, Converter={StaticResource Vis}}">
+                                        <TextBlock Text="&#xE7BA;" FontFamily="{StaticResource IconFont}" FontSize="11" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="нет ответа" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding YouTubeBad, Converter={StaticResource NotVis}}">
+                                        <TextBlock Text="{Binding YouTubeValue}" Style="{StaticResource LatencyValue}" />
+                                        <TextBlock Text=" мс" FontSize="12.5" Style="{StaticResource T2}" Visibility="{Binding YouTubeOk, Converter={StaticResource Vis}}" />
+                                    </StackPanel>
                                     <TextBlock Text="YouTube" VerticalAlignment="Center" />
                                 </DockPanel>
                                 <Grid Height="3" Margin="0,6,0,0">
@@ -620,13 +670,19 @@
                                     <TextBlock Text="{Binding LiveTestText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 </DockPanel>
                             </Button>
-                            <Border Margin="10,8,10,4" Padding="0" CornerRadius="8" Background="{DynamicResource SelBrush}">
+                            <DockPanel Style="{StaticResource Section}" Height="22" Margin="16,6,16,6">
+                                <TextBlock Text="Стратегия" VerticalAlignment="Bottom" />
+                            </DockPanel>
+                            <Border Margin="10,0,10,4" Padding="0" CornerRadius="8" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource Line2Brush}" BorderThickness="1">
                                 <DockPanel>
                                     <Border DockPanel.Dock="Left" Width="2" Background="{DynamicResource AccentBrush}" Effect="{DynamicResource GlowAccent}" CornerRadius="1" Margin="10,10,0,10" />
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="{Binding AutoTitle}" Click="FindAndApply_Click" IsEnabled="{Binding FindEnabled}" Margin="8,10,10,10" VerticalAlignment="Center" ToolTip="Найти и применить (Ctrl+F)" />
-                                    <Button x:Name="StrategyRow" Style="{StaticResource Plain}" Click="StrategyRow_Click" IsEnabled="{Binding NotBusy}" HorizontalContentAlignment="Left" Margin="12,8,0,8">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource PickBtn}" Content="{Binding AutoTitle}" Click="FindAndApply_Click" IsEnabled="{Binding FindEnabled}" Margin="8,10,10,10" VerticalAlignment="Center" ToolTip="Найти и применить (Ctrl+F)" />
+                                    <Button x:Name="StrategyRow" Style="{StaticResource Plain}" Click="StrategyRow_Click" IsEnabled="{Binding NotBusy}" HorizontalContentAlignment="Left" Margin="12,8,0,8" ToolTip="Выбрать стратегию">
                                         <StackPanel>
-                                            <TextBlock Text="{Binding StrategyName}" FontFamily="{StaticResource MonoFont}" FontSize="13" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding StrategyName}" FontSize="13" FontWeight="Medium" TextTrimming="CharacterEllipsis" MaxWidth="190" />
+                                                <TextBlock Style="{StaticResource UpDown}" FontSize="10" Margin="6,0,0,0" />
+                                            </StackPanel>
                                             <TextBlock Text="{Binding StrategyHint}" FontSize="12" Style="{StaticResource T3}" Margin="0,2,0,0" />
                                         </StackPanel>
                                     </Button>
@@ -636,16 +692,7 @@
                         <StackPanel x:Name="RaycastRows" Margin="0,0,0,8" Visibility="{Binding IsRaycast, Converter={StaticResource Vis}}">
                             <DockPanel Margin="16,14,16,12">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Margin="0,0,10,0" VerticalAlignment="Center">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Text" Value="Выкл" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding SwitchOn}" Value="True"><Setter Property="Text" Value="Вкл" /></DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
+                                    <TextBlock Text="{Binding ToggleDetail}" FontSize="12" Style="{StaticResource T3}" Margin="0,0,10,0" />
                                     <Button Style="{StaticResource SwitchLarge}" Tag="{Binding SwitchOn}" IsEnabled="{Binding NotBusy}" Click="ToggleService_Click" VerticalAlignment="Center" ToolTip="Включить / выключить (Ctrl+Enter)" />
                                 </StackPanel>
                                 <StackPanel VerticalAlignment="Center">
@@ -653,10 +700,14 @@
                                     <local:SwapText Text="{Binding HeroSubtitle}" Margin="0,2,0,0" TextElement.FontSize="12" TextElement.Foreground="{DynamicResource T2Brush}" />
                                 </StackPanel>
                             </DockPanel>
+                            <DockPanel Style="{StaticResource Section}">
+                                <TextBlock Style="{StaticResource SectionMeta}" Text="{Binding LatencyMeta}" />
+                                <TextBlock Style="{StaticResource SectionText}" Text="Задержка" />
+                            </DockPanel>
                             <Border Margin="12,0,12,8" CornerRadius="6" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
                                 <StackPanel>
                                     <Grid Margin="12,9">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="86" /><ColumnDefinition Width="*" /><ColumnDefinition Width="72" /></Grid.ColumnDefinitions>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="86" /><ColumnDefinition Width="*" /><ColumnDefinition Width="96" /></Grid.ColumnDefinitions>
                                         <TextBlock Text="Discord" Style="{StaticResource T2}" />
                                         <Grid Grid.Column="1" Height="4" Margin="0,0,10,0">
                                             <Border CornerRadius="2" Background="{DynamicResource Line2Brush}" />
@@ -664,14 +715,18 @@
                                                 <Border.RenderTransform><ScaleTransform ScaleX="{Binding DiscordMeter}" /></Border.RenderTransform>
                                             </Border>
                                         </Grid>
-                                        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
-                                            <TextBlock Text="{Binding DiscordValue}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" FontWeight="Medium" />
-                                            <TextBlock Text=" мс" FontFamily="{StaticResource MonoFont}" FontSize="12.5" Style="{StaticResource T3}" Visibility="{Binding DiscordOk, Converter={StaticResource Vis}}" />
+                                        <StackPanel Grid.Column="2" Style="{StaticResource NoAnswer}" HorizontalAlignment="Right" Visibility="{Binding DiscordBad, Converter={StaticResource Vis}}">
+                                            <TextBlock Text="&#xE7BA;" FontFamily="{StaticResource IconFont}" FontSize="11" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                            <TextBlock Text="нет ответа" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" Visibility="{Binding DiscordBad, Converter={StaticResource NotVis}}">
+                                            <TextBlock Text="{Binding DiscordValue}" Style="{StaticResource LatencyValue}" />
+                                            <TextBlock Text=" мс" FontSize="12.5" Style="{StaticResource T2}" Visibility="{Binding DiscordOk, Converter={StaticResource Vis}}" />
                                         </StackPanel>
                                     </Grid>
                                     <Border Style="{StaticResource Hairline}" />
                                     <Grid Margin="12,9">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="86" /><ColumnDefinition Width="*" /><ColumnDefinition Width="72" /></Grid.ColumnDefinitions>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="86" /><ColumnDefinition Width="*" /><ColumnDefinition Width="96" /></Grid.ColumnDefinitions>
                                         <TextBlock Text="YouTube" Style="{StaticResource T2}" />
                                         <Grid Grid.Column="1" Height="4" Margin="0,0,10,0">
                                             <Border CornerRadius="2" Background="{DynamicResource Line2Brush}" />
@@ -679,9 +734,13 @@
                                                 <Border.RenderTransform><ScaleTransform ScaleX="{Binding YouTubeMeter}" /></Border.RenderTransform>
                                             </Border>
                                         </Grid>
-                                        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
-                                            <TextBlock Text="{Binding YouTubeValue}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" FontWeight="Medium" />
-                                            <TextBlock Text=" мс" FontFamily="{StaticResource MonoFont}" FontSize="12.5" Style="{StaticResource T3}" Visibility="{Binding YouTubeOk, Converter={StaticResource Vis}}" />
+                                        <StackPanel Grid.Column="2" Style="{StaticResource NoAnswer}" HorizontalAlignment="Right" Visibility="{Binding YouTubeBad, Converter={StaticResource Vis}}">
+                                            <TextBlock Text="&#xE7BA;" FontFamily="{StaticResource IconFont}" FontSize="11" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                            <TextBlock Text="нет ответа" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" Visibility="{Binding YouTubeBad, Converter={StaticResource NotVis}}">
+                                            <TextBlock Text="{Binding YouTubeValue}" Style="{StaticResource LatencyValue}" />
+                                            <TextBlock Text=" мс" FontSize="12.5" Style="{StaticResource T2}" Visibility="{Binding YouTubeOk, Converter={StaticResource Vis}}" />
                                         </StackPanel>
                                     </Grid>
                                     <Border Style="{StaticResource Hairline}" />
@@ -690,7 +749,8 @@
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="86" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                                             <TextBlock Text="Стратегия" Style="{StaticResource T2}" />
                                             <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                                <TextBlock Text="{Binding StrategyName}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" FontWeight="Medium" TextTrimming="CharacterEllipsis" MaxWidth="150" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding StrategyName}" FontSize="12.5" FontWeight="Medium" TextTrimming="CharacterEllipsis" MaxWidth="150" VerticalAlignment="Center" />
+                                                <TextBlock Style="{StaticResource UpDown}" FontSize="10" Margin="6,0,0,0" />
                                                 <Border Style="{StaticResource TagAccent}" Margin="8,0,0,0" Visibility="{Binding StrategyAutomatic, Converter={StaticResource Vis}}"><TextBlock Text="авто" /></Border>
                                             </StackPanel>
                                         </Grid>
@@ -705,18 +765,11 @@
                                     <TextBlock Text="{Binding LiveTestText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 </DockPanel>
                             </Button>
-                            <Button Style="{StaticResource Row}" Tag="sel" Click="FindAndApply_Click" IsEnabled="{Binding FindEnabled}">
+                            <Button Style="{StaticResource Row}" Tag="sel" Click="FindAndApply_Click" IsEnabled="{Binding FindEnabled}" ToolTip="Найти и применить (Ctrl+F)">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE945;" />
                                     <local:KeyCaps DockPanel.Dock="Right" Keys="Ctrl F" />
-                                    <TextBlock Text="{Binding FindTitle}" VerticalAlignment="Center" />
-                                </DockPanel>
-                            </Button>
-                            <Button Style="{StaticResource Row}" Click="More_Click">
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE712;" />
-                                    <local:KeyCaps DockPanel.Dock="Right" Keys="Ctrl E" />
-                                    <TextBlock Text="Ещё" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding PickTitle}" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Button>
                             <Button Style="{StaticResource Row}" Click="Settings_Click">
