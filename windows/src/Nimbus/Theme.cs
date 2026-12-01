@@ -34,33 +34,75 @@ internal static class Theme
     private static Color Hex(uint rgb, double alpha = 1) =>
         Color.FromArgb((byte)Math.Round(alpha * 255), (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 
-    public static void Apply(ResourceDictionary resources, bool? forceLight = null)
+    /// <summary>Id of the theme the resources were last filled for, see <see cref="PanelThemes"/>.</summary>
+    public static string Current { get; private set; } = PanelThemes.Default;
+
+    public static double PanelRadius => PanelThemes.PanelRadius(Current);
+
+    /// <summary>Fills the shared brush keys for the theme and the light/dark variant. Swapping values in place re-skins every DynamicResource.</summary>
+    public static void Apply(ResourceDictionary resources, bool? forceLight = null, string? themeId = null)
     {
         var light = forceLight ?? AppsUseLightTheme;
-        uint ink = light ? 0x000000u : 0xFFFFFFu;
-        Set(resources, "PanelBrush", light ? Hex(0xFBFBFC, 0.95) : Hex(0x0F1012, 0.82));
-        // WPF has no behind-window blur for a layered window: the solid tone sits under the tinted panel
-        Set(resources, "PanelBaseBrush", light ? Hex(0xF4F4F6) : Hex(0x111215));
-        Set(resources, "SolidBrush", light ? Hex(0xFCFCFD) : Hex(0x0F1012));
-        Set(resources, "RaisedBrush", Hex(ink, light ? 0.018 : 0.028));
-        Set(resources, "LineBrush", Hex(ink, 0.075));
-        Set(resources, "Line2Brush", Hex(ink, 0.12));
-        Set(resources, "HoverBrush", Hex(ink, light ? 0.035 : 0.045));
-        Set(resources, "SelBrush", Hex(ink, light ? 0.055 : 0.075));
-        Set(resources, "KbdBrush", Hex(ink, light ? 0.045 : 0.06));
-        Set(resources, "T1Brush", light ? Hex(0x17181B) : Hex(0xEDEEF0));
-        Set(resources, "T2Brush", light ? Hex(0x686C74) : Hex(0x8A8F98));
-        Set(resources, "T3Brush", light ? Hex(0x9A9DA4) : Hex(0x5B5F67));
-        Set(resources, "AccentBrush", light ? Hex(0x0C7F8C) : Hex(0x2EE0F0));
-        Set(resources, "AccentSoftBrush", light ? Hex(0x0C7F8C, 0.12) : Hex(0x2EE0F0, 0.16));
-        Set(resources, "AccentTextBrush", light ? Hex(0x0C7F8C) : Hex(0xB6F6FA));
-        Set(resources, "WarnBrush", light ? Hex(0xC9801A) : Hex(0xE2A33E));
-        Set(resources, "ErrBrush", light ? Hex(0xD64545) : Hex(0xEB5C5C));
-        Set(resources, "ErrSoftBrush", light ? Hex(0xD64545, 0.08) : Hex(0xEB5C5C, 0.10));
-        Set(resources, "ScrimBrush", light ? Hex(0xFAFAFB, 0.55) : Hex(0x040506, 0.55));
-        Set(resources, "KnobBrush", Colors.White);
-        resources["ShadowOpacity"] = light ? 0.18 : 0.55;
+        Current = PanelThemes.Normalize(themeId ?? Current);
+        if (Current == PanelThemes.Raycast) ApplyRaycast(resources, light);
+        else ApplyMinimalGlow(resources, light);
+        resources["PanelCornerRadius"] = new CornerRadius(PanelRadius);
+        resources["RowCornerRadius"] = new CornerRadius(PanelThemes.RowRadius(Current));
         resources["IsLightTheme"] = light;
+    }
+
+    /// <summary>Minimal Glow (3-minimal-glow/main.html): flat graphite, one teal accent, hairlines.</summary>
+    private static void ApplyMinimalGlow(ResourceDictionary resources, bool light)
+    {
+        uint ink = light ? 0x000000u : 0xFFFFFFu;
+        Set(resources, "PanelBrush", light ? Hex(0xFBFBFB, 0.96) : Hex(0x0E0E0F, 0.94));
+        // WPF has no behind-window blur for a layered window: the solid tone sits under the tinted panel
+        Set(resources, "PanelBaseBrush", light ? Hex(0xFBFBFB) : Hex(0x0E0E0F));
+        Set(resources, "SolidBrush", light ? Hex(0xFBFBFB) : Hex(0x0E0E0F));
+        Set(resources, "RaisedBrush", light ? Hex(0xF1F1F2) : Hex(0x171718));
+        Set(resources, "LineBrush", Hex(ink, light ? 0.10 : 0.09));
+        Set(resources, "Line2Brush", Hex(ink, light ? 0.14 : 0.14));
+        Set(resources, "HoverBrush", Hex(ink, light ? 0.035 : 0.045));
+        Set(resources, "SelBrush", light ? Hex(0xE4E4E6) : Hex(0x242426));
+        Set(resources, "KbdBrush", light ? Hex(0xEDEDEF) : Hex(0x1F1F21));
+        Set(resources, "T1Brush", light ? Hex(0x101012) : Hex(0xEDEDEE));
+        Set(resources, "T2Brush", light ? Hex(0x55555B) : Hex(0xA3A3A8));
+        Set(resources, "T3Brush", light ? Hex(0x66666D) : Hex(0x8C8C92));
+        Set(resources, "AccentBrush", light ? Hex(0x0A7C8C) : Hex(0x37C8D8));
+        Set(resources, "AccentSoftBrush", light ? Hex(0x0A7C8C, 0.12) : Hex(0x37C8D8, 0.14));
+        Set(resources, "AccentTextBrush", light ? Hex(0x0A7C8C) : Hex(0x9BE6F0));
+        Set(resources, "WarnBrush", light ? Hex(0xC9801A) : Hex(0xE2A33E));
+        Set(resources, "ErrBrush", light ? Hex(0xFF3B30) : Hex(0xFF453A));
+        Set(resources, "ErrSoftBrush", light ? Hex(0xFF3B30, 0.08) : Hex(0xFF453A, 0.10));
+        Set(resources, "ScrimBrush", light ? Hex(0xFBFBFB, 0.55) : Hex(0x040506, 0.55));
+        Set(resources, "KnobBrush", Colors.White);
+        resources["ShadowOpacity"] = light ? 0.20 : 0.50;
+    }
+
+    /// <summary>Raycast, Windows variant (1-raycast-full/panel.html, .win): Fluent greys, system blue accent, 8 px corners.</summary>
+    private static void ApplyRaycast(ResourceDictionary resources, bool light)
+    {
+        Set(resources, "PanelBrush", light ? Hex(0xF9F9F9, 0.90) : Hex(0x2C2C2C, 0.92));
+        Set(resources, "PanelBaseBrush", light ? Hex(0xF3F3F3) : Hex(0x2C2C2C));
+        Set(resources, "SolidBrush", light ? Hex(0xF9F9F9) : Hex(0x2C2C2C));
+        Set(resources, "RaisedBrush", light ? Hex(0xFFFFFF) : Hex(0x323232));
+        Set(resources, "LineBrush", light ? Hex(0xE8E8E8) : Hex(0x393939));
+        Set(resources, "Line2Brush", light ? Hex(0xDCDCDC) : Hex(0x3D3D3D));
+        Set(resources, "HoverBrush", light ? Hex(0xF0F0F0) : Hex(0x353535));
+        Set(resources, "SelBrush", light ? Hex(0xE9E9E9) : Hex(0x3B3B3B));
+        Set(resources, "KbdBrush", light ? Hex(0xF0F0F0) : Hex(0x3E3E3E));
+        Set(resources, "T1Brush", light ? Hex(0x1A1A1A) : Hex(0xFFFFFF));
+        Set(resources, "T2Brush", light ? Hex(0x5D5D5D) : Hex(0xC5C5C5));
+        Set(resources, "T3Brush", light ? Hex(0x616161) : Hex(0xABABAB));
+        Set(resources, "AccentBrush", light ? Hex(0x005FB8) : Hex(0x60CDFF));
+        Set(resources, "AccentSoftBrush", light ? Hex(0xE3EEFA) : Hex(0x1D3546));
+        Set(resources, "AccentTextBrush", light ? Hex(0x003E92) : Hex(0x99E0FF));
+        Set(resources, "WarnBrush", light ? Hex(0x9D5D00) : Hex(0xFCE100));
+        Set(resources, "ErrBrush", light ? Hex(0xC42B1C) : Hex(0xFF99A4));
+        Set(resources, "ErrSoftBrush", light ? Hex(0xC42B1C, 0.08) : Hex(0xFF99A4, 0.12));
+        Set(resources, "ScrimBrush", light ? Hex(0xF9F9F9, 0.60) : Hex(0x1C1C1C, 0.60));
+        Set(resources, "KnobBrush", Colors.White);
+        resources["ShadowOpacity"] = light ? 0.14 : 0.45;
     }
 
     private static void Set(ResourceDictionary resources, string key, Color color)
