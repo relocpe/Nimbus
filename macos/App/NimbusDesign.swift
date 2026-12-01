@@ -63,9 +63,11 @@ enum NimbusTheme: String, CaseIterable {
 
     static let defaultsKey = "NimbusPanelTheme"
 
-    static var current: NimbusTheme = {
-        UserDefaults.standard.string(forKey: defaultsKey).flatMap(NimbusTheme.init(rawValue:)) ?? .minimalGlow
-    }()
+    static var current: NimbusTheme = resolved()
+
+    static func resolved(in defaults: UserDefaults = .standard) -> NimbusTheme {
+        defaults.string(forKey: defaultsKey).flatMap(NimbusTheme.init(rawValue:)) ?? .minimalGlow
+    }
 
     static func select(_ theme: NimbusTheme) {
         current = theme

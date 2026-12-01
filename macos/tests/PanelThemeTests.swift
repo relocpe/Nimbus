@@ -1,0 +1,47 @@
+import AppKit
+import Foundation
+import SwiftUI
+
+var failures = 0
+func check(_ ok: Bool, _ message: String, line: Int = #line) {
+    if !ok { failures += 1; print("FAIL (line \(line)): \(message)") }
+}
+func eq<T: Equatable>(_ a: T, _ b: T, _ message: String, line: Int = #line) {
+    if a != b { failures += 1; print("FAIL (line \(line)): \(message): got \(a), expected \(b)") }
+}
+
+let defaults = UserDefaults.standard
+let key = NimbusTheme.defaultsKey
+let previousValue = defaults.object(forKey: key)
+let previousTheme = NimbusTheme.current
+defer {
+    if let previousValue {
+        defaults.set(previousValue, forKey: key)
+    } else {
+        defaults.removeObject(forKey: key)
+    }
+    NimbusTheme.select(previousTheme)
+}
+
+eq(NimbusTheme.defaultsKey, "NimbusPanelTheme", "defaults key")
+eq(NimbusTheme.minimalGlow.title, "Minimal Glow", "default title")
+check(NimbusTheme.raycast.palette.accent.light != NimbusTheme.minimalGlow.palette.accent.light, "accents differ")
+check(NimbusTheme.raycast.palette.radius != NimbusTheme.minimalGlow.palette.radius, "radii differ")
+
+defaults.removeObject(forKey: key)
+eq(NimbusTheme.resolved(), .minimalGlow, "missing key uses default")
+
+NimbusTheme.select(.raycast)
+eq(defaults.string(forKey: key), NimbusTheme.raycast.rawValue, "raycast written")
+eq(NimbusTheme.current, .raycast, "current after raycast")
+eq(NimbusTheme.current.palette.accent.light, NimbusTheme.raycast.palette.accent.light, "current tokens after raycast")
+eq(NB.radius, NimbusTheme.raycast.palette.radius, "NB tokens after raycast")
+
+NimbusTheme.select(.minimalGlow)
+eq(defaults.string(forKey: key), NimbusTheme.minimalGlow.rawValue, "minimal glow written")
+eq(NimbusTheme.current, .minimalGlow, "current after minimal glow")
+eq(NimbusTheme.current.palette.accent.light, NimbusTheme.minimalGlow.palette.accent.light, "current tokens after minimal glow")
+eq(NB.radius, NimbusTheme.minimalGlow.palette.radius, "NB tokens after minimal glow")
+
+print(failures == 0 ? "ALL OK" : "\(failures) FAILED")
+exit(failures == 0 ? 0 : 1)
