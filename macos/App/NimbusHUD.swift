@@ -93,6 +93,7 @@ final class HUDModel: ObservableObject {
     @Published var strategies: [Strategy] = []
     @Published var ipsetMode = "none"
     @Published var loginEnabled = false
+    @Published var theme = NimbusTheme.current
     @Published var versionTitle = "Версия"
     @Published var appVersion = ""
     @Published var canInstallUpdate = false
@@ -281,6 +282,12 @@ final class HUDModel: ObservableObject {
     }
 
     var autoTitle: String { testing && testIsSmart ? "Стоп" : "Авто" }
+
+    func selectTheme(_ theme: NimbusTheme) {
+        guard theme != self.theme else { return }
+        NimbusTheme.select(theme)
+        self.theme = theme
+    }
 
     func openSettings() {
         settingsReturn = page == .more ? .more : .main
@@ -746,6 +753,7 @@ struct NimbusHUDView: View {
         // sized from the reported height, so a window that is briefly taller (while a page grows or
         // shrinks) is just transparent below the panel and nothing gets cut or centered.
         panel
+            .id(model.theme)
             .fixedSize(horizontal: false, vertical: true)
             .background(
                 GeometryReader { geo in
@@ -1579,6 +1587,23 @@ struct SettingsPage: View {
                 .padding(.vertical, 8)
 
                 SectionLabel(title: "Приложение")
+                MenuRow(icon: "paintpalette", title: "Тема", value: model.theme.title) {
+                    ForEach(NimbusTheme.allCases, id: \.self) { theme in
+                        Button {
+                            model.selectTheme(theme)
+                        } label: {
+                            if model.theme == theme {
+                                Label(theme.title, systemImage: "checkmark")
+                            } else {
+                                Text(theme.title)
+                            }
+                        }
+                    }
+                    Divider()
+                    ForEach(NimbusTheme.upcoming, id: \.self) { name in
+                        Button("\(name) — скоро") {}.disabled(true)
+                    }
+                }
                 if model.canInstallUpdate || model.updating {
                     ActionRow(icon: "arrow.down.to.line", title: model.updating ? "Установка…" : model.versionTitle,
                               enabled: model.canInstallUpdate && !model.updating, action: model.installUpdate) {
