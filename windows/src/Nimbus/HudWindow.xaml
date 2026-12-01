@@ -770,14 +770,12 @@
                             <Button Style="{StaticResource Row}" Tag="sel" Click="FindAndApply_Click" IsEnabled="{Binding FindEnabled}" ToolTip="Найти и применить (Ctrl+F)">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE945;" />
-                                    <local:KeyCaps DockPanel.Dock="Right" Keys="Ctrl F" />
                                     <TextBlock Text="{Binding PickTitle}" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Button>
-                            <Button Style="{StaticResource Row}" Click="Settings_Click">
+                            <Button ToolTip="Настройки (Ctrl+,)" Style="{StaticResource Row}" Click="Settings_Click">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE713;" />
-                                    <local:KeyCaps DockPanel.Dock="Right" Keys="Ctrl ," />
                                     <TextBlock Text="Настройки" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Button>
@@ -812,7 +810,6 @@
                             <Border Style="{StaticResource InputBox}" Margin="10,8">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE721;" Foreground="{DynamicResource T3Brush}" Margin="0,0,8,0" />
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Click="Palette_Click"><local:KeyCaps Keys="Ctrl K" /></Button>
                                     <Grid>
                                         <TextBlock Text="Поиск действий…" Style="{StaticResource Placeholder}" Visibility="{Binding Text, ElementName=MoreSearch, Converter={StaticResource EmptyVis}}" />
                                         <TextBox x:Name="MoreSearch" Style="{StaticResource Field}" Text="{Binding MoreQuery, UpdateSourceTrigger=PropertyChanged}" TextChanged="MoreSearch_TextChanged" />
@@ -882,17 +879,15 @@
                             </Border>
 
                             <DockPanel Style="{StaticResource Section}" Tag="actions"><TextBlock Style="{StaticResource SectionText}" Text="Действия" /></DockPanel>
-                            <Button Style="{StaticResource Row}" Tag="sel" Click="FindAndApply_Click" IsEnabled="{Binding FindEnabled}" local:Search.Keywords="найти применить подобрать стратегию">
+                            <Button ToolTip="Ctrl+F" Style="{StaticResource Row}" Tag="sel" Click="FindAndApply_Click" IsEnabled="{Binding FindEnabled}" local:Search.Keywords="найти применить подобрать стратегию">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE945;" />
-                                    <local:KeyCaps DockPanel.Dock="Right" Keys="Ctrl F" />
                                     <TextBlock Text="{Binding FindTitle}" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Button>
-                            <Button Style="{StaticResource Row}" Click="TestStrategies_Click" IsEnabled="{Binding FullTestEnabled}" local:Search.Keywords="тест всех стратегий повторить">
+                            <Button ToolTip="Ctrl+T" Style="{StaticResource Row}" Click="TestStrategies_Click" IsEnabled="{Binding FullTestEnabled}" local:Search.Keywords="тест всех стратегий повторить">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE9D9;" />
-                                    <local:KeyCaps DockPanel.Dock="Right" Keys="Ctrl T" />
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding StrategyCountText}" Style="{StaticResource NumT3}" Margin="0,0,8,0" />
                                     <TextBlock Text="{Binding TestTitle}" VerticalAlignment="Center" />
                                 </DockPanel>
@@ -906,52 +901,46 @@
                                     </Grid>
                                 </DockPanel>
                             </Border>
-                            <Button Style="{StaticResource Row}" Click="UpdateLists_Click" IsEnabled="{Binding CanUpdateLists}" local:Search.Keywords="обновить списки">
+                            <Button ToolTip="Ctrl+U" Style="{StaticResource Row}" Click="UpdateLists_Click" IsEnabled="{Binding CanUpdateLists}" local:Search.Keywords="обновить списки">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE895;" />
-                                    <local:KeyCaps DockPanel.Dock="Right" Keys="Ctrl U" />
                                     <local:ArcSpinner DockPanel.Dock="Right" Margin="0,0,8,0" Visibility="{Binding UpdatingLists, Converter={StaticResource Vis}}" />
                                     <TextBlock Text="{Binding UpdateListsTitle}" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Button>
-                            <Button Style="{StaticResource Row}" Click="Restart_Click" IsEnabled="{Binding CanRestart}" Visibility="{Binding ShowRestart, Converter={StaticResource Vis}}" local:Search.Keywords="перезапустить движок restart">
+                            <Button ToolTip="Перезапустить движок (Ctrl+R)" Style="{StaticResource Row}" Click="Restart_Click" IsEnabled="{Binding CanRestart}" Visibility="{Binding ShowRestart, Converter={StaticResource Vis}}" local:Search.Keywords="перезапустить движок restart">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE7E8;" />
-                                    <local:KeyCaps DockPanel.Dock="Right" Keys="Ctrl R" />
                                     <TextBlock Text="Перезапустить движок" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Button>
 
                             <DockPanel Style="{StaticResource Section}" Tag="sections"><TextBlock Style="{StaticResource SectionText}" Text="Разделы" /></DockPanel>
-                            <Button Style="{StaticResource Row}" Click="Lists_Click" local:Search.Keywords="списки домены">
+                            <Button ToolTip="Списки (Ctrl+L)" Style="{StaticResource Row}" Click="Lists_Click" local:Search.Keywords="списки домены">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xEA37;" />
-                                    <local:KeyCaps DockPanel.Dock="Right" Keys="Ctrl L" />
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding ListsCountText}" Style="{StaticResource NumT3}" Margin="0,0,8,0" />
                                     <TextBlock Text="Списки" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Button>
-                            <Button Style="{StaticResource Row}" Click="Diagnostics_Click" local:Search.Keywords="диагностика проверка">
+                            <Button ToolTip="Диагностика (Ctrl+D)" Style="{StaticResource Row}" Click="Diagnostics_Click" local:Search.Keywords="диагностика проверка">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE9D2;" />
-                                    <local:KeyCaps DockPanel.Dock="Right" Keys="Ctrl D" />
                                     <Ellipse DockPanel.Dock="Right" Width="6" Height="6" Fill="{DynamicResource ErrBrush}" Margin="0,0,8,0" Visibility="{Binding DiagnosticsHaveFail, Converter={StaticResource Vis}}" />
                                     <Ellipse DockPanel.Dock="Right" Width="6" Height="6" Fill="{DynamicResource WarnBrush}" Margin="0,0,8,0" Visibility="{Binding DiagnosticsHaveWarn, Converter={StaticResource Vis}}" />
                                     <TextBlock Text="Диагностика" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Button>
-                            <Button Style="{StaticResource Row}" Click="Logs_Click" local:Search.Keywords="логи журнал">
+                            <Button ToolTip="Логи (Ctrl+J)" Style="{StaticResource Row}" Click="Logs_Click" local:Search.Keywords="логи журнал">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE756;" />
-                                    <local:KeyCaps DockPanel.Dock="Right" Keys="Ctrl J" />
                                     <TextBlock Text="Логи" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Button>
 
-                            <Button Style="{StaticResource Row}" Click="Settings_Click" local:Search.Keywords="настройки пресет автозапуск vpn">
+                            <Button ToolTip="Настройки (Ctrl+,)" Style="{StaticResource Row}" Click="Settings_Click" local:Search.Keywords="настройки пресет автозапуск vpn">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE713;" />
-                                    <local:KeyCaps DockPanel.Dock="Right" Keys="Ctrl ," />
                                     <TextBlock Text="Настройки" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Button>
@@ -1096,10 +1085,9 @@
                                     <TextBlock Text="GitHub" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Button>
-                            <Button Style="{StaticResource Row}" Click="Quit_Click">
+                            <Button ToolTip="Выйти из Nimbus (Ctrl+Q)" Style="{StaticResource Row}" Click="Quit_Click">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE711;" />
-                                    <local:KeyCaps DockPanel.Dock="Right" Keys="Ctrl Q" />
                                     <TextBlock Text="Выйти из Nimbus" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Button>
@@ -1143,7 +1131,6 @@
                             <Border Style="{StaticResource InputBox}" Margin="10,8">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE71C;" Foreground="{DynamicResource T3Brush}" Margin="0,0,8,0" />
-                                    <local:KeyCaps DockPanel.Dock="Right" Keys="/" />
                                     <TextBlock DockPanel.Dock="Right" Text="level:wrn+" Style="{StaticResource NumT3}" FontSize="11" Margin="0,0,8,0" Visibility="{Binding ShowLogHint, Converter={StaticResource Vis}}" />
                                     <Grid>
                                         <TextBlock Text="Фильтр" Style="{StaticResource Placeholder}" Visibility="{Binding Text, ElementName=LogFilter, Converter={StaticResource EmptyVis}}" />
@@ -1217,7 +1204,7 @@
                             <DockPanel Margin="10,8">
                                 <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Height="32" Margin="6,0,0,0" Content="Исключить" Click="AddExclude_Click" IsEnabled="{Binding CanSubmitList}" />
                                 <Button DockPanel.Dock="Right" Style="{StaticResource BtnPri}" Height="32" Margin="6,0,0,0" Click="AddBypass_Click" IsEnabled="{Binding CanSubmitList}">
-                                    <StackPanel Orientation="Horizontal"><TextBlock Text="Обход" Margin="0,0,6,0" VerticalAlignment="Center" /><local:KeyCaps Keys="⏎" OnAccent="True" /></StackPanel>
+                                    <TextBlock Text="Обход" VerticalAlignment="Center" />
                                 </Button>
                                 <Border Style="{StaticResource InputBox}">
                                     <Grid>
