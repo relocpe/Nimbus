@@ -152,50 +152,35 @@ internal static class Theme
     }
 }
 
-/// <summary>The Jump mark as WPF geometry (16-unit grid, scaled to any size, tinted by the theme brush).</summary>
+/// <summary>The solid N as WPF geometry (36-unit master grid, scaled to any size, tinted by the theme brush).</summary>
 internal static class MarkShape
 {
+    private static readonly System.Collections.Generic.Dictionary<MarkState, Geometry> Shapes = new();
+
+    public static Geometry For(MarkState state)
+    {
+        if (Shapes.TryGetValue(state, out var cached)) return cached;
+        var geometry = new StreamGeometry();
+        using (var ctx = geometry.Open())
+        {
+            foreach (var polygon in NMark.Polygons(state))
+            {
+                ctx.BeginFigure(new Point(polygon[0].X, polygon[0].Y), true, true);
+                for (var i = 1; i < polygon.Length; i++)
+                    ctx.LineTo(new Point(polygon[i].X, polygon[i].Y), false, false);
+            }
+        }
+        geometry.Freeze();
+        Shapes[state] = geometry;
+        return geometry;
+    }
+
     public static void Draw(DrawingContext dc, double size, Brush brush, MarkState state)
     {
         if (size <= 0) return;
-        var s = size / JumpMark.Size;
-        var radius = JumpMark.StemRadius * s;
-        dc.DrawRoundedRectangle(brush, null, new Rect(JumpMark.StemLeftX * s, JumpMark.StemLeftY * s, JumpMark.StemWidth * s, JumpMark.StemHeight * s), radius, radius);
-        dc.DrawRoundedRectangle(brush, null, new Rect(JumpMark.StemRightX * s, JumpMark.StemRightY * s, JumpMark.StemWidth * s, JumpMark.StemHeight * s), radius, radius);
-
-        if (state == MarkState.Off)
-        {
-            foreach (var (x, y) in JumpMark.OffDots)
-                dc.DrawRectangle(brush, null, new Rect(x * s, y * s, JumpMark.OffDot * s, JumpMark.OffDot * s));
-            return;
-        }
-
-        var thickness = JumpMark.StrokeWidth * s;
-        var pen = new Pen(brush, thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, DashCap = PenLineCap.Round };
-        if (state == MarkState.Checking)
-        {
-            // WPF dash lengths are multiples of the pen thickness; the SVG values are in user units.
-            var dashes = new double[JumpMark.ConnectingDash.Length];
-            for (var i = 0; i < dashes.Length; i++) dashes[i] = JumpMark.ConnectingDash[i] * s / thickness;
-            pen.DashStyle = new DashStyle(dashes, 0);
-        }
-        pen.Freeze();
-
-        Point Pt(double t)
-        {
-            var (x, y) = JumpMark.DiagonalPoint(t);
-            return new Point(x * s, y * s);
-        }
-        var startPt = Pt(0);
-        var endPt = Pt(1);
-        if (state == MarkState.Problem)
-        {
-            var mid = Pt(JumpMark.FailBreakEnd);
-            var shift = JumpMark.FailShift * s;
-            dc.DrawLine(pen, startPt, Pt(JumpMark.FailBreakStart));
-            dc.DrawLine(pen, new Point(mid.X - shift, mid.Y), new Point(endPt.X - shift, endPt.Y));
-        }
-        else
-            dc.DrawLine(pen, startPt, endPt);
+        var s = size / NMark.Size;
+        dc.PushTransform(new ScaleTransform(s, s));
+        dc.DrawGeometry(brush, null, For(state));
+        dc.Pop();
     }
 }

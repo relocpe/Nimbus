@@ -81,25 +81,54 @@ public class MarkTests
     [InlineData(true, MarkState.Off, "tray/black/nimbus-tray-off.ico")]
     [InlineData(false, MarkState.Problem, "tray/white/nimbus-tray-fail.ico")]
     [InlineData(true, MarkState.Problem, "tray/black/nimbus-tray-fail.ico")]
-    [InlineData(false, MarkState.Checking, "tray/white/nimbus-tray-connecting-static.ico")]
-    [InlineData(true, MarkState.Checking, "tray/black/nimbus-tray-connecting-static.ico")]
+    [InlineData(false, MarkState.Checking, "tray/white/nimbus-tray-on.ico")]
+    [InlineData(true, MarkState.Checking, "tray/black/nimbus-tray-on.ico")]
     public void ResourceNameFollowsTaskbarThemeAndState(bool light, MarkState state, string name) =>
         Assert.Equal(name, TrayIcons.ResourceName(light, state));
 
-    [Fact]
-    public void GeometryMatchesTheSixteenPixelSvg()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EveryStateHasAFourSizeIcon(bool light)
     {
-        var mid = JumpMark.DiagonalPoint(JumpMark.FailBreakStart);
-        Assert.Equal(7.356, mid.X, 3);
-        Assert.Equal(6.684, mid.Y, 3);
-        var broken = JumpMark.DiagonalPoint(JumpMark.FailBreakEnd);
-        Assert.Equal(7.076, broken.X - JumpMark.FailShift, 3);
-        Assert.Equal(8.564, broken.Y, 3);
-        Assert.Equal(9.100, JumpMark.DiagonalX2 - JumpMark.FailShift, 3);
-        Assert.Equal(12.700, JumpMark.DiagonalY2, 3);
-        Assert.Equal(5.233, JumpMark.ConnectingDash[0], 3);
-        Assert.Equal(2.093, JumpMark.ConnectingDash[1], 3);
-        Assert.Equal(4, JumpMark.OffDots.Length);
+        foreach (var state in Enum.GetValues<MarkState>())
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, TrayIcons.ResourceName(light, state));
+            var bytes = File.ReadAllBytes(path);
+            Assert.Equal(1, BitConverter.ToUInt16(bytes, 2));
+            var count = BitConverter.ToUInt16(bytes, 4);
+            var sizes = Enumerable.Range(0, count).Select(i => bytes[6 + 16 * i] == 0 ? 256 : bytes[6 + 16 * i]).OrderBy(x => x);
+            Assert.Equal(new[] { 16, 20, 24, 32 }, sizes);
+        }
+    }
+
+    [Fact]
+    public void GeometryMatchesTheV3Svg()
+    {
+        var on = NMark.Polygons(MarkState.On);
+        Assert.Equal(3, on.Count);
+        Assert.Equal(new[] { (6.0, 4.0), (11.0, 4.0), (30.0, 32.0), (25.0, 32.0) }, on[2]);
+        var off = NMark.Polygons(MarkState.Off);
+        Assert.Equal(5, off.Count);
+        Assert.Equal(15.0714, off[2][2].X, 4);
+        Assert.Equal(12.7857, off[3][0].X, 4);
+        Assert.Equal(20.9286, off[4][0].X, 4);
+        var fail = NMark.Polygons(MarkState.Problem);
+        Assert.Equal(4, fail.Count);
+        Assert.Equal(17.7857, fail[2][2].X, 4);
+        Assert.Equal(18.2143, fail[3][0].X, 4);
+        Assert.Equal(on, NMark.Polygons(MarkState.Checking));
+    }
+
+    [Fact]
+    public void MarkIsPointSymmetric()
+    {
+        foreach (var state in new[] { MarkState.On, MarkState.Off, MarkState.Problem })
+        {
+            var points = NMark.Polygons(state).SelectMany(p => p).ToList();
+            foreach (var (x, y) in points)
+                Assert.Contains(points, q => Math.Abs(q.X - (36 - x)) < 1e-9 && Math.Abs(q.Y - (36 - y)) < 1e-9);
+        }
     }
 
     [Fact]

@@ -9,7 +9,7 @@ using Nimbus.Core;
 namespace Nimbus;
 
 /// <summary>
-/// Notification-area glyph: the Jump mark in four still frames (on, off, fail, connecting-static).
+/// Notification-area glyph: the solid N in three still frames (on, off, fail; connecting shows on).
 /// White icons on a dark taskbar, black on a light one (<see cref="Theme.SystemUsesLightTheme"/>).
 /// Icons are loaded once from the embedded multi-size ICO resources and cached.
 /// </summary>

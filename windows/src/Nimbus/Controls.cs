@@ -186,7 +186,7 @@ internal sealed class SkeletonRow : DockPanel, IAmbient
     }
 }
 
-/// <summary>The Jump mark in the panel header: one still frame per state, tinted by the theme fill.</summary>
+/// <summary>The solid N in the panel header: one still frame per state, tinted by the theme fill.</summary>
 internal sealed class MarkView : FrameworkElement
 {
     public static readonly DependencyProperty StateProperty = DependencyProperty.Register(

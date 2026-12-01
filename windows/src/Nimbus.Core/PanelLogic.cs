@@ -141,7 +141,7 @@ public static class EngineClock
     }
 }
 
-/// <summary>Panel / tray glyph states of the Jump mark.</summary>
+/// <summary>Panel / tray glyph states of the N mark.</summary>
 public enum MarkState
 {
     Off,
@@ -151,8 +151,8 @@ public enum MarkState
 }
 
 /// <summary>
-/// Static Jump («Прыжок») tray icons: white on a dark taskbar, black on a light one
-/// (<c>SystemUsesLightTheme</c>). Connecting uses the still frame; motion will come later.
+/// Static solid N (r10 V3) tray icons: white on a dark taskbar, black on a light one
+/// (<c>SystemUsesLightTheme</c>). Connecting shows the «on» frame until the new motion lands.
 /// </summary>
 public static class TrayIcons
 {
@@ -161,34 +161,55 @@ public static class TrayIcons
 
     public static string FileName(MarkState state) => state switch
     {
-        MarkState.On => "nimbus-tray-on.ico",
+        MarkState.On or MarkState.Checking => "nimbus-tray-on.ico",
         MarkState.Problem => "nimbus-tray-fail.ico",
-        MarkState.Checking => "nimbus-tray-connecting-static.ico",
         _ => "nimbus-tray-off.ico",
     };
 }
 
 /// <summary>
-/// Geometry of the Jump mark on the 16-unit grid used by the 16 px tray SVGs
-/// (<c>win/svg/nimbus-tray-*.svg</c>). The panel header is drawn at this grid and scaled.
+/// Geometry of the solid N (r10 V3, <c>icon/v3/mac/nimbus-menubar-*.svg</c>) on the 36-unit master grid:
+/// two 4-wide stems 28 high, a 5-wide diagonal. Off = dashed diagonal, fail = diagonal broken in the middle.
+/// The panel header draws these polygons scaled and tinted by the theme.
 /// </summary>
-public static class JumpMark
+public static class NMark
 {
-    public const double Size = 16;
-    public const double StemLeftX = 1, StemLeftY = 1;
-    public const double StemRightX = 13, StemRightY = 4;
-    public const double StemWidth = 2, StemHeight = 11, StemRadius = 1;
-    public const double DiagonalX1 = 5.7, DiagonalY1 = 3.3, DiagonalX2 = 10.3, DiagonalY2 = 12.7;
-    public const double StrokeWidth = 2;
-    public const double FailBreakStart = 0.36, FailBreakEnd = 0.56, FailShift = 1.2;
-    public const double OffDot = 2;
-    public static readonly (double X, double Y)[] OffDots = { (6, 3), (7, 6), (9, 9), (10, 12) };
-    public static readonly double DiagonalLength = Math.Sqrt((DiagonalX2 - DiagonalX1) * (DiagonalX2 - DiagonalX1) + (DiagonalY2 - DiagonalY1) * (DiagonalY2 - DiagonalY1));
-    /// <summary>SVG stroke-dasharray for connecting-static: L/2, L/5, a speck, then a long gap.</summary>
-    public static readonly double[] ConnectingDash = { DiagonalLength * 0.5, DiagonalLength * 0.2, 0.01, 99 };
+    public const double Size = 36;
+    public const double Left = 6, Top = 4, Right = 30, Bottom = 32, Stem = 4, Diagonal = 5;
 
-    public static (double X, double Y) DiagonalPoint(double t) =>
-        (DiagonalX1 + (DiagonalX2 - DiagonalX1) * t, DiagonalY1 + (DiagonalY2 - DiagonalY1) * t);
+    private static readonly double Run = Right - Left - Diagonal;
+
+    /// <summary>Slice of the diagonal between rows y1 and y2 (both on the master grid).</summary>
+    public static (double X, double Y)[] DiagonalSlice(double y1, double y2)
+    {
+        double X(double y) => Left + (y - Top) * Run / (Bottom - Top);
+        return new[] { (X(y1), y1), (X(y1) + Diagonal, y1), (X(y2) + Diagonal, y2), (X(y2), y2) };
+    }
+
+    public static IReadOnlyList<(double X, double Y)[]> Polygons(MarkState state)
+    {
+        var shapes = new List<(double X, double Y)[]>
+        {
+            new[] { (Left, Top), (Left + Stem, Top), (Left + Stem, Bottom), (Left, Bottom) },
+            new[] { (Right - Stem, Top), (Right, Top), (Right, Bottom), (Right - Stem, Bottom) },
+        };
+        switch (state)
+        {
+            case MarkState.Off:
+                shapes.Add(DiagonalSlice(Top, 10));
+                shapes.Add(DiagonalSlice(14, 22));
+                shapes.Add(DiagonalSlice(26, Bottom));
+                break;
+            case MarkState.Problem:
+                shapes.Add(DiagonalSlice(Top, 14));
+                shapes.Add(DiagonalSlice(22, Bottom));
+                break;
+            default:
+                shapes.Add(DiagonalSlice(Top, Bottom));
+                break;
+        }
+        return shapes;
+    }
 }
 
 /// <summary>Critically damped spring (no overshoot), the same motion the Mac glyph uses.</summary>
