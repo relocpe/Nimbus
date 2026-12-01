@@ -826,7 +826,8 @@ struct NimbusHUDView: View {
         switch model.page {
         case .main:
             if model.theme == .raycast { RaycastMainPage(model: model) } else { MainPage(model: model) }
-        case .more: MorePage(model: model)
+        case .more:
+            if model.theme == .raycast { MorePage(model: model) } else { GlowMorePage(model: model) }
         case .settings: SettingsPage(model: model)
         case .logs: LogsPage(model: model)
         case .lists: ListsPage(model: model)
@@ -1572,6 +1573,173 @@ struct InlineLatency: View {
         .padding(.horizontal, 16)
         .frame(height: 32)
         .animation(Motion.smooth, value: fraction)
+    }
+}
+
+struct GlowMorePage: View {
+    @ObservedObject var model: HUDModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Text("Ещё")
+                .font(.system(size: 22, weight: .semibold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 16)
+                .reveal(0)
+            Hairline()
+            VStack(spacing: 0) {
+                GlowRow(icon: "scope", title: model.findTitle, detail: "Подобрать стратегию сейчас", keys: ["⌘", "F"],
+                        enabled: model.findEnabled, action: model.findAndApply)
+                    .reveal(1)
+                Hairline()
+                GlowRow(icon: "flask", title: model.testTitle, detail: "Сравнить по задержке", keys: ["⌘", "T"],
+                        enabled: model.fullTestEnabled, action: model.testStrategies)
+                    .reveal(2)
+                if model.hasTestPanel {
+                    TestPanel(model: model)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .transition(.textSwap)
+                } else if !model.testing {
+                    PanelInput(placeholder: "Доп. домен для проверки", text: $model.extraHost, icon: "globe", mono: true)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                }
+                Hairline()
+                GlowRow(icon: "list.bullet", title: "Списки", detail: "Какие сайты идут через обход", keys: ["⌘", "L"], action: model.openLists)
+                    .reveal(3)
+                Hairline()
+                GlowRow(icon: "waveform.path.ecg", title: "Диагностика", detail: "Проверить сеть и службы", keys: ["⌘", "D"], action: model.openDiagnostics)
+                    .reveal(4)
+                Hairline()
+                VStack(spacing: 0) {
+                    ActionRow(icon: "arrow.triangle.2.circlepath", title: model.updatingLists ? "Обновление списков…" : "Обновить списки",
+                              enabled: model.canUpdateLists, action: model.updateLists) {
+                        if model.updatingLists { ArcSpinner() }
+                        Keycap("⌘", "U")
+                    }
+                    if model.running {
+                        ActionRow(icon: "power", title: "Перезапустить движок", enabled: !model.busy, action: model.restartService) {
+                            Keycap("⌘", "R")
+                        }
+                    }
+                    ActionRow(icon: "terminal", title: "Логи", action: model.openLogs) {
+                        Keycap("⌘", "J")
+                    }
+                    ActionRow(icon: "gearshape", title: "Настройки", action: { model.openSettings() }) {
+                        Keycap("⌘", ",")
+                    }
+                }
+                .padding(.vertical, 6)
+                .reveal(5)
+            }
+            .animation(Motion.smooth, value: model.hasTestPanel)
+            footer
+        }
+    }
+
+    private var header: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                MarkView(state: model.phase, size: 16, color: NB.t1)
+                    .frame(width: 28, height: 28)
+                    .background(NB.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(NB.line, lineWidth: 1))
+                Text("Nimbus").font(.system(size: 13, weight: .semibold))
+                Text("Дополнительно").font(.system(size: 11)).foregroundStyle(NB.t3)
+                Spacer(minLength: 8)
+                Button {
+                    withAnimation(Motion.smooth) { model.goBack() }
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(NB.t2)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Назад (esc)")
+            }
+            .padding(.leading, 12)
+            .padding(.trailing, 8)
+            .frame(height: 56)
+            Hairline()
+        }
+    }
+
+    private var footer: some View {
+        VStack(spacing: 0) {
+            Hairline()
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.strategyName)
+                        .font(NB.mono(13, weight: .medium))
+                        .foregroundStyle(NB.t1)
+                        .lineLimit(1)
+                    Text(model.strategyHint)
+                        .font(.system(size: 12))
+                        .foregroundStyle(NB.t3)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Text("Выбрать")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(NB.t1)
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
+                    .background(NB.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(NB.line2, lineWidth: 1))
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(NB.t3)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(NB.raised)
+            .overlay { StrategyMenu(model: model) }
+        }
+    }
+}
+
+struct GlowRow: View {
+    let icon: String
+    let title: String
+    let detail: String
+    let keys: [String]
+    var enabled = true
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: icon)
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundStyle(NB.t2)
+                    .frame(width: 20, height: 20)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 14)).foregroundStyle(NB.t1).lineLimit(1)
+                    Text(detail).font(.system(size: 12)).foregroundStyle(NB.t3).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Keycap(keys: keys)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(hovering ? NB.sel : Color.clear)
+            .overlay(alignment: .leading) {
+                Rectangle().fill(NB.accent).frame(width: 2).opacity(hovering ? 1 : 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.45)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.08), value: hovering)
     }
 }
 
