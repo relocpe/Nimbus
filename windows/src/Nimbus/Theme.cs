@@ -75,24 +75,26 @@ internal static class Theme
         Set(resources, "KbdBrush", light ? Hex(0xEDEDEF) : Hex(0x1F1F21));
         Set(resources, "T1Brush", light ? Hex(0x101012) : Hex(0xEDEDEE));
         Set(resources, "T2Brush", light ? Hex(0x55555B) : Hex(0xA3A3A8));
-        Set(resources, "T3Brush", light ? Hex(0x66666D) : Hex(0x8C8C92));
+        Set(resources, "T3Brush", light ? Hex(0x62626A) : Hex(0x8C8C92));
         Set(resources, "AccentBrush", light ? Hex(0x0A7C8C) : Hex(0x37C8D8));
         Set(resources, "AccentSoftBrush", light ? Hex(0x0A7C8C, 0.12) : Hex(0x37C8D8, 0.14));
-        Set(resources, "AccentTextBrush", light ? Hex(0x0A7C8C) : Hex(0x9BE6F0));
-        Set(resources, "WarnBrush", light ? Hex(0xC9801A) : Hex(0xE2A33E));
-        Set(resources, "ErrBrush", light ? Hex(0xFF3B30) : Hex(0xFF453A));
-        Set(resources, "ErrSoftBrush", light ? Hex(0xFF3B30, 0.08) : Hex(0xFF453A, 0.10));
+        // accent text sits on accent-soft fills too («Подобрать» in a problem): darker teal keeps it at AA
+        Set(resources, "AccentTextBrush", light ? Hex(0x066A78) : Hex(0x9BE6F0));
+        // r10 contrast: light amber and red were 3.1 and 3.4 on the panel, now ≥ 5.4
+        Set(resources, "WarnBrush", light ? Hex(0x8A5300) : Hex(0xE2A33E));
+        Set(resources, "ErrBrush", light ? Hex(0xC42B1C) : Hex(0xFF453A));
+        Set(resources, "ErrSoftBrush", light ? Hex(0xC42B1C, 0.08) : Hex(0xFF453A, 0.10));
         Set(resources, "ScrimBrush", light ? Hex(0xFBFBFB, 0.55) : Hex(0x040506, 0.55));
         Set(resources, "KnobBrush", Colors.White);
         resources["ShadowOpacity"] = light ? 0.20 : 0.50;
-        // switch as in the mock-up: off = dark track, grey ring and knob; on = accent track and a dark knob
-        Set(resources, "SwitchOffTrackBrush", light ? Hex(0xD9D9DC) : Hex(0x2A2A2D));
-        Set(resources, "SwitchOffRingBrush", light ? Hex(0x8A8A91) : Hex(0x6E6E74));
-        Set(resources, "SwitchOffKnobBrush", light ? Hex(0x66666D) : Hex(0xA3A3A8));
+        // switch (r10): off = solid grey track (≥ 3:1 on the panel) with a white knob; on = accent track and a dark knob
+        Set(resources, "SwitchOffTrackBrush", light ? Hex(0x8E8E93) : Hex(0x65656B));
+        Set(resources, "SwitchOffRingBrush", light ? Hex(0x8E8E93) : Hex(0x65656B));
+        Set(resources, "SwitchOffKnobBrush", Colors.White);
         Set(resources, "SwitchOnKnobBrush", light ? Colors.White : Hex(0x04161A));
         // glow: static drop shadows on small elements only (status dot, switch, meter bars, active row edge)
         resources["GlowAccent"] = Glow(light ? Hex(0x0A7C8C) : Hex(0x37C8D8), light ? 5 : 9, light ? 0.32 : 0.70, light ? 1 : 0);
-        resources["GlowWarn"] = Glow(light ? Hex(0xC9801A) : Hex(0xE2A33E), light ? 5 : 9, light ? 0.32 : 0.70, light ? 1 : 0);
+        resources["GlowWarn"] = Glow(light ? Hex(0x8A5300) : Hex(0xE2A33E), light ? 5 : 9, light ? 0.32 : 0.70, light ? 1 : 0);
     }
 
     /// <summary>Raycast, Windows variant (1-raycast-full/panel.html, .win): Fluent greys, system blue accent, 8 px corners.</summary>
