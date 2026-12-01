@@ -22,6 +22,7 @@
         <local:InverseVisibilityConverter x:Key="NotVis" />
         <local:HealthBrushConverter x:Key="HealthBrush" />
         <local:PhaseBrushConverter x:Key="PhaseBrush" />
+        <local:GlowEffectConverter x:Key="GlowEffect" />
         <local:EmptyToVisibilityConverter x:Key="EmptyVis" />
 
         <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
@@ -143,14 +144,20 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Root" Background="Transparent" CornerRadius="{DynamicResource RowCornerRadius}" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter VerticalAlignment="Center" />
-                        </Border>
+                        <Grid>
+                            <Border x:Name="Root" Background="Transparent" CornerRadius="{DynamicResource RowCornerRadius}" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter VerticalAlignment="Center" />
+                            </Border>
+                            <!-- active-row edge; glows in Minimal Glow only -->
+                            <Border x:Name="Edge" Width="3" Height="16" CornerRadius="1.5" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                    Background="{DynamicResource AccentBrush}" Effect="{DynamicResource GlowAccent}" Visibility="Collapsed" IsHitTestVisible="False" />
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Root" Property="Background" Value="{DynamicResource HoverBrush}" />
                             </Trigger>
                             <Trigger Property="Tag" Value="sel">
+                                <Setter TargetName="Edge" Property="Visibility" Value="Visible" />
                                 <Setter TargetName="Root" Property="Background" Value="{DynamicResource SelBrush}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
@@ -235,15 +242,15 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Track" CornerRadius="9" Background="{DynamicResource Line2Brush}">
-                            <Ellipse x:Name="Knob" Width="14" Height="14" Fill="White" HorizontalAlignment="Left" Margin="2,0">
-                                <Ellipse.RenderTransform>
-                                    <TranslateTransform x:Name="KnobShift" X="0" />
-                                </Ellipse.RenderTransform>
-                                <Ellipse.Effect>
-                                    <DropShadowEffect BlurRadius="2" ShadowDepth="1" Opacity="0.3" Direction="270" />
-                                </Ellipse.Effect>
-                            </Ellipse>
+                        <Border x:Name="Track" CornerRadius="9" Background="{DynamicResource SwitchOffTrackBrush}">
+                            <Grid>
+                                <Border x:Name="Ring" CornerRadius="9" BorderThickness="1" BorderBrush="{DynamicResource SwitchOffRingBrush}" IsHitTestVisible="False" />
+                                <Ellipse x:Name="Knob" Width="14" Height="14" Fill="{DynamicResource SwitchOffKnobBrush}" HorizontalAlignment="Left" Margin="2,0">
+                                    <Ellipse.RenderTransform>
+                                        <TranslateTransform x:Name="KnobShift" X="0" />
+                                    </Ellipse.RenderTransform>
+                                </Ellipse>
+                            </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="Tag">
@@ -251,6 +258,9 @@
                                     <sys:Boolean>True</sys:Boolean>
                                 </Trigger.Value>
                                 <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Track" Property="Effect" Value="{DynamicResource GlowAccent}" />
+                                <Setter TargetName="Ring" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="Knob" Property="Fill" Value="{DynamicResource SwitchOnKnobBrush}" />
                                 <Trigger.EnterActions>
                                     <BeginStoryboard>
                                         <Storyboard>
@@ -512,7 +522,7 @@
                             <DockPanel Margin="16,14">
                                 <Grid DockPanel.Dock="Left" Width="18" Height="18" Margin="0,0,12,0" VerticalAlignment="Center">
                                     <Ellipse Width="18" Height="18" Fill="{Binding Phase, Converter={StaticResource PhaseBrush}}" Opacity="0.28" />
-                                    <Ellipse Width="8" Height="8" Fill="{Binding Phase, Converter={StaticResource PhaseBrush}}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <Ellipse Width="8" Height="8" Fill="{Binding Phase, Converter={StaticResource PhaseBrush}}" Effect="{Binding Phase, Converter={StaticResource GlowEffect}, ConverterParameter=phase}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Grid>
                                 <StackPanel VerticalAlignment="Center">
                                     <local:SwapText Text="{Binding HeroTitle}" Height="24" TextElement.FontSize="18" TextElement.FontWeight="SemiBold" />
@@ -537,7 +547,7 @@
                                 </DockPanel>
                                 <Grid Height="3" Margin="0,6,0,0">
                                     <Border CornerRadius="1.5" Background="{DynamicResource Line2Brush}" />
-                                    <Border CornerRadius="1.5" Background="{Binding Discord, Converter={StaticResource HealthBrush}}" RenderTransformOrigin="0,0.5">
+                                    <Border CornerRadius="1.5" Background="{Binding Discord, Converter={StaticResource HealthBrush}}" Effect="{Binding Discord, Converter={StaticResource GlowEffect}, ConverterParameter=health}" RenderTransformOrigin="0,0.5">
                                         <Border.RenderTransform><ScaleTransform ScaleX="{Binding DiscordMeter}" /></Border.RenderTransform>
                                     </Border>
                                 </Grid>
@@ -550,7 +560,7 @@
                                 </DockPanel>
                                 <Grid Height="3" Margin="0,6,0,0">
                                     <Border CornerRadius="1.5" Background="{DynamicResource Line2Brush}" />
-                                    <Border CornerRadius="1.5" Background="{Binding YouTube, Converter={StaticResource HealthBrush}}" RenderTransformOrigin="0,0.5">
+                                    <Border CornerRadius="1.5" Background="{Binding YouTube, Converter={StaticResource HealthBrush}}" Effect="{Binding YouTube, Converter={StaticResource GlowEffect}, ConverterParameter=health}" RenderTransformOrigin="0,0.5">
                                         <Border.RenderTransform><ScaleTransform ScaleX="{Binding YouTubeMeter}" /></Border.RenderTransform>
                                     </Border>
                                 </Grid>
@@ -565,7 +575,7 @@
                             </Button>
                             <Border Margin="10,8,10,4" Padding="0" CornerRadius="8" Background="{DynamicResource SelBrush}">
                                 <DockPanel>
-                                    <Border DockPanel.Dock="Left" Width="2" Background="{DynamicResource AccentBrush}" CornerRadius="1" Margin="10,10,0,10" />
+                                    <Border DockPanel.Dock="Left" Width="2" Background="{DynamicResource AccentBrush}" Effect="{DynamicResource GlowAccent}" CornerRadius="1" Margin="10,10,0,10" />
                                     <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="{Binding AutoTitle}" Click="FindAndApply_Click" IsEnabled="{Binding FindEnabled}" Margin="8,10,10,10" VerticalAlignment="Center" ToolTip="Найти и применить (Ctrl+F)" />
                                     <Button x:Name="StrategyRow" Style="{StaticResource Plain}" Click="StrategyRow_Click" IsEnabled="{Binding NotBusy}" HorizontalContentAlignment="Left" Margin="12,8,0,8">
                                         <StackPanel>

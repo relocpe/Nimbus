@@ -125,6 +125,8 @@ internal sealed class HudModel : INotifyPropertyChanged
     public string IpsetMode { get => ipsetMode; set { if (Set(ref ipsetMode, value)) Raise(nameof(IpsetTitle)); } }
     public string GameFilterMode { get => gameFilterMode; set { if (Set(ref gameFilterMode, value)) Raise(nameof(GameFilterTitle)); } }
     public string ThemeId { get => themeId; set { if (Set(ref themeId, value)) Raise(nameof(ThemeTitle)); } }
+    /// <summary>The theme resources were replaced: re-run the converters that hand out theme brushes and effects.</summary>
+    public void ThemeApplied() => Raise(nameof(Phase), nameof(Discord), nameof(YouTube));
     public string ThemeTitle => PanelThemes.Title(themeId);
     public bool LoginEnabled { get => loginEnabled; set => Set(ref loginEnabled, value); }
     public string VersionTitle { get => versionTitle; set { if (Set(ref versionTitle, value)) Raise(nameof(UpdateRowTitle), nameof(FooterVersion)); } }

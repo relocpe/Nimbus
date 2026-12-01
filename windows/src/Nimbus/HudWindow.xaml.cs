@@ -301,6 +301,7 @@ internal partial class HudWindow : Window
 
     public void RefreshThemeBrushes()
     {
+        model.ThemeApplied();
         ClipPanel();
         ApplyWindowShape();
         foreach (var element in new FrameworkElement[] { Chart })
@@ -901,6 +902,20 @@ internal sealed class HealthBrushConverter : IValueConverter
             _ => "T3Brush",
         };
         return Application.Current.TryFindResource(key) ?? Brushes.Gray;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>Phase or service health → the static glow effect of the current theme (none in Raycast, or when off).</summary>
+internal sealed class GlowEffectConverter : IValueConverter
+{
+    public object? Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        var key = parameter as string == "phase"
+            ? value is MarkState.Problem ? "GlowWarn" : value is MarkState.On ? "GlowAccent" : null
+            : value is ServiceHealth.Bad ? "GlowWarn" : value is ServiceHealth.Ok ? "GlowAccent" : null;
+        return key is null ? null : Application.Current.TryFindResource(key);
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();

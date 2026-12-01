@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using Microsoft.Win32;
 using Nimbus.Core;
 
@@ -37,6 +38,11 @@ internal static class Theme
     /// <summary>Id of the theme the resources were last filled for, see <see cref="PanelThemes"/>.</summary>
     public static string Current { get; private set; } = PanelThemes.Default;
 
+    /// <summary>Raised after the resources were refilled, for controls that build their look in code.</summary>
+    public static event Action? Changed;
+
+    public static bool IsRaycast => Current == PanelThemes.Raycast;
+
     public static double PanelRadius => PanelThemes.PanelRadius(Current);
 
     /// <summary>Fills the shared brush keys for the theme and the light/dark variant. Swapping values in place re-skins every DynamicResource.</summary>
@@ -47,6 +53,8 @@ internal static class Theme
         if (Current == PanelThemes.Raycast) ApplyRaycast(resources, light);
         else ApplyMinimalGlow(resources, light);
         resources["PanelCornerRadius"] = new CornerRadius(PanelRadius);
+        resources["IsRaycast"] = Current == PanelThemes.Raycast;
+        Changed?.Invoke();
         resources["RowCornerRadius"] = new CornerRadius(PanelThemes.RowRadius(Current));
         resources["IsLightTheme"] = light;
     }
@@ -77,6 +85,14 @@ internal static class Theme
         Set(resources, "ScrimBrush", light ? Hex(0xFBFBFB, 0.55) : Hex(0x040506, 0.55));
         Set(resources, "KnobBrush", Colors.White);
         resources["ShadowOpacity"] = light ? 0.20 : 0.50;
+        // switch as in the mock-up: off = dark track, grey ring and knob; on = accent track and a dark knob
+        Set(resources, "SwitchOffTrackBrush", light ? Hex(0xD9D9DC) : Hex(0x2A2A2D));
+        Set(resources, "SwitchOffRingBrush", light ? Hex(0x8A8A91) : Hex(0x6E6E74));
+        Set(resources, "SwitchOffKnobBrush", light ? Hex(0x66666D) : Hex(0xA3A3A8));
+        Set(resources, "SwitchOnKnobBrush", light ? Colors.White : Hex(0x04161A));
+        // glow: static drop shadows on small elements only (status dot, switch, meter bars, active row edge)
+        resources["GlowAccent"] = Glow(light ? Hex(0x0A7C8C) : Hex(0x37C8D8), light ? 5 : 9, light ? 0.32 : 0.70, light ? 1 : 0);
+        resources["GlowWarn"] = Glow(light ? Hex(0xC9801A) : Hex(0xE2A33E), light ? 5 : 9, light ? 0.32 : 0.70, light ? 1 : 0);
     }
 
     /// <summary>Raycast, Windows variant (1-raycast-full/panel.html, .win): Fluent greys, system blue accent, 8 px corners.</summary>
@@ -103,6 +119,21 @@ internal static class Theme
         Set(resources, "ScrimBrush", light ? Hex(0xF9F9F9, 0.60) : Hex(0x1C1C1C, 0.60));
         Set(resources, "KnobBrush", Colors.White);
         resources["ShadowOpacity"] = light ? 0.14 : 0.45;
+        // WinUI toggle: off = outlined ring with a grey knob; on = accent track and a knob in the on-accent colour
+        Set(resources, "SwitchOffTrackBrush", Colors.Transparent);
+        Set(resources, "SwitchOffRingBrush", light ? Hex(0x7A7A7A) : Hex(0xA0A0A0));
+        Set(resources, "SwitchOffKnobBrush", light ? Hex(0x7A7A7A) : Hex(0xA0A0A0));
+        Set(resources, "SwitchOnKnobBrush", light ? Colors.White : Colors.Black);
+        // no glow in Raycast
+        resources["GlowAccent"] = null;
+        resources["GlowWarn"] = null;
+    }
+
+    private static DropShadowEffect Glow(Color color, double blur, double opacity, double depth)
+    {
+        var effect = new DropShadowEffect { Color = color, BlurRadius = blur, ShadowDepth = depth, Direction = 270, Opacity = opacity, RenderingBias = RenderingBias.Performance };
+        effect.Freeze();
+        return effect;
     }
 
     private static void Set(ResourceDictionary resources, string key, Color color)
