@@ -526,11 +526,22 @@ internal sealed class KeyCaps : StackPanel
     {
         Orientation = Orientation.Horizontal;
         VerticalAlignment = VerticalAlignment.Center;
+        Loaded += (_, _) => { Theme.Changed += Build; Build(); };
+        Unloaded += (_, _) => Theme.Changed -= Build;
     }
 
     private void Build()
     {
         Children.Clear();
+        if (Theme.IsRaycast)
+        {
+            // Raycast on Windows prints the shortcut as plain text ("Ctrl+F"), not as key badges
+            var plain = new TextBlock { Text = string.Join("+", (Keys ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+            if (OnAccent) plain.Foreground = Brushes.White;
+            else plain.SetResourceReference(TextBlock.ForegroundProperty, "T3Brush");
+            Children.Add(plain);
+            return;
+        }
         foreach (var key in (Keys ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
             var text = new TextBlock

@@ -288,7 +288,7 @@ internal partial class HudWindow : Window
         if (!IsLoaded || Root.ActualWidth <= 0 || Root.ActualHeight <= 0) return;
         var height = Math.Min(ActualHeight, Root.ActualHeight + 2 * ShadowMargin);
         var top = Root.VerticalAlignment == VerticalAlignment.Top ? 0 : ActualHeight - height;
-        Backdrop.SetShape(this, new Rect(0, top, ActualWidth, height), ShadowMargin + 8, ref shape);
+        Backdrop.SetShape(this, new Rect(0, top, ActualWidth, height), ShadowMargin + Theme.PanelRadius, ref shape);
     }
 
     private void ClipPanel()
@@ -296,11 +296,14 @@ internal partial class HudWindow : Window
         var w = PanelClip.ActualWidth;
         var h = PanelClip.ActualHeight;
         if (w <= 0 || h <= 0) return;
-        PanelClip.Clip = new RectangleGeometry(new Rect(0, 0, w, h), 8, 8);
+        PanelClip.Clip = new RectangleGeometry(new Rect(0, 0, w, h), Theme.PanelRadius, Theme.PanelRadius);
     }
 
     public void RefreshThemeBrushes()
     {
+        model.ThemeApplied();
+        ClipPanel();
+        ApplyWindowShape();
         foreach (var element in new FrameworkElement[] { Chart })
             element.InvalidateVisual();
     }
@@ -326,7 +329,7 @@ internal partial class HudWindow : Window
         HudPage.Lists => ListsRows,
         HudPage.Editor => EditorRows,
         HudPage.Diagnostics => DiagnosticsRows,
-        _ => MainRows,
+        _ => model.IsRaycast ? RaycastRows : MainRows,
     };
 
     private void MorphToPage(HudPage page)
@@ -746,6 +749,27 @@ internal partial class HudWindow : Window
         ShowMenu((Button)sender, menu);
     }
 
+    private void ThemeRow_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu();
+        foreach (var theme in PanelThemes.Items)
+        {
+            var item = new MenuItem
+            {
+                Header = theme.Label,
+                IsChecked = theme.Enabled && model.ThemeId == theme.Id,
+                IsEnabled = theme.Enabled,
+            };
+            if (theme.Enabled)
+            {
+                var id = theme.Id;
+                item.Click += (_, _) => model.SelectTheme(id);
+            }
+            menu.Items.Add(item);
+        }
+        ShowMenu((Button)sender, menu);
+    }
+
     // ---------------- buttons ----------------
 
     private void ToggleService_Click(object sender, RoutedEventArgs e) => model.PerformToggle();
@@ -878,6 +902,20 @@ internal sealed class HealthBrushConverter : IValueConverter
             _ => "T3Brush",
         };
         return Application.Current.TryFindResource(key) ?? Brushes.Gray;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>Phase or service health → the static glow effect of the current theme (none in Raycast, or when off).</summary>
+internal sealed class GlowEffectConverter : IValueConverter
+{
+    public object? Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        var key = parameter as string == "phase"
+            ? value is MarkState.Problem ? "GlowWarn" : value is MarkState.On ? "GlowAccent" : null
+            : value is ServiceHealth.Bad ? "GlowWarn" : value is ServiceHealth.Ok ? "GlowAccent" : null;
+        return key is null ? null : Application.Current.TryFindResource(key);
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
