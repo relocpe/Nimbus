@@ -812,7 +812,7 @@ struct NimbusHUDView: View {
             }
         )
         .clipShape(RoundedRectangle(cornerRadius: NB.radius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: NB.radius, style: .continuous).strokeBorder(NB.line2, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: NB.radius, style: .continuous).strokeBorder(NB.edge, lineWidth: 1))
         .background(ShapeShadow(cornerRadius: NB.radius, layers: [
             .init(opacity: 0.28, radius: 16, y: 10),
             .init(opacity: 0.12, radius: 3, y: 1),
