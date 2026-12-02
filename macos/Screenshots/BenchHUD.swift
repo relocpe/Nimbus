@@ -63,7 +63,7 @@ struct BenchHUD {
         model.engineStarted = Date().addingTimeInterval(-8076)
         model.networkInterface = "en0"
         model.networkAddress = "192.168.1.24"
-        model.versionTitle = "Версия 1.7.0"
+        model.versionTitle = "Версия 1.7.1"
 
         let controller = HUDController(model: model)
         guard let screen = NSScreen.main else { print("no screen"); exit(1) }
