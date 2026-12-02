@@ -93,7 +93,7 @@ internal static class Screens
                 m.EditorTitle = "Основные";
                 m.EditorOriginal = "# Discord\ndiscord.com\ndiscord.gg\n# YouTube\nyoutube.com\ngooglevideo.com\n";
                 m.EditorText = m.EditorOriginal + "example.org\n";
-                m.CaretText = "Ln 7, Col 12";
+                m.CaretText = "Строка 7, столбец 12";
             });
             Shoot(dir, $"{theme}-09-diagnostics", strategies, m =>
             {
@@ -120,6 +120,19 @@ internal static class Screens
                 m.Notice = "winws не запустился.\n\nerror opening filter: access denied";
                 m.NoticeError = true;
             });
+            Shoot(dir, $"{theme}-12-settings", strategies, m => { On(m); m.Page = HudPage.Settings; });
+            Shoot(dir, $"{theme}-13-settings-any", strategies, m => { On(m); m.IpsetMode = IpsetModes.Any; m.AutoPauseVpn = true; m.Page = HudPage.Settings; });
+        }
+        // the Raycast theme: main page in its three states and settings
+        foreach (var light in new[] { false, true })
+        {
+            Theme.Apply(app.Resources, light, PanelThemes.Raycast);
+            var theme = (light ? "light" : "dark") + "-raycast";
+            void Raycast(HudModel m) => m.ThemeId = PanelThemes.Raycast;
+            Shoot(dir, $"{theme}-01-main", strategies, m => { Raycast(m); On(m); });
+            Shoot(dir, $"{theme}-02-main-problem", strategies, m => { Raycast(m); On(m); m.YouTube = ServiceHealth.Bad; m.YouTubeMs = null; });
+            Shoot(dir, $"{theme}-03-main-off", strategies, Raycast);
+            Shoot(dir, $"{theme}-12-settings", strategies, m => { Raycast(m); On(m); m.Page = HudPage.Settings; });
         }
         return 0;
     }

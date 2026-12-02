@@ -139,9 +139,19 @@ public static class EngineClock
         var s = Math.Max(0, (long)elapsed.TotalSeconds);
         return s < 60 ? $"проверено {s} с назад" : $"проверено {s / 60} мин назад";
     }
+
+    /// <summary>Uptime under the switch: "Работает меньше минуты" / "Работает 14 мин" / "Работает 2 ч 14 мин" / "Работает 3 д 5 ч".</summary>
+    public static string Uptime(TimeSpan elapsed)
+    {
+        var m = Math.Max(0, (long)elapsed.TotalMinutes);
+        if (m < 1) return "Работает меньше минуты";
+        if (m < 60) return $"Работает {m} мин";
+        if (m < 24 * 60) return $"Работает {m / 60} ч {m % 60} мин";
+        return $"Работает {m / 1440} д {m / 60 % 24} ч";
+    }
 }
 
-/// <summary>Panel / tray glyph states of the Jump mark.</summary>
+/// <summary>Panel / tray glyph states of the N mark.</summary>
 public enum MarkState
 {
     Off,
@@ -151,13 +161,25 @@ public enum MarkState
 }
 
 /// <summary>
-/// Static Jump («Прыжок») tray icons: white on a dark taskbar, black on a light one
-/// (<c>SystemUsesLightTheme</c>). Connecting uses the still frame; motion will come later.
+/// Solid N (r10 V3) tray icons: white on a dark taskbar, black on a light one (<c>SystemUsesLightTheme</c>).
+/// Connecting is the «Челнок» loop (16 frames) or its still frame (diagonal at half alpha).
 /// </summary>
 public static class TrayIcons
 {
+    public const int ConnectingFrames = 16;
+
+    private static string Folder(bool systemUsesLightTheme) => "tray/" + (systemUsesLightTheme ? "black" : "white") + "/";
+
+    /// <summary>Still icon of a state; connecting is the still «подключается» frame.</summary>
     public static string ResourceName(bool systemUsesLightTheme, MarkState state) =>
-        "tray/" + (systemUsesLightTheme ? "black" : "white") + "/" + FileName(state);
+        Folder(systemUsesLightTheme) + FileName(state);
+
+    /// <summary>One frame of the connecting loop, 0…15.</summary>
+    public static string FrameName(bool systemUsesLightTheme, int frame) =>
+        Folder(systemUsesLightTheme) + $"nimbus-tray-connecting-{frame:00}.ico";
+
+    public static string ResourceName(bool systemUsesLightTheme, TrayFrame frame) =>
+        frame.Frame >= 0 ? FrameName(systemUsesLightTheme, frame.Frame) : ResourceName(systemUsesLightTheme, frame.State);
 
     public static string FileName(MarkState state) => state switch
     {
@@ -168,27 +190,127 @@ public static class TrayIcons
     };
 }
 
-/// <summary>
-/// Geometry of the Jump mark on the 16-unit grid used by the 16 px tray SVGs
-/// (<c>win/svg/nimbus-tray-*.svg</c>). The panel header is drawn at this grid and scaled.
-/// </summary>
-public static class JumpMark
+/// <summary>What the tray shows: a still state icon (<see cref="Frame"/> = -1) or a connecting frame 0…15.</summary>
+public readonly record struct TrayFrame(MarkState State, int Frame)
 {
-    public const double Size = 16;
-    public const double StemLeftX = 1, StemLeftY = 1;
-    public const double StemRightX = 13, StemRightY = 4;
-    public const double StemWidth = 2, StemHeight = 11, StemRadius = 1;
-    public const double DiagonalX1 = 5.7, DiagonalY1 = 3.3, DiagonalX2 = 10.3, DiagonalY2 = 12.7;
-    public const double StrokeWidth = 2;
-    public const double FailBreakStart = 0.36, FailBreakEnd = 0.56, FailShift = 1.2;
-    public const double OffDot = 2;
-    public static readonly (double X, double Y)[] OffDots = { (6, 3), (7, 6), (9, 9), (10, 12) };
-    public static readonly double DiagonalLength = Math.Sqrt((DiagonalX2 - DiagonalX1) * (DiagonalX2 - DiagonalX1) + (DiagonalY2 - DiagonalY1) * (DiagonalY2 - DiagonalY1));
-    /// <summary>SVG stroke-dasharray for connecting-static: L/2, L/5, a speck, then a long gap.</summary>
-    public static readonly double[] ConnectingDash = { DiagonalLength * 0.5, DiagonalLength * 0.2, 0.01, 99 };
+    public static TrayFrame Still(MarkState state) => new(state, -1);
+}
 
-    public static (double X, double Y) DiagonalPoint(double t) =>
-        (DiagonalX1 + (DiagonalX2 - DiagonalX1) * t, DiagonalY1 + (DiagonalY2 - DiagonalY1) * t);
+/// <summary>
+/// Timing of the «Челнок» connecting loop in the tray (n-v3-connecting, «Финал для разработчиков»):
+/// 16 frames × 75 ms = 1.2 s cycle; at most 20 s, then the still connecting frame; Reduce Motion shows the still
+/// frame at once. A failure or «off» switches at once. On «on» the cycle plays out when at most 300 ms of it are
+/// left (the last frames are the whole N anyway), otherwise «on» shows at once. Pure: the caller passes the clock.
+/// </summary>
+public sealed class ConnectingClock
+{
+    public static readonly TimeSpan FrameTime = TimeSpan.FromMilliseconds(75);
+    public static readonly TimeSpan Cycle = FrameTime * TrayIcons.ConnectingFrames;
+    public static readonly TimeSpan Cap = TimeSpan.FromSeconds(20);
+    public static readonly TimeSpan FinishWindow = TimeSpan.FromMilliseconds(300);
+
+    private TimeSpan started, finishAt;
+    private bool animating, finishing;
+
+    public TrayFrame Current { get; private set; } = TrayFrame.Still(MarkState.Off);
+
+    /// <summary>True while frames have to be advanced (the caller runs its 75 ms timer only then).</summary>
+    public bool Running => animating;
+
+    /// <summary>The state the app is in now. Returns the frame to show.</summary>
+    public TrayFrame Set(MarkState state, TimeSpan now, bool reduceMotion)
+    {
+        if (state == MarkState.Checking)
+        {
+            finishing = false;
+            if (animating) return Tick(now);
+            if (Current is { State: MarkState.Checking, Frame: < 0 }) return Current; // already capped or still
+            if (reduceMotion) return Current = TrayFrame.Still(MarkState.Checking);
+            animating = true;
+            started = now;
+            return Current = new TrayFrame(MarkState.Checking, 0);
+        }
+        if (state == MarkState.On && animating)
+        {
+            var elapsed = Max(now - started, TimeSpan.Zero);
+            var cycleEnd = started + TimeSpan.FromTicks((elapsed.Ticks / Cycle.Ticks + 1) * Cycle.Ticks);
+            if (finishing || cycleEnd - now <= FinishWindow)
+            {
+                if (!finishing) finishAt = cycleEnd;
+                finishing = true;
+                return Tick(now);
+            }
+        }
+        animating = finishing = false;
+        return Current = TrayFrame.Still(state);
+    }
+
+    /// <summary>Advances the loop to <paramref name="now"/>.</summary>
+    public TrayFrame Tick(TimeSpan now)
+    {
+        if (!animating) return Current;
+        var elapsed = Max(now - started, TimeSpan.Zero);
+        if (finishing && now >= finishAt)
+        {
+            animating = finishing = false;
+            return Current = TrayFrame.Still(MarkState.On);
+        }
+        if (!finishing && elapsed >= Cap)
+        {
+            animating = false;
+            return Current = TrayFrame.Still(MarkState.Checking);
+        }
+        return Current = new TrayFrame(MarkState.Checking, FrameOf(elapsed));
+    }
+
+    private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
+
+    private static int FrameOf(TimeSpan elapsed) => (int)(elapsed.Ticks / FrameTime.Ticks % TrayIcons.ConnectingFrames);
+}
+
+/// <summary>
+/// Geometry of the solid N (r10 V3, <c>icon/v3/mac/nimbus-menubar-*.svg</c>) on the 36-unit master grid:
+/// two 4-wide stems 28 high, a 5-wide diagonal. Off = dashed diagonal, fail = diagonal broken in the middle.
+/// The panel header draws these polygons scaled and tinted by the theme.
+/// </summary>
+public static class NMark
+{
+    public const double Size = 36;
+    public const double Left = 6, Top = 4, Right = 30, Bottom = 32, Stem = 4, Diagonal = 5;
+
+    private static readonly double Run = Right - Left - Diagonal;
+
+    /// <summary>Slice of the diagonal between rows y1 and y2 (both on the master grid).</summary>
+    public static (double X, double Y)[] DiagonalSlice(double y1, double y2)
+    {
+        double X(double y) => Left + (y - Top) * Run / (Bottom - Top);
+        return new[] { (X(y1), y1), (X(y1) + Diagonal, y1), (X(y2) + Diagonal, y2), (X(y2), y2) };
+    }
+
+    public static IReadOnlyList<(double X, double Y)[]> Polygons(MarkState state)
+    {
+        var shapes = new List<(double X, double Y)[]>
+        {
+            new[] { (Left, Top), (Left + Stem, Top), (Left + Stem, Bottom), (Left, Bottom) },
+            new[] { (Right - Stem, Top), (Right, Top), (Right, Bottom), (Right - Stem, Bottom) },
+        };
+        switch (state)
+        {
+            case MarkState.Off:
+                shapes.Add(DiagonalSlice(Top, 10));
+                shapes.Add(DiagonalSlice(14, 22));
+                shapes.Add(DiagonalSlice(26, Bottom));
+                break;
+            case MarkState.Problem:
+                shapes.Add(DiagonalSlice(Top, 14));
+                shapes.Add(DiagonalSlice(22, Bottom));
+                break;
+            default:
+                shapes.Add(DiagonalSlice(Top, Bottom));
+                break;
+        }
+        return shapes;
+    }
 }
 
 /// <summary>Critically damped spring (no overshoot), the same motion the Mac glyph uses.</summary>
