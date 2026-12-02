@@ -8,14 +8,6 @@ import SwiftUI
 
 enum ServiceHealth {
     case off, unknown, checking, ok, bad
-
-    var color: Color {
-        switch self {
-        case .ok: return NB.accent
-        case .bad: return NB.warn
-        default: return NB.t3
-        }
-    }
 }
 
 enum HUDPage: String {
@@ -292,10 +284,6 @@ final class HUDModel: ObservableObject {
         if phase == .checking, !running { return "Подключение…" }
         if testing { return "Идёт проверка…" }
         return running ? nil : "Не запущен"
-    }
-
-    var strategyHint: String {
-        strategyAutomatic ? "Подобрана автоматически" : "Текущая стратегия"
     }
 
     var autoTitle: String { testing && testIsSmart ? "Стоп" : "Подобрать" }
@@ -903,14 +891,12 @@ struct PanelFooter<Leading: View, Trailing: View>: View {
                     .lineLimit(1)
                     .layoutPriority(-1)
                 Spacer(minLength: 8)
-                HStack(spacing: 10) { trailing() }
+                HStack(spacing: 12) { trailing() }
                     .fixedSize()
             }
-            .padding(.leading, 14)
-            .padding(.trailing, 10)
-            .frame(height: NB.footerHeight - 1)
-            .background(NB.raised)
+            .frame(height: NB.footerHeight - 1.5)
         }
+        .padding(.horizontal, 16)
     }
 }
 
@@ -941,7 +927,7 @@ struct FooterAction: View {
 
 struct FooterSeparator: View {
     var body: some View {
-        Rectangle().fill(NB.line2).frame(width: 1, height: 16)
+        DottedRule(vertical: true).frame(height: 16)
     }
 }
 
@@ -1000,7 +986,7 @@ struct NoticeBanner: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 10) {
-                RowIcon(name: model.noticeError ? "exclamationmark.triangle" : "checkmark", color: model.noticeError ? NB.err : NB.accent)
+                RowIcon(name: model.noticeError ? "exclamationmark.triangle" : "checkmark", color: model.noticeError ? NB.err : NB.t1)
                 Text(model.notice)
                     .font(NB.small)
                     .foregroundStyle(NB.t1)
@@ -1014,9 +1000,9 @@ struct NoticeBanner: View {
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(model.noticeError ? NB.err.opacity(0.08) : NB.accentSoft)
+            .background(model.noticeError ? NB.accentSoft : NB.card)
             Hairline()
         }
     }
@@ -1042,10 +1028,9 @@ struct PanelInput<Trailing: View>: View {
                 .onSubmit(onSubmit)
             trailing()
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .frame(height: 32)
-        .background(NB.raised, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(NB.line2, lineWidth: 1))
+        .overlay(Capsule().strokeBorder(NB.line, lineWidth: 1.5))
     }
 }
 
@@ -1062,49 +1047,39 @@ struct Tag: View {
     var body: some View {
         Text(text)
             .font(.system(size: 10.5, weight: .medium))
-            .foregroundStyle(accent ? NB.accent : NB.t2)
+            .foregroundStyle(accent ? NB.t1 : NB.t2)
             .lineLimit(1)
             .fixedSize()
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 7)
             .padding(.vertical, 1)
-            .background(accent ? NB.accentSoft : NB.sel, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+            .background(accent ? NB.accentSoft : NB.sel, in: Capsule())
     }
 }
 
 struct PanelButton: View {
     let title: String
     var primary = false
-    var keys: [String] = []
-    var height: CGFloat = 26
+    var height: CGFloat = 28
     var enabled = true
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                Text(title)
-                    .font(.system(size: 12, weight: .medium))
-                    .lineLimit(1)
-                    .fixedSize()
-                if !keys.isEmpty {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .lineLimit(1)
+                .fixedSize()
+                .foregroundStyle(primary ? NB.onAccent : NB.t1)
+                .padding(.horizontal, 12)
+                .frame(height: height)
+                .background {
                     if primary {
-                        ForEach(keys, id: \.self) { key in
-                            Text(key)
-                                .font(.system(size: 11, weight: .medium))
-                                .frame(minWidth: 18, minHeight: 18)
-                                .background(Color.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                        }
+                        Capsule().fill(NB.accent)
                     } else {
-                        Keycap(keys: keys)
+                        Capsule().strokeBorder(NB.line, lineWidth: 1.5)
                     }
                 }
-            }
-            .foregroundStyle(primary ? Color.white : NB.t1)
-            .padding(.horizontal, 10)
-            .frame(height: height)
-            .background(primary ? NB.accent : NB.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(primary ? Color.clear : NB.line2, lineWidth: 1))
-            .contentShape(Rectangle())
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -1121,42 +1096,6 @@ struct SegmentOption: Identifiable {
         SegmentOption(id: "any", title: "Все"),
         SegmentOption(id: "none", title: "Только списки"),
     ]
-}
-
-struct Segmented: View {
-    let options: [SegmentOption]
-    @Binding var selection: String
-    @Namespace private var ns
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(options) { option in
-                let on = option.id == selection
-                Button {
-                    withAnimation(Motion.snappy) { selection = option.id }
-                } label: {
-                    Text(option.title)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(on ? NB.t1 : NB.t2)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
-                        .background {
-                            if on {
-                                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .fill(NB.sel)
-                                    .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(NB.line, lineWidth: 1))
-                                    .matchedGeometryEffect(id: "seg", in: ns)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(2)
-        .background(NB.kbd, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(NB.line, lineWidth: 1))
-    }
 }
 
 /// Plain clickable row: icon, title, trailing accessory.
@@ -1486,94 +1425,52 @@ struct MorePage: View {
             SubHeader(model: model, title: "Ещё")
             PageScroll {
                 VStack(spacing: 0) {
-                    Text("Ещё")
-                        .font(.system(size: 22, weight: .semibold))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 16)
+                    MoreRow(icon: "scope", title: model.findTitle, detail: "Подобрать стратегию сейчас",
+                            enabled: model.findEnabled, action: model.findAndApply)
                         .reveal(0)
                     Hairline()
-                    VStack(spacing: 0) {
-                        GlowRow(icon: "scope", title: model.findTitle, detail: "Подобрать стратегию сейчас",
-                                enabled: model.findEnabled, action: model.findAndApply)
-                            .reveal(1)
-                        Hairline()
-                        GlowRow(icon: "flask", title: model.testTitle, detail: "Сравнить по задержке",
-                                enabled: model.fullTestEnabled, action: model.testStrategies)
-                            .reveal(2)
-                        if model.hasTestPanel {
-                            TestPanel(model: model)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .transition(.textSwap)
-                        } else if !model.testing {
-                            PanelInput(placeholder: "Доп. домен для проверки", text: $model.extraHost, icon: "globe")
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                        }
-                        Hairline()
-                        GlowRow(icon: "list.bullet", title: "Списки", detail: "Какие сайты идут через обход", action: model.openLists)
-                            .reveal(3)
-                        Hairline()
-                        GlowRow(icon: "waveform.path.ecg", title: "Диагностика", detail: "Проверить сеть и службы", action: model.openDiagnostics)
-                            .reveal(4)
-                        Hairline()
-                        VStack(spacing: 0) {
-                            ActionRow(icon: "arrow.triangle.2.circlepath", title: model.updatingLists ? "Обновление списков…" : "Обновить списки",
-                                      enabled: model.canUpdateLists, action: model.updateLists) {
-                                if model.updatingLists { ArcSpinner() }
-                            }
-                            if model.running {
-                                ActionRow(icon: "power", title: "Перезапустить движок", enabled: !model.busy, action: model.restartService)
-                            }
-                            ActionRow(icon: "terminal", title: "Логи", action: model.openLogs)
-                            ActionRow(icon: "gearshape", title: "Настройки", action: { model.openSettings() })
-                        }
-                        .padding(.vertical, 6)
-                        .reveal(5)
+                    MoreRow(icon: "flask", title: model.testTitle, detail: "Сравнить по задержке",
+                            enabled: model.fullTestEnabled, action: model.testStrategies)
+                        .reveal(1)
+                    if model.hasTestPanel {
+                        TestPanel(model: model)
+                            .padding(.bottom, 8)
+                            .transition(.textSwap)
+                    } else if !model.testing {
+                        CapsuleField(placeholder: "Доп. домен для проверки", text: $model.extraHost)
+                            .padding(.bottom, 8)
                     }
-                    .animation(Motion.smooth, value: model.hasTestPanel)
+                    Hairline()
+                    MoreRow(icon: "list.bullet", title: "Списки", detail: "Какие сайты идут через обход", action: model.openLists)
+                        .reveal(2)
+                    Hairline()
+                    MoreRow(icon: "waveform.path.ecg", title: "Диагностика", detail: "Проверить сеть и службы", action: model.openDiagnostics)
+                        .reveal(3)
+                    Hairline()
+                    VStack(spacing: 0) {
+                        ActionRow(icon: "arrow.triangle.2.circlepath", title: model.updatingLists ? "Обновление списков…" : "Обновить списки",
+                                  enabled: model.canUpdateLists, action: model.updateLists) {
+                            if model.updatingLists { ArcSpinner() }
+                        }
+                        if model.running {
+                            ActionRow(icon: "power", title: "Перезапустить движок", enabled: !model.busy, action: model.restartService)
+                        }
+                        ActionRow(icon: "terminal", title: "Логи", action: model.openLogs)
+                        ActionRow(icon: "gearshape", title: "Настройки", action: { model.openSettings() })
+                    }
+                    .padding(.vertical, 6)
+                    .reveal(4)
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
+                .animation(Motion.smooth, value: model.hasTestPanel)
             }
-            footer
-        }
-    }
-
-    private var footer: some View {
-        VStack(spacing: 0) {
-            Hairline()
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(model.strategyName)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(NB.t1)
-                        .lineLimit(1)
-                    Text(model.strategyHint)
-                        .font(.system(size: 12))
-                        .foregroundStyle(NB.t3)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                Text("Выбрать")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(NB.t1)
-                    .padding(.horizontal, 10)
-                    .frame(height: 26)
-                    .background(NB.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(NB.line2, lineWidth: 1))
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(NB.t3)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(NB.raised)
-            .overlay { StrategyMenu(model: model) }
         }
     }
 }
 
-struct GlowRow: View {
+struct MoreRow: View {
     let icon: String
     let title: String
     let detail: String
@@ -1586,21 +1483,19 @@ struct GlowRow: View {
             HStack(spacing: 14) {
                 Image(systemName: icon)
                     .font(.system(size: 14, weight: .regular))
-                    .foregroundStyle(NB.t2)
+                    .foregroundStyle(NB.t1)
                     .frame(width: 20, height: 20)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 14)).foregroundStyle(NB.t1).lineLimit(1)
-                    Text(detail).font(.system(size: 12)).foregroundStyle(NB.t3).lineLimit(1)
+                    Text(title).font(.system(size: 14, weight: .medium)).foregroundStyle(NB.t1).lineLimit(1)
+                    Text(detail).font(.system(size: 12)).foregroundStyle(NB.t2).lineLimit(1)
                 }
                 Spacer(minLength: 8)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 10)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(hovering ? NB.sel : Color.clear)
-            .overlay(alignment: .leading) {
-                Rectangle().fill(NB.accent).frame(width: 2).opacity(hovering ? 1 : 0)
-            }
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(hovering ? NB.hover : Color.clear))
+            .padding(.horizontal, -10)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1824,7 +1719,7 @@ struct TestPanel: View {
                                         .foregroundStyle(row.isBest ? NB.t1 : NB.t2)
                                         .lineLimit(1)
                                     Spacer(minLength: 6)
-                                    RollingText(text: row.score, font: .system(size: 12, weight: row.isBest ? .semibold : .regular), color: row.isBest ? NB.accent : NB.t2)
+                                    RollingText(text: row.score, font: .system(size: 12, weight: row.isBest ? .semibold : .regular), color: row.isBest ? NB.t1 : NB.t2)
                                     if row.isBest {
                                         Image(systemName: "star.fill").font(.system(size: 8)).foregroundStyle(NB.accent)
                                     }
@@ -1851,10 +1746,9 @@ struct TestPanel: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(10)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(NB.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(NB.line, lineWidth: 1))
+        .background(NB.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 
@@ -1868,17 +1762,18 @@ struct LogsPage: View {
         let lines = model.visibleLogLines
         VStack(spacing: 0) {
             SubHeader(model: model, title: "Логи") {
-                Segmented(options: [
+                ChipPicker(options: [
                     SegmentOption(id: "all", title: "Все"),
                     SegmentOption(id: "nimbus", title: "Nimbus"),
                     SegmentOption(id: "engine", title: "Движок"),
-                ], selection: $model.logSource)
+                ], selection: model.logSource) { model.logSource = $0 }
             }
             PanelInput(placeholder: "Фильтр", text: $model.logQuery, icon: "line.3.horizontal.decrease")
             .help("level:wrn+ оставит только предупреждения и ошибки")
             .focused($filterFocused)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
             .reveal(0)
             ScrollViewReader { proxy in
                 ScrollView {
@@ -1973,8 +1868,8 @@ struct ListsPage: View {
                         PanelButton(title: "Обход", primary: true, height: 32, enabled: model.canSubmitList, action: model.addBypass)
                         PanelButton(title: "Исключить", height: 32, enabled: model.canSubmitList, action: model.addExclude)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
+                    .padding(.top, 12)
+                    .padding(.bottom, 8)
                     .reveal(0)
 
                     if !model.userEntries.isEmpty {
@@ -2019,6 +1914,7 @@ struct ListsPage: View {
                         .reveal(3 + model.userEntries.count + index)
                     }
                 }
+                .padding(.horizontal, 16)
                 .padding(.bottom, 6)
                 .animation(Motion.smooth, value: model.userEntries)
             }
@@ -2092,8 +1988,8 @@ struct LineNumberedEditor: NSViewRepresentable {
         textView.isAutomaticSpellingCorrectionEnabled = false
         textView.isContinuousSpellCheckingEnabled = false
         textView.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
-        textView.textColor = NSColor.nimbus(light: NSColor(hex: 0x17181B), dark: NSColor(hex: 0xEDEEF0))
-        textView.insertionPointColor = NSColor.nimbus(light: NSColor(hex: 0x0C7F8C), dark: NSColor(hex: 0x2EE0F0))
+        textView.textColor = NSColor.nimbus(light: NSColor(hex: 0x0D0D0D), dark: NSColor(hex: 0xF4F4F4))
+        textView.insertionPointColor = NSColor.nimbus(light: NSColor(hex: 0xD3101E), dark: NSColor(hex: 0xFF3B2F))
         textView.textContainerInset = NSSize(width: 4, height: 8)
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = 20
@@ -2144,9 +2040,9 @@ struct LineNumberedEditor: NSViewRepresentable {
         func restyle(_ textView: NSTextView) {
             guard let storage = textView.textStorage else { return }
             let string = storage.string as NSString
-            let t1 = NSColor.nimbus(light: NSColor(hex: 0x17181B), dark: NSColor(hex: 0xEDEEF0))
-            let t2 = NSColor.nimbus(light: NSColor(hex: 0x686C74), dark: NSColor(hex: 0x8A8F98))
-            let t3 = NSColor.nimbus(light: NSColor(hex: 0x9A9DA4), dark: NSColor(hex: 0x5B5F67))
+            let t1 = NSColor.nimbus(light: NSColor(hex: 0x0D0D0D), dark: NSColor(hex: 0xF4F4F4))
+            let t2 = NSColor.nimbus(light: NSColor(hex: 0x4E4E4D), dark: NSColor(hex: 0xAFAFAF))
+            let t3 = NSColor.nimbus(light: NSColor(hex: 0x626261), dark: NSColor(hex: 0x949494))
             storage.beginEditing()
             storage.addAttribute(.foregroundColor, value: t1, range: NSRange(location: 0, length: string.length))
             string.enumerateSubstrings(in: NSRange(location: 0, length: string.length), options: [.byLines, .substringNotRequired]) { _, range, _, _ in
@@ -2187,8 +2083,8 @@ final class LineNumberRuler: NSRulerView {
         guard let textView, let layout = textView.layoutManager, let container = textView.textContainer else { return }
         let string = textView.string as NSString
         let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
-        let t2 = NSColor.nimbus(light: NSColor(hex: 0x686C74), dark: NSColor(hex: 0x8A8F98))
-        let t3 = NSColor.nimbus(light: NSColor(hex: 0x9A9DA4), dark: NSColor(hex: 0x5B5F67))
+        let t2 = NSColor.nimbus(light: NSColor(hex: 0x4E4E4D), dark: NSColor(hex: 0xAFAFAF))
+        let t3 = NSColor.nimbus(light: NSColor(hex: 0x626261), dark: NSColor(hex: 0x949494))
         let caretLocation = textView.selectedRange().location
         let visible = textView.visibleRect
         let glyphs = layout.glyphRange(forBoundingRect: visible, in: container)
@@ -2238,7 +2134,7 @@ struct DiagnosticsPage: View {
             PageScroll {
                 VStack(spacing: 0) {
                     HStack(spacing: 16) {
-                        counter(okCount, "в норме", NB.accent)
+                        counter(okCount, "в норме", NB.t1)
                         counter(warnCount, "внимание", NB.warn)
                         counter(failCount, "ошибка", NB.err)
                         Spacer(minLength: 8)
@@ -2345,7 +2241,7 @@ struct DiagnosticRow: View {
     let epoch: Int
     @State private var resolved = false
 
-    private var color: Color { item.isFail ? NB.err : item.isWarn ? NB.warn : NB.accent }
+    private var color: Color { item.isFail ? NB.err : item.isWarn ? NB.warn : NB.t1 }
     private var icon: String { item.isFail ? "xmark.circle" : item.isWarn ? "exclamationmark.triangle" : "checkmark" }
 
     /// "Name: detail · hint" → (value on the right, optional second line)
@@ -2387,8 +2283,8 @@ struct DiagnosticRow: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
         .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(item.isFail || item.isWarn ? NB.raised : Color.clear)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(item.isFail || item.isWarn ? NB.card : Color.clear)
         )
         .padding(.horizontal, 6)
         .reveal(index + 1)
@@ -2475,9 +2371,9 @@ struct CommandBar: View {
         }
         .frame(width: 300)
         .background(NB.solid)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(NB.line2, lineWidth: 1))
-        .background(ShapeShadow(cornerRadius: 10, layers: [.init(opacity: 0.35, radius: 18, y: 12)]))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(NB.edge, lineWidth: 1))
+        .background(ShapeShadow(cornerRadius: 16, layers: [.init(opacity: 0.35, radius: 18, y: 12)]))
         .animation(Motion.snappy, value: model.paletteQuery)
         .onAppear { DispatchQueue.main.async { focused = true } }
     }
@@ -2495,7 +2391,7 @@ struct PaletteRow: View {
                 .lineLimit(1)
             Spacer(minLength: 8)
             if item.checked {
-                RowIcon(name: "checkmark", color: NB.accent)
+                RowIcon(name: "checkmark", color: NB.t1)
             } else if !item.keys.isEmpty {
                 Keycap(keys: item.keys)
             }
@@ -2504,7 +2400,7 @@ struct PaletteRow: View {
         .padding(.horizontal, 8)
         .frame(height: 30)
         .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous).fill(selected ? NB.sel : Color.clear)
+            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(selected ? NB.sel : Color.clear)
         )
         .padding(.horizontal, 4)
         .contentShape(Rectangle())

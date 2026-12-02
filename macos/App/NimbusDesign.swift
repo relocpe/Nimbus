@@ -450,6 +450,7 @@ final class StatusMarkController {
 
 // MARK: - Controls
 
+/// Shortcut shown as plain text: «⌘K».
 struct Keycap: View {
     let keys: [String]
 
@@ -457,17 +458,7 @@ struct Keycap: View {
     init(keys: [String]) { self.keys = keys }
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
-                Text(key)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(NB.t2)
-                    .frame(minWidth: 18, minHeight: 18)
-                    .padding(.horizontal, key.count > 1 ? 4 : 0)
-                    .background(NB.kbd, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(NB.line, lineWidth: 1))
-            }
-        }
+        KeyHint(text: keys.joined())
     }
 }
 
@@ -745,10 +736,10 @@ struct RowChrome<Content: View>: View {
             .frame(height: NB.rowHeight)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(pressed ? NB.sel : (selected || hovering ? NB.hover : Color.clear))
             )
-            .padding(.horizontal, 6)
+            .padding(.horizontal, -10)
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
             .animation(.easeOut(duration: 0.08), value: hovering)
@@ -761,13 +752,12 @@ struct SectionLabel: View {
 
     var body: some View {
         HStack {
-            Text(title).font(NB.label).foregroundStyle(NB.t2)
+            CapLabel(title)
             Spacer(minLength: 8)
             if !trailing.isEmpty {
                 Text(trailing).font(.system(size: 11)).foregroundStyle(NB.t3).monospacedDigit().lineLimit(1)
             }
         }
-        .padding(.horizontal, 16)
         .frame(height: 30, alignment: .bottom)
         .padding(.bottom, 4)
     }
