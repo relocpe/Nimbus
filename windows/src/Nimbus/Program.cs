@@ -62,7 +62,8 @@ internal static class Program
 
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         Motion.UseDisplayRate();
-        Theme.Apply(app.Resources, null, PanelThemes.Load(Paths.PanelTheme));
+        // 1.7.x stored a panel theme («raycast», «minimal-glow») here; it becomes «Как в системе»
+        Theme.Apply(app.Resources, Theme.LightFor(Appearance.LoadAndMigrate(Paths.PanelTheme)));
         var controller = new AppController();
         app.DispatcherUnhandledException += (_, e) =>
         {
