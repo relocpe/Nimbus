@@ -103,7 +103,6 @@ final class HUDModel: ObservableObject {
     @Published var youtube: ServiceHealth = .unknown
     @Published var discordMs: Int?
     @Published var youtubeMs: Int?
-    @Published var latencySamples: [Double] = []
     @Published var lastProbe: Date?
     @Published var problemSince: Date?
     @Published var engineStarted: Date?
@@ -140,7 +139,6 @@ final class HUDModel: ObservableObject {
     @Published var testIsSmart = false
     @Published var switchIntent: Bool?
     /// True after «Авто» or a test result picked the strategy. A manual choice clears it.
-    @Published var strategyAutomatic = false
     /// Where Esc returns from Settings: the gear opens it from the main page, the row from «Ещё».
     var settingsReturn: HUDPage = .main
     @Published var paletteOpen = false
@@ -272,7 +270,6 @@ final class HUDModel: ObservableObject {
         }
     }
 
-    /// Text in place of «проверено N с назад» while there is no fresh probe to count from.
     var probePlaceholder: String? {
         if !running { return phase == .checking ? "ждём первую проверку" : "не запущен" }
         if lastProbe == nil { return "ждём первую проверку" }
@@ -939,7 +936,6 @@ struct ActionsFooterButton: View {
     }
 }
 
-/// "← Title" header used by every sub page.
 struct SubHeader<Trailing: View>: View {
     @ObservedObject var model: HUDModel
     let title: String
@@ -1340,7 +1336,6 @@ struct MainPage: View {
     }
 }
 
-/// One service under the switch: shape and name, then the latest sample.
 struct ServiceCell: View {
     let name: String
     let health: ServiceHealth
@@ -1382,7 +1377,6 @@ struct ServiceCell: View {
     }
 }
 
-/// Round 44 pt button with a caption under it.
 struct ActionTile: View {
     let icon: String
     let title: String
@@ -1644,7 +1638,6 @@ struct SettingsPage: View {
     }
 }
 
-/// Settings line: 44 pt or taller, 13 pt text; `stacked` puts the control under the title.
 struct SettingsRow<Content: View>: View {
     var stacked = false
     @ViewBuilder let content: () -> Content
@@ -1665,7 +1658,6 @@ struct SettingsRow<Content: View>: View {
     }
 }
 
-/// 32 pt outlined capsule text field.
 struct CapsuleField: View {
     let placeholder: String
     @Binding var text: String

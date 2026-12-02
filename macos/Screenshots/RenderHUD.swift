@@ -24,13 +24,10 @@ struct RenderHUD {
             "general", "general (ALT)", "general (ALT2)", "general (ALT3)", "general (ALT4)", "general (SIMPLE FAKE)",
         ].enumerated().map { Strategy(id: "s\($0.offset)", name: $0.element) }
 
-        let spark: [Double] = [64, 61, 66, 70, 62, 58, 63, 67, 72, 69, 64, 60, 57, 59, 63, 71, 88, 76, 66, 62,
-                               60, 58, 61, 64, 66, 63, 59, 57, 60, 62, 61, 58, 56, 59, 62, 60, 58, 55, 57, 60]
         func base(_ m: HUDModel) {
             m.strategies = strategies
             m.selectedStrategyID = "s3"
             m.strategyName = "general (ALT3)"
-            m.strategyAutomatic = true
             m.running = true
             m.loginEnabled = true
             m.ipsetMode = "loaded"
@@ -38,7 +35,6 @@ struct RenderHUD {
             m.youtube = .ok
             m.discordMs = 42
             m.youtubeMs = 118
-            m.latencySamples = spark
             m.lastProbe = Date().addingTimeInterval(-12)
             m.engineStarted = Date().addingTimeInterval(-8076)
             m.networkInterface = "en0"

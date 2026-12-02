@@ -4,57 +4,191 @@ enum MarkState: Equatable, CaseIterable {
     case off, checking, on, problem
 }
 
-enum StatusMark {
-    static func assetName(for state: MarkState) -> String {
-        MarkFrame.still(state).assetName
-    }
+enum BarTone: String, CaseIterable {
+    case light, dark
 }
 
-enum MarkFrame: Equatable {
-    case still(MarkState)
+enum MarkFrame: Hashable {
+    case off
+    case fail
     case connecting(Int)
+    case connectingStill
+    case on(Int)
 
-    var assetName: String {
+    var isTemplate: Bool {
+        if case .on = self { return false }
+        return true
+    }
+
+    func assetName(tone: BarTone) -> String {
         switch self {
-        case .still(.on): return "nimbus-menubar-on"
-        case .still(.off): return "nimbus-menubar-off"
-        case .still(.problem): return "nimbus-menubar-fail"
-        case .still(.checking): return "nimbus-connecting-static"
-        case .connecting(let index): return String(format: "nimbus-connecting-%02d", index)
+        case .off: return "nimbus-menubar-off"
+        case .fail: return "nimbus-menubar-fail"
+        case .connectingStill: return "nimbus-menubar-connecting-static"
+        case .connecting(let index): return String(format: "nimbus-menubar-connecting-%02d", index)
+        case .on(let index): return String(format: "nimbus-menubar-on-%@-%02d", tone.rawValue, index)
         }
     }
 
+    static var all: [MarkFrame] {
+        [.off, .fail, .connectingStill] + (0..<ConnectingMotion.frameCount).map(MarkFrame.connecting) + (0..<Shimmer.frameCount).map(MarkFrame.on)
+    }
+
     static var allAssetNames: [String] {
-        MarkState.allCases.map { MarkFrame.still($0).assetName } + (0..<ConnectingMotion.frameCount).map { MarkFrame.connecting($0).assetName }
+        var names: [String] = []
+        for frame in all {
+            for tone in BarTone.allCases where !names.contains(frame.assetName(tone: tone)) {
+                names.append(frame.assetName(tone: tone))
+            }
+        }
+        return names
     }
 }
 
 enum ConnectingMotion {
-    static let frameCount = 16
-    static let interval: TimeInterval = 0.075
+    static let frameCount = 7
+    static let interval: TimeInterval = 0.12
     static let limit: TimeInterval = 20
     static let finishWindow: TimeInterval = 0.3
 
     static var cycle: TimeInterval { interval * Double(frameCount) }
 
-    static func frame(for state: MarkState, elapsed: TimeInterval, reduceMotion: Bool, paused: Bool = false) -> MarkFrame {
-        guard state == .checking, !reduceMotion, !paused, elapsed < limit else { return .still(state) }
-        return .connecting(index(at: elapsed))
-    }
-
     static func index(at elapsed: TimeInterval) -> Int {
-        Int((max(0, elapsed) / interval).rounded(.down)) % frameCount
+        Int((max(0, elapsed) / interval + 0.000_1).rounded(.down)) % frameCount
     }
 
-    static func animates(_ state: MarkState, elapsed: TimeInterval, reduceMotion: Bool, paused: Bool = false) -> Bool {
-        frame(for: state, elapsed: elapsed, reduceMotion: reduceMotion, paused: paused) != .still(state)
-    }
-
-    static func finishDelay(elapsed: TimeInterval, reduceMotion: Bool) -> TimeInterval? {
-        guard !reduceMotion, elapsed >= 0, elapsed < limit else { return nil }
-        let cycles = (elapsed / cycle).rounded(.down) + 1
+    static func finishDelay(elapsed: TimeInterval) -> TimeInterval? {
+        guard elapsed >= 0, elapsed < limit else { return nil }
+        let cycles = (elapsed / cycle + 0.000_1).rounded(.down) + 1
         let left = cycles * cycle - elapsed
         return left <= finishWindow + 0.000_1 ? left : nil
+    }
+}
+
+enum Shimmer {
+    static let frameCount = 24
+    static let cycle: TimeInterval = 3
+
+    static var interval: TimeInterval { cycle / Double(frameCount) }
+
+    static func index(at elapsed: TimeInterval) -> Int {
+        Int((max(0, elapsed) / interval + 0.000_1).rounded(.down)) % frameCount
+    }
+}
+
+struct MarkPauses: Equatable {
+    var screenAsleep = false
+    var systemAsleep = false
+    var sessionInactive = false
+    var screenLocked = false
+    var lowPower = false
+    var reduceMotion = false
+    var occluded = false
+
+    var still: Bool {
+        screenAsleep || systemAsleep || sessionInactive || screenLocked || lowPower || reduceMotion || occluded
+    }
+}
+
+struct MarkPlayer {
+    private(set) var state: MarkState = .off
+    private(set) var pauses = MarkPauses()
+    private var checkingStarted: TimeInterval?
+    private var onStarted: TimeInterval = 0
+    private var finishAt: TimeInterval?
+
+    mutating func set(_ next: MarkState, now: TimeInterval) {
+        guard next != state else { return }
+        let wasRunning: Bool
+        if case .connecting = frame(at: now) { wasRunning = true } else { wasRunning = false }
+        let previous = state
+        state = next
+        finishAt = nil
+        switch next {
+        case .checking:
+            checkingStarted = now
+        case .on:
+            if previous == .checking, wasRunning, let started = checkingStarted,
+               let delay = ConnectingMotion.finishDelay(elapsed: now - started) {
+                finishAt = now + delay
+                onStarted = now + delay
+            } else {
+                checkingStarted = nil
+                onStarted = now
+            }
+        case .off, .problem:
+            checkingStarted = nil
+        }
+    }
+
+    mutating func restartChecking(now: TimeInterval) {
+        checkingStarted = now
+    }
+
+    mutating func setPauses(_ next: MarkPauses, now: TimeInterval) {
+        guard next != pauses else { return }
+        let resumed = pauses.still && !next.still
+        pauses = next
+        if next.still { finishAt = nil }
+        if resumed, state == .on { onStarted = now }
+    }
+
+    func frame(at now: TimeInterval) -> MarkFrame {
+        if let finishAt, now < finishAt, let started = checkingStarted, !pauses.still {
+            return .connecting(ConnectingMotion.index(at: now - started))
+        }
+        switch state {
+        case .off: return .off
+        case .problem: return .fail
+        case .checking:
+            let elapsed = checkingStarted.map { now - $0 } ?? 0
+            guard !pauses.still, elapsed < ConnectingMotion.limit else { return .connectingStill }
+            return .connecting(ConnectingMotion.index(at: elapsed))
+        case .on:
+            guard !pauses.still else { return .on(0) }
+            return .on(Shimmer.index(at: now - onStarted))
+        }
+    }
+
+    func nextTick(at now: TimeInterval) -> TimeInterval? {
+        let origin: TimeInterval
+        let interval: TimeInterval
+        switch frame(at: now) {
+        case .connecting:
+            guard let started = checkingStarted else { return nil }
+            origin = started
+            interval = ConnectingMotion.interval
+        case .on:
+            guard !pauses.still else { return nil }
+            origin = onStarted
+            interval = Shimmer.interval
+        case .off, .fail, .connectingStill:
+            return nil
+        }
+        let elapsed = max(0, now - origin)
+        var wait = interval - elapsed.truncatingRemainder(dividingBy: interval)
+        if let finishAt, finishAt > now { wait = min(wait, finishAt - now) }
+        return max(0.001, wait)
+    }
+}
+
+struct MarkOverride {
+    var state: MarkState?
+    var motion: Bool?
+
+    init(environment: [String: String]) {
+        switch environment["NIMBUS_SMOKE_MARK"] {
+        case "off": state = .off
+        case "checking": state = .checking
+        case "on": state = .on
+        case "problem": state = .problem
+        default: state = nil
+        }
+        switch environment["NIMBUS_SMOKE_MOTION"] {
+        case "1": motion = true
+        case "0": motion = false
+        default: motion = nil
+        }
     }
 }
 
@@ -62,7 +196,6 @@ enum DotKind: Equatable {
     case background, ink, ring, gap, accent
 }
 
-/// The panel N: 12×14 dots, one dot per point of the 1× bar mark on the 36-unit N V3 grid.
 enum DotMark {
     static let columns = 12
     static let rows = 14
