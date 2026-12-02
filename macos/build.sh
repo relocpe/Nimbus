@@ -24,7 +24,7 @@ SWIFT_FLAGS="-O -parse-as-library -sdk $SDK -framework AppKit -framework SwiftUI
 /usr/bin/lipo -create "$BUILD/Nimbus-x86_64" "$BUILD/Nimbus-arm64" -output "$MACOS/Nimbus"
 /bin/cp "$ROOT/macos/Info.plist" "$CONTENTS/Info.plist"
 /bin/cp "$ROOT/macos/AppIcon.icns" "$RESOURCES/AppIcon.icns"
-/bin/cp "$ROOT/macos/Resources/"nimbus-menubar-*.pdf "$RESOURCES/"
+/bin/cp "$ROOT/macos/Resources/"nimbus-menubar-*.pdf "$ROOT/macos/Resources/"nimbus-connecting-*.png "$RESOURCES/"
 /usr/bin/ditto "$ROOT/macos/Payload" "$RESOURCES/Payload"
 /bin/cp "$ROOT/nfq/utunws" "$RESOURCES/Payload/bin/utunws"
 /bin/chmod 755 "$MACOS/Nimbus" "$RESOURCES/Payload/bin/utunws" "$RESOURCES/Payload/install.sh" "$RESOURCES/Payload/run.sh" "$RESOURCES/Payload/restart.sh" "$RESOURCES/Payload/stop.sh" "$RESOURCES/Payload/test-strategies.sh" "$RESOURCES/Payload/update-app.sh" "$RESOURCES/Payload/watchdog.sh" "$RESOURCES/Payload/diagnose.sh"

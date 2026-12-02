@@ -60,81 +60,90 @@ struct RenderHUD {
         12:03:12 fallback split2 · ttl 4
         """
 
-        for dark in [true, false] {
-            app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-            let theme = dark ? "dark" : "light"
-            shoot("\(out)/macos-\(theme)-main", dark: dark, setup: { m in base(m) })
-            shoot("\(out)/macos-\(theme)-main-problem", dark: dark, setup: { m in
-                base(m)
-                m.youtube = .bad
-                m.youtubeMs = nil
-            })
-            shoot("\(out)/macos-\(theme)-main-off", dark: dark, setup: { m in
-                base(m)
-                m.running = false
-                m.discord = .off
-                m.youtube = .off
-            })
-            shoot("\(out)/macos-\(theme)-more", dark: dark, setup: { m in
-                base(m)
-                m.page = .more
-                m.testRows = [
-                    TestRow(name: "general", score: "20/27", isBest: false),
-                    TestRow(name: "general (ALT3)", score: "23/27", isBest: true),
-                    TestRow(name: "general (ALT4)", score: "ошибка", isBest: false),
-                ]
-                m.testBest = "Лучшая: general (ALT3) (23/27)"
-                m.applyBestEnabled = true
-                m.testTitle = "Повторить тест"
-            })
-            shoot("\(out)/macos-\(theme)-logs", dark: dark, setup: { m in
-                base(m)
-                m.page = .logs
-                m.logLines = LogParser.parse(logText, source: "nimbus") + LogParser.parse(engineText, source: "engine", startID: 100)
-            })
-            shoot("\(out)/macos-\(theme)-lists", dark: dark, setup: { m in
-                base(m)
-                m.page = .lists
-                m.userEntries = [
-                    UserEntry(file: UserListIO.bypassDomains, value: "chatgpt.com"),
-                    UserEntry(file: "list-exclude-user.txt", value: "gosuslugi.ru"),
-                ]
-                m.lists = [
-                    ListInfo(id: "list-general.txt", title: "list-general.txt", detail: "", badge: "", external: false, lines: 1240),
-                    ListInfo(id: "list-google.txt", title: "list-google.txt", detail: "", badge: "", external: false, lines: 491),
-                    ListInfo(id: "ipset-all.txt", title: "ipset-all.txt", detail: "", badge: "", external: true, lines: 52113),
-                ]
-            })
-            shoot("\(out)/macos-\(theme)-editor", dark: dark, setup: { m in
-                base(m)
-                m.page = .editor
-                m.editorName = "list-general.txt"
-                m.editorOriginal = "# Nimbus — основной список обхода\n\ndiscord.com\ndiscord.gg\nyoutube.com\n"
-                m.editorText = m.editorOriginal + "claude.ai\n"
-            })
-            shoot("\(out)/macos-\(theme)-diagnostics", dark: dark, setup: { m in
-                base(m)
-                m.page = .diagnostics
-                m.diagnosticsElapsed = 0.84
-                m.diagnostics = [
-                    DiagnosticItem(level: "OK", name: "Движок utunws", detail: "pid 4182"),
-                    DiagnosticItem(level: "OK", name: "Discord", detail: "tcp 443 · 42 ms"),
-                    DiagnosticItem(level: "WARN", name: "VPN", detail: "utun3\nТрафик может идти мимо Nimbus — включите автопаузу."),
-                    DiagnosticItem(level: "OK", name: "Списки", detail: "обновлены 2 ч назад"),
-                ]
-                m.diagnosticText = "report"
-            })
-            shoot("\(out)/macos-\(theme)-cmdk", dark: dark, setup: { m in base(m) }, then: { m in m.openPalette() })
-            // window follows the content when pages change while open
-            shoot("\(out)/macos-\(theme)-main-to-logs", dark: dark, setup: { m in base(m); m.logLines = LogParser.parse(logText, source: "nimbus") },
-                  then: { m in m.page = .logs })
-            shoot("\(out)/macos-\(theme)-editor-to-main", dark: dark, setup: { m in
-                base(m)
-                m.page = .editor
-                m.editorName = "list-general.txt"
-                m.editorText = "discord.com\n"
-            }, then: { m in m.page = .main })
+        for (palette, prefix) in [(NimbusTheme.minimalGlow, "macos"), (NimbusTheme.raycast, "macos-raycast")] {
+            NimbusTheme.select(palette)
+            let stem = "\(out)/\(prefix)"
+            for dark in [true, false] {
+                app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                let theme = dark ? "dark" : "light"
+                shoot("\(stem)-\(theme)-main", dark: dark, setup: { m in base(m) })
+                shoot("\(stem)-\(theme)-main-problem", dark: dark, setup: { m in
+                    base(m)
+                    m.youtube = .bad
+                    m.youtubeMs = nil
+                })
+                shoot("\(stem)-\(theme)-main-off", dark: dark, setup: { m in
+                    base(m)
+                    m.running = false
+                    m.discord = .off
+                    m.youtube = .off
+                })
+                shoot("\(stem)-\(theme)-more", dark: dark, setup: { m in
+                    base(m)
+                    m.page = .more
+                    m.testRows = [
+                        TestRow(name: "general", score: "20/27", isBest: false),
+                        TestRow(name: "general (ALT3)", score: "23/27", isBest: true),
+                        TestRow(name: "general (ALT4)", score: "ошибка", isBest: false),
+                    ]
+                    m.testBest = "Лучшая: general (ALT3) (23/27)"
+                    m.applyBestEnabled = true
+                    m.testTitle = "Повторить тест"
+                })
+                shoot("\(stem)-\(theme)-settings", dark: dark, setup: { m in
+                    base(m)
+                    m.page = .settings
+                })
+                shoot("\(stem)-\(theme)-logs", dark: dark, setup: { m in
+                    base(m)
+                    m.page = .logs
+                    m.logLines = LogParser.parse(logText, source: "nimbus") + LogParser.parse(engineText, source: "engine", startID: 100)
+                })
+                shoot("\(stem)-\(theme)-lists", dark: dark, setup: { m in
+                    base(m)
+                    m.page = .lists
+                    m.userEntries = [
+                        UserEntry(file: UserListIO.bypassDomains, value: "chatgpt.com"),
+                        UserEntry(file: "list-exclude-user.txt", value: "gosuslugi.ru"),
+                    ]
+                    m.lists = [
+                        ListInfo(id: "list-general.txt", title: "list-general.txt", detail: "", badge: "", external: false, lines: 1240),
+                        ListInfo(id: "list-google.txt", title: "list-google.txt", detail: "", badge: "", external: false, lines: 491),
+                        ListInfo(id: "ipset-all.txt", title: "ipset-all.txt", detail: "", badge: "", external: true, lines: 52113),
+                    ]
+                })
+                shoot("\(stem)-\(theme)-editor", dark: dark, setup: { m in
+                    base(m)
+                    m.page = .editor
+                    m.editorName = "list-general.txt"
+                    m.editorOriginal = "# Nimbus — основной список обхода\n\ndiscord.com\ndiscord.gg\nyoutube.com\n"
+                    m.editorText = m.editorOriginal + "claude.ai\n"
+                })
+                shoot("\(stem)-\(theme)-diagnostics", dark: dark, setup: { m in
+                    base(m)
+                    m.page = .diagnostics
+                    m.diagnosticsElapsed = 0.84
+                    m.diagnostics = [
+                        DiagnosticItem(level: "OK", name: "Движок utunws", detail: "pid 4182"),
+                        DiagnosticItem(level: "OK", name: "Discord", detail: "tcp 443 · 42 ms"),
+                        DiagnosticItem(level: "WARN", name: "VPN", detail: "utun3\nТрафик может идти мимо Nimbus — включите автопаузу."),
+                        DiagnosticItem(level: "OK", name: "Списки", detail: "обновлены 2 ч назад"),
+                    ]
+                    m.diagnosticText = "report"
+                })
+                shoot("\(stem)-\(theme)-cmdk", dark: dark, setup: { m in base(m) }, then: { m in m.openPalette() })
+                // window follows the content when pages change while open
+                shoot("\(stem)-\(theme)-main-to-logs", dark: dark, setup: { m in base(m); m.logLines = LogParser.parse(logText, source: "nimbus") },
+                      then: { m in m.page = .logs })
+                shoot("\(stem)-\(theme)-editor-to-main", dark: dark, setup: { m in
+                    base(m)
+                    m.page = .editor
+                    m.editorName = "list-general.txt"
+                    m.editorText = "discord.com\n"
+                }, then: { m in m.page = .main })
+            }
         }
+        NimbusTheme.select(.minimalGlow)
         exit(0)
     }
 
