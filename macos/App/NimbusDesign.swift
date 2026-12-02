@@ -485,7 +485,7 @@ struct PillButton: View {
             HStack(spacing: 6) {
                 Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1).fixedSize()
                 if !hint.isEmpty {
-                    Text(hint).font(.system(size: 11, weight: .medium)).opacity(accent ? 1 : 0.7)
+                    Text(hint).font(.system(size: 11, weight: .medium)).opacity(accent ? 1 : 0.7).lineLimit(1).fixedSize()
                 }
             }
             .foregroundStyle(accent ? NB.onAccent : NB.t1)
@@ -510,6 +510,7 @@ struct ChipPicker: View {
     let options: [SegmentOption]
     let selection: String
     var enabled = true
+    var compact = false
     let select: (String) -> Void
 
     var body: some View {
@@ -524,8 +525,8 @@ struct ChipPicker: View {
                         .foregroundStyle(on ? NB.solid : NB.t1)
                         .lineLimit(1)
                         .fixedSize()
-                        .padding(.horizontal, 10)
-                        .frame(height: 28)
+                        .padding(.horizontal, compact ? 8 : 10)
+                        .frame(height: compact ? 24 : 28)
                         .background {
                             if on {
                                 Capsule().fill(NB.t1)

@@ -533,9 +533,9 @@
             </Setter>
         </Style>
         <Style x:Key="Tile" TargetType="Button" BasedOn="{StaticResource Plain}">
-            <Setter Property="Height" Value="64" />
-            <Setter Property="Margin" Value="4,0" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Height" Value="56" />
+            <Setter Property="Margin" Value="2,0" />
+            <Setter Property="FontSize" Value="10.5" />
             <Setter Property="Foreground" Value="{DynamicResource T2Brush}" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -563,7 +563,7 @@
             <Setter Property="FontSize" Value="16" />
             <Setter Property="HorizontalAlignment" Value="Center" />
             <Setter Property="Foreground" Value="{DynamicResource T1Brush}" />
-            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="Margin" Value="0,0,0,4" />
         </Style>
         <Style x:Key="Header" TargetType="DockPanel">
             <Setter Property="Height" Value="43" />
@@ -646,15 +646,15 @@
                             </DockPanel>
                         </Border>
                         <ScrollViewer Style="{StaticResource PageScroll}">
-                        <StackPanel x:Name="MainRows" Margin="16,16,16,12">
+                        <StackPanel x:Name="MainRows" Margin="16,14,16,12">
                             <DockPanel Height="70">
                                 <local:DotMarkView DockPanel.Dock="Left" State="{Binding Phase}" Margin="0,0,16,0" VerticalAlignment="Center" />
                                 <StackPanel VerticalAlignment="Center">
-                                    <local:SwapText Text="{Binding HeroTitle}" Height="26" TextElement.FontSize="20" TextElement.FontWeight="SemiBold" />
+                                    <local:SwapText Text="{Binding HeroTitle}" Height="24" TextElement.FontSize="18" TextElement.FontWeight="SemiBold" />
                                     <local:SwapText Text="{Binding HeroSubtitle}" Margin="0,4,0,0" TextElement.FontSize="12" TextElement.Foreground="{DynamicResource T2Brush}" />
                                 </StackPanel>
                             </DockPanel>
-                            <Border Style="{StaticResource WCard}" Height="56" Margin="0,12,0,0" Padding="16,0,12,0">
+                            <Border Style="{StaticResource WCard}" Height="52" Margin="0,10,0,0" Padding="16,0,12,0">
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding SwitchOn}" IsEnabled="{Binding NotBusy}" Click="ToggleService_Click" ToolTip="Включить / выключить (Ctrl+Enter)" />
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding SwitchLabel}" FontSize="13" Margin="0,0,12,0" VerticalAlignment="Center" />
@@ -674,15 +674,15 @@
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
-                            <Border Style="{StaticResource WCard}" Margin="0,12,0,0">
+                            <Border Style="{StaticResource WCard}" Margin="0,10,0,0">
                                 <StackPanel>
-                                    <DockPanel Height="40" Margin="12,0">
+                                    <DockPanel Height="36" Margin="12,0">
                                         <local:StateShape DockPanel.Dock="Left" Kind="{Binding DiscordShape}" Margin="0,0,12,0" />
                                         <TextBlock DockPanel.Dock="Right" Text="{Binding DiscordText}" Style="{StaticResource ServiceValue}" Tag="{Binding DiscordMeasured}" />
                                         <TextBlock Text="Discord" FontSize="13" VerticalAlignment="Center" />
                                     </DockPanel>
                                     <Rectangle Height="1" Margin="0" Stroke="{DynamicResource LineBrush}" StrokeThickness="1" StrokeDashArray="1 2" SnapsToDevicePixels="True" />
-                                    <DockPanel Height="40" Margin="12,0">
+                                    <DockPanel Height="36" Margin="12,0">
                                         <local:StateShape DockPanel.Dock="Left" Kind="{Binding YouTubeShape}" Margin="0,0,12,0" />
                                         <TextBlock DockPanel.Dock="Right" Text="{Binding YouTubeText}" Style="{StaticResource ServiceValue}" Tag="{Binding YouTubeMeasured}" />
                                         <TextBlock Text="YouTube" FontSize="13" VerticalAlignment="Center" />
@@ -697,14 +697,14 @@
                                     <TextBlock Text="{Binding LiveTestText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 </DockPanel>
                             </Button>
-                            <TextBlock Text="Стратегия" FontSize="12" Style="{StaticResource T2}" Margin="0,12,0,6" />
+                            <TextBlock Text="Стратегия" FontSize="12" Style="{StaticResource T2}" Margin="0,10,0,4" />
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Style="{StaticResource PickBtn}" Content="{Binding AutoTitle}" Click="FindAndApply_Click" IsEnabled="{Binding FindEnabled}" Margin="8,0,0,0" ToolTip="Найти и применить (Ctrl+F)" />
                                 <Button x:Name="StrategyRow" Style="{StaticResource Combo}" Click="StrategyRow_Click" IsEnabled="{Binding NotBusy}" ToolTip="{Binding StrategyHint}">
                                     <TextBlock Text="{Binding StrategyName}" TextTrimming="CharacterEllipsis" />
                                 </Button>
                             </DockPanel>
-                            <UniformGrid Columns="4" Margin="-4,8,-4,0">
+                            <UniformGrid Columns="4" Margin="-2,8,-2,0">
                                 <Button Style="{StaticResource Tile}" Click="TestStrategies_Click" IsEnabled="{Binding FullTestEnabled}" ToolTip="Тест стратегий (Ctrl+T)">
                                     <StackPanel><TextBlock Text="&#xEC4A;" Style="{StaticResource TileGlyph}" /><TextBlock Text="Тест" HorizontalAlignment="Center" /></StackPanel>
                                 </Button>
@@ -1088,9 +1088,9 @@
                         </Border>
                         <ScrollViewer Style="{StaticResource PageScroll}">
                         <StackPanel x:Name="ListsRows" Margin="0,0,0,6">
-                            <DockPanel Margin="10,8">
-                                <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Height="32" Margin="6,0,0,0" Content="Исключить" Click="AddExclude_Click" IsEnabled="{Binding CanSubmitList}" />
-                                <Button DockPanel.Dock="Right" Style="{StaticResource BtnPri}" Height="32" Margin="6,0,0,0" Click="AddBypass_Click" IsEnabled="{Binding CanSubmitList}">
+                            <DockPanel Margin="8,8">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Height="32" Padding="10,0" Margin="6,0,0,0" Content="Исключить" Click="AddExclude_Click" IsEnabled="{Binding CanSubmitList}" />
+                                <Button DockPanel.Dock="Right" Style="{StaticResource BtnPri}" Height="32" Padding="10,0" Margin="6,0,0,0" Click="AddBypass_Click" IsEnabled="{Binding CanSubmitList}">
                                     <TextBlock Text="Обход" VerticalAlignment="Center" />
                                 </Button>
                                 <Border Style="{StaticResource InputBox}">

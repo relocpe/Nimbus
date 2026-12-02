@@ -923,13 +923,13 @@ struct SubHeader<Trailing: View>: View {
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(NB.t1)
                         .lineLimit(1)
-                        .truncationMode(.middle)
+                        .fixedSize()
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("Назад (esc)")
-            Spacer(minLength: 8)
+            Spacer(minLength: 6)
             trailing()
         }
         .frame(height: 24)
@@ -1034,7 +1034,7 @@ struct PanelButton: View {
                 .lineLimit(1)
                 .fixedSize()
                 .foregroundStyle(primary ? NB.onAccent : NB.t1)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 10)
                 .frame(height: height)
                 .background {
                     if primary {
@@ -1288,15 +1288,11 @@ struct MainPage: View {
                 withAnimation(Motion.smooth) { model.page = .more }
                 if !model.testing, model.fullTestEnabled { model.testStrategies() }
             }
-            Spacer(minLength: 0)
             ActionTile(icon: "list.bullet", title: "Списки", help: "Списки (⌘L)", action: model.openLists)
-            Spacer(minLength: 0)
             ActionTile(icon: "waveform.path.ecg", title: "Диагностика", help: "Диагностика (⌘D)", action: model.openDiagnostics)
-            Spacer(minLength: 0)
             ActionTile(icon: "arrow.triangle.2.circlepath", title: "Обновить", help: "Обновить списки (⌘U)",
                        busy: model.updatingLists, enabled: model.canUpdateLists, action: model.updateLists)
         }
-        .padding(.horizontal, 4)
     }
 }
 
@@ -1361,9 +1357,9 @@ struct ActionTile: View {
                     }
                 }
                 .frame(width: 44, height: 44)
-                Text(title).font(.system(size: 11)).foregroundStyle(NB.t2).lineLimit(1).fixedSize()
+                Text(title).font(.system(size: 10.5)).foregroundStyle(NB.t2).lineLimit(1).fixedSize()
             }
-            .frame(width: 64)
+            .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1572,7 +1568,7 @@ struct SettingsPage: View {
                             Spacer().frame(width: 16)
                             Button(action: model.quit) {
                                 HStack(spacing: 6) {
-                                    Text("Выйти из Nimbus").foregroundStyle(NB.t2)
+                                    Text("Выйти").foregroundStyle(NB.t2)
                                     KeyHint(text: "⌘Q")
                                 }
                                 .contentShape(Rectangle())
@@ -1711,7 +1707,7 @@ struct LogsPage: View {
                     SegmentOption(id: "all", title: "Все"),
                     SegmentOption(id: "nimbus", title: "Nimbus"),
                     SegmentOption(id: "engine", title: "Движок"),
-                ], selection: model.logSource) { model.logSource = $0 }
+                ], selection: model.logSource, compact: true) { model.logSource = $0 }
             }
             PanelInput(placeholder: "Фильтр", text: $model.logQuery, icon: "line.3.horizontal.decrease")
             .help("level:wrn+ оставит только предупреждения и ошибки")
