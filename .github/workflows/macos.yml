@@ -25,12 +25,12 @@ jobs:
           cp macos/tests/VpnDetectTests.swift "$RUNNER_TEMP/vpn/main.swift"
           xcrun swiftc -O "$RUNNER_TEMP/vpn/VpnDetect.swift" "$RUNNER_TEMP/vpn/main.swift" -o "$RUNNER_TEMP/vpn/test"
           "$RUNNER_TEMP/vpn/test"
-      - name: Swift appearance tests
+      - name: Swift legacy settings tests
         run: |
-          mkdir -p "$RUNNER_TEMP/appearance"
-          cp macos/tests/AppearanceTests.swift "$RUNNER_TEMP/appearance/main.swift"
-          xcrun swiftc -O macos/App/NimbusTheme.swift "$RUNNER_TEMP/appearance/main.swift" -o "$RUNNER_TEMP/appearance/test"
-          "$RUNNER_TEMP/appearance/test"
+          mkdir -p "$RUNNER_TEMP/legacy"
+          cp macos/tests/LegacySettingsTests.swift "$RUNNER_TEMP/legacy/main.swift"
+          xcrun swiftc -O macos/App/NimbusTheme.swift "$RUNNER_TEMP/legacy/main.swift" -o "$RUNNER_TEMP/legacy/test"
+          "$RUNNER_TEMP/legacy/test"
       - name: Swift menu-bar motion tests
         run: |
           mkdir -p "$RUNNER_TEMP/motion"
@@ -54,8 +54,8 @@ jobs:
           lipo -archs build/macos/Nimbus.app/Contents/MacOS/Nimbus
           lipo -archs build/macos/Nimbus.app/Contents/Resources/Payload/bin/utunws
           APP_RES=build/macos/Nimbus.app/Contents/Resources
-          test "$(ls macos/Resources/nimbus-menubar-*.png | wc -l | tr -d ' ')" -eq 116
-          test "$(ls "$APP_RES"/nimbus-menubar-*.png | wc -l | tr -d ' ')" -eq 116
+          test "$(ls macos/Resources/nimbus-menubar-*.png | wc -l | tr -d ' ')" -eq 32
+          test "$(ls "$APP_RES"/nimbus-menubar-*.png | wc -l | tr -d ' ')" -eq 32
           for file in macos/Resources/nimbus-menubar-*.png; do
             cmp "$file" "$APP_RES/$(basename "$file")"
           done

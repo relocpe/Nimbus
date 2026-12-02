@@ -85,7 +85,6 @@ final class HUDModel: ObservableObject {
     @Published var strategies: [Strategy] = []
     @Published var ipsetMode = "none"
     @Published var loginEnabled = false
-    @Published var appearance = PanelAppearance.current
     @Published var versionTitle = "Версия"
     @Published var appVersion = ""
     @Published var canInstallUpdate = false
@@ -241,7 +240,8 @@ final class HUDModel: ObservableObject {
 
     var heroTitle: String { heroLines.joined(separator: " ") }
 
-    var heroCaption: String { phase == .problem ? "Сбой" : "Обход" }
+    /// Only a failure gets a caption: «Обход» over «Обход работает» said the same thing twice.
+    var heroCaption: String? { phase == .problem ? "Сбой" : nil }
 
     private static let clock: DateFormatter = {
         let f = DateFormatter()
@@ -267,25 +267,14 @@ final class HUDModel: ObservableObject {
     }
 
     var probePlaceholder: String? {
-        if !running { return phase == .checking ? "ждём первую проверку" : "не запущен" }
+        if !running { return "" } // the hero already says it is off or starting
         if lastProbe == nil { return "ждём первую проверку" }
         if discord == .checking || youtube == .checking { return "проверка…" }
         return nil
     }
 
-    var toggleDetail: String? {
-        if phase == .checking, !running { return "Подключение…" }
-        if testing { return "Идёт проверка…" }
-        return running ? nil : "Не запущен"
-    }
-
     var autoTitle: String { testing && testIsSmart ? "Стоп" : "Подобрать" }
 
-    func selectAppearance(_ appearance: PanelAppearance) {
-        guard appearance != self.appearance else { return }
-        PanelAppearance.select(appearance)
-        self.appearance = appearance
-    }
 
     func openSettings() {
         settingsReturn = page == .more ? .more : .main
@@ -533,9 +522,6 @@ final class HUDController {
         panel.isReleasedWhenClosed = false
         panel.contentViewController = hosting
         model.requestClose = { [weak self] in self?.close() }
-        model.$appearance
-            .sink { [weak self] appearance in self?.panel.appearance = appearance.nsAppearance }
-            .store(in: &subscriptions)
         model.onPanelHeight = { [weak self] height in
             guard let self, height > 1, abs(height - self.panelHeight) > 0.5 else { return }
             self.panelHeight = height
@@ -752,7 +738,6 @@ struct NimbusHUDView: View {
 
     var body: some View {
         panel
-            .id(model.appearance)
             .frame(height: NB.panelHeight)
             .background(
                 GeometryReader { geo in
@@ -769,7 +754,6 @@ struct NimbusHUDView: View {
             .frame(width: NB.width + 2 * HUDController.margin)
             .frame(maxHeight: .infinity, alignment: .top)
             .environment(\.panelActive, model.panelActive)
-            .modifier(SchemeOverride(scheme: model.appearance.colorScheme))
     }
 
     private var panel: some View {
@@ -834,18 +818,6 @@ struct NimbusHUDView: View {
         case .lists: ListsPage(model: model)
         case .editor: EditorPage(model: model)
         case .diagnostics: DiagnosticsPage(model: model)
-        }
-    }
-}
-
-private struct SchemeOverride: ViewModifier {
-    let scheme: ColorScheme?
-
-    func body(content: Content) -> some View {
-        if let scheme {
-            content.environment(\.colorScheme, scheme)
-        } else {
-            content
         }
     }
 }
@@ -1066,7 +1038,7 @@ struct PanelButton: View {
                 .frame(height: height)
                 .background {
                     if primary {
-                        Capsule().fill(NB.accent)
+                        Capsule().fill(NB.accentFill)
                     } else {
                         Capsule().strokeBorder(NB.line, lineWidth: 1.5)
                     }
@@ -1189,7 +1161,7 @@ struct MainPage: View {
 
     var body: some View {
         PageScroll {
-            VStack(spacing: 12) {
+            VStack(spacing: 10) {
                 top.reveal(0)
                 hero.reveal(1)
                 toggle.reveal(2)
@@ -1225,24 +1197,24 @@ struct MainPage: View {
     private var heroKey: String { model.heroTitle + "|" + model.heroSubtitle }
 
     private var hero: some View {
-        HStack(alignment: .bottom, spacing: 16) {
+        HStack(alignment: .bottom, spacing: 14) {
             DotMarkView(state: model.phase)
             ZStack(alignment: .bottomLeading) {
-                VStack(alignment: .leading, spacing: 6) {
-                    CapLabel(model.heroCaption)
+                VStack(alignment: .leading, spacing: 4) {
+                    if let caption = model.heroCaption { CapLabel(caption) }
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(model.heroLines.enumerated()), id: \.offset) { _, line in
                             Text(line)
                                 .font(NB.hero)
-                                .kerning(-0.7)
+                                .kerning(-0.6)
                                 .foregroundStyle(NB.t1)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                                .frame(height: 30, alignment: .leading)
+                                .minimumScaleFactor(0.7)
+                                .frame(height: 27, alignment: .leading)
                         }
                     }
                     Text(model.heroSubtitle)
-                        .font(.system(size: 13))
+                        .font(.system(size: 12))
                         .foregroundStyle(NB.t2)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1254,7 +1226,7 @@ struct MainPage: View {
             }
             .animation(Motion.snappy, value: heroKey)
         }
-        .frame(height: 112, alignment: .bottomLeading)
+        .frame(height: 96, alignment: .bottomLeading)
         .accessibilityElement(children: .combine)
     }
 
@@ -1262,11 +1234,7 @@ struct MainPage: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Включить обход").font(.system(size: 15, weight: .semibold)).foregroundStyle(NB.t1)
-                if let detail = model.toggleDetail {
-                    Text(detail).font(.system(size: 12)).foregroundStyle(NB.t2)
-                } else {
-                    RunningText(started: model.engineStarted)
-                }
+                if model.running { RunningText(started: model.engineStarted) }
             }
             Spacer(minLength: 8)
             KeyHint(text: "⌘↩")
@@ -1288,7 +1256,7 @@ struct MainPage: View {
                 .padding(.trailing, 4)
                 .overlay(alignment: .leading) { DottedRule(vertical: true) }
         }
-        .frame(height: 64)
+        .frame(height: 56)
     }
 
     private var strategy: some View {
@@ -1524,10 +1492,6 @@ struct StrategyMenu: View {
 struct SettingsPage: View {
     @ObservedObject var model: HUDModel
 
-    private var appearanceOptions: [SegmentOption] {
-        PanelAppearance.allCases.map { SegmentOption(id: $0.rawValue, title: $0.title) }
-    }
-
     private var vpnLine: String {
         if model.hasVpnWarning { return model.vpnWarning }
         return model.vpnNote.isEmpty ? "VPN не обнаружен" : model.vpnNote
@@ -1580,13 +1544,6 @@ struct SettingsPage: View {
                             Text("Открывать при входе")
                             Spacer(minLength: 8)
                             NimbusSwitch(isOn: model.loginEnabled, action: model.toggleLogin)
-                        }
-                        Hairline()
-                        SettingsRow(stacked: true) {
-                            Text("Оформление")
-                            ChipPicker(options: appearanceOptions, selection: model.appearance.rawValue) { id in
-                                if let option = PanelAppearance(rawValue: id) { model.selectAppearance(option) }
-                            }
                         }
                         if model.canInstallUpdate || model.updating {
                             Hairline()

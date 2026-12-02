@@ -17,7 +17,9 @@ enum SignalTokens {
     static let t2 = ThemeColor(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.68, darkAlpha: 0.68)
     static let t3 = ThemeColor(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.60, darkAlpha: 0.56)
     static let accent = ThemeColor(light: 0xD3101E, dark: 0xFF3B2F)
-    static let onAccent = ThemeColor(light: 0xFFFFFF, dark: 0x111111)
+    /// Fill behind text (the red «Подобрать», primary buttons): a deeper red, white text stays ≥ 5.4:1.
+    static let accentFill = ThemeColor(light: 0xD3101E, dark: 0xC42B1C)
+    static let onAccent = ThemeColor(light: 0xFFFFFF, dark: 0xFFFFFF)
     static let accentSoft = ThemeColor(light: 0xD3101E, dark: 0xFF3B2F, lightAlpha: 0.10, darkAlpha: 0.16)
     static let warn = ThemeColor(light: 0x8A5300, dark: 0xFFB340)
     static let dotOff = ThemeColor(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.12, darkAlpha: 0.14)
@@ -29,37 +31,13 @@ enum SignalTokens {
     static let scrim = ThemeColor(light: 0xF5F5F3, dark: 0x0B0B0B, lightAlpha: 0.55, darkAlpha: 0.55)
 }
 
-enum PanelAppearance: String, CaseIterable {
-    case system, light, dark
+/// «Сигнал» is the only look; light and dark follow the system. Drops the theme choice older builds stored.
+enum LegacyPanelSettings {
+    static let keys = ["NimbusPanelTheme", "NimbusAppearance"]
 
-    static let defaultsKey = "NimbusAppearance"
-    static let legacyKey = "NimbusPanelTheme"
-
-    static var current: PanelAppearance = resolved()
-
-    static func resolved(in defaults: UserDefaults = .standard) -> PanelAppearance {
-        migrate(defaults)
-        return defaults.string(forKey: defaultsKey).flatMap(PanelAppearance.init(rawValue:)) ?? .system
-    }
-
-    static func migrate(_ defaults: UserDefaults) {
-        guard defaults.object(forKey: legacyKey) != nil else { return }
-        if defaults.object(forKey: defaultsKey) == nil {
-            defaults.set(PanelAppearance.system.rawValue, forKey: defaultsKey)
-        }
-        defaults.removeObject(forKey: legacyKey)
-    }
-
-    static func select(_ appearance: PanelAppearance, in defaults: UserDefaults = .standard) {
-        current = appearance
-        defaults.set(appearance.rawValue, forKey: defaultsKey)
-    }
-
-    var title: String {
-        switch self {
-        case .system: return "Как в системе"
-        case .light: return "Светлое"
-        case .dark: return "Тёмное"
+    static func clean(_ defaults: UserDefaults = .standard) {
+        for key in keys where defaults.object(forKey: key) != nil {
+            defaults.removeObject(forKey: key)
         }
     }
 }
