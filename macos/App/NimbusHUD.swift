@@ -277,6 +277,8 @@ final class HUDModel: ObservableObject {
         strategyAutomatic ? "Подобрана автоматически" : "Текущая стратегия"
     }
 
+    var pickTitle: String { testing && testIsSmart ? findTitle : "Подобрать стратегию" }
+
     var autoTitle: String { testing && testIsSmart ? "Стоп" : "Подобрать" }
 
     func selectTheme(_ theme: NimbusTheme) {
@@ -1477,7 +1479,7 @@ struct RaycastMainPage: View {
                         .transition(.textSwap)
                     }
                     VStack(spacing: 0) {
-                        ActionRow(icon: "bolt", title: model.findTitle, enabled: model.findEnabled, selected: true, action: model.findAndApply)
+                        ActionRow(icon: "bolt", title: model.pickTitle, enabled: model.findEnabled, selected: true, action: model.findAndApply)
                         ActionRow(icon: "ellipsis", title: "Ещё", action: { withAnimation(Motion.smooth) { model.page = .more } })
                         ActionRow(icon: "gearshape", title: "Настройки", action: { withAnimation(Motion.smooth) { model.openSettings() } })
                     }
