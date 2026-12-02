@@ -231,24 +231,32 @@ public class IconReleaseTests
         Assert.Equal(40 + size * size * 4 + size * ((size + 31) / 32 * 4), length);
     }
 
-    /// <summary>Real HICONs on Windows: every handle is destroyed, the process USER object count returns to its start.</summary>
+    /// <summary>
+    /// Real HICONs on Windows: every handle is destroyed and the process USER and GDI object counts return to the
+    /// baseline. The baseline is taken after one warm-up round, because user32 creates a few GDI objects of its own
+    /// on the first icon it makes (a one-off, not per icon).
+    /// </summary>
     [Fact]
     public void NativeIconHandlesAreDestroyed()
     {
         if (!OperatingSystem.IsWindows()) return; // CI runs the tests on windows-latest (build.ps1)
         var process = GetCurrentProcess();
-        var userBefore = GetGuiResources(process, 1);
-        var gdiBefore = GetGuiResources(process, 0);
-        for (var round = 0; round < 3; round++)
+        void Round(int size, bool check)
         {
             foreach (var light in new[] { false, true })
             {
+                var before = GetGuiResources(process, 1);
                 using var set = new IconSet<IconHandle>(TrayIcons.All(light),
-                    name => IconHandle.FromIco(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, name)), 16 + 4 * round));
+                    name => IconHandle.FromIco(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, name)), size));
                 Assert.All(TrayIcons.All(light), n => Assert.NotEqual(IntPtr.Zero, set[n].Handle));
-                Assert.True(GetGuiResources(process, 1) >= userBefore + (uint)set.Count);
+                if (check) Assert.True(GetGuiResources(process, 1) >= before + (uint)set.Count);
             }
         }
+        foreach (var size in new[] { 16, 20, 24, 28, 32 }) Round(size, false);
+        var userBefore = GetGuiResources(process, 1);
+        var gdiBefore = GetGuiResources(process, 0);
+        for (var k = 0; k < 3; k++)
+            foreach (var size in new[] { 16, 20, 24, 28, 32 }) Round(size, true);
         Assert.Equal(0, IconHandle.Live);
         Assert.Equal(userBefore, GetGuiResources(process, 1));
         Assert.Equal(gdiBefore, GetGuiResources(process, 0));
