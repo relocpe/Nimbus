@@ -51,8 +51,17 @@ internal static class Screens
                 On(m);
                 m.YouTube = ServiceHealth.Bad;
                 m.YouTubeMs = null;
+                m.FailingSince = DateTime.Today.AddHours(10).AddMinutes(41);
+                m.LastProbe = DateTime.Now.AddSeconds(-2);
             });
             Shoot(dir, $"{theme}-03-main-off", strategies, m => { m.NetworkInterface = "Wi-Fi"; m.NetworkAddress = "192.168.1.24"; });
+            Shoot(dir, $"{theme}-03b-main-connecting", strategies, m =>
+            {
+                m.Busy = true;
+                m.SwitchIntent = true;
+                m.Discord = ServiceHealth.Checking;
+                m.YouTube = ServiceHealth.Checking;
+            });
             Shoot(dir, $"{theme}-04-main-testing", strategies, m =>
             {
                 On(m);
@@ -123,7 +132,50 @@ internal static class Screens
             Shoot(dir, $"{theme}-12-settings", strategies, m => { On(m); m.Page = HudPage.Settings; });
             Shoot(dir, $"{theme}-13-settings-any", strategies, m => { On(m); m.IpsetMode = IpsetModes.Any; m.AutoPauseVpn = true; m.Page = HudPage.Settings; });
         }
+        foreach (var light in new[] { false, true }) TraySheet(dir, light);
         return 0;
+    }
+
+    /// <summary>
+    /// tray-dark.png / tray-light.png: every tray icon of one taskbar theme (still states, the «Челнок» frames, the
+    /// shimmer frames) at 16, 20, 24 and 32 px on the taskbar colour, plus the 32 px row at ×4 to see the dots.
+    /// </summary>
+    private static void TraySheet(string dir, bool light)
+    {
+        var names = TrayIcons.All(light).ToList();
+        int[] sizes = { 16, 20, 24, 32 };
+        const int cell = 40, zoom = 4;
+        var width = names.Count * cell;
+        var height = sizes.Length * cell + 32 * zoom + 16;
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.DrawRectangle(new SolidColorBrush(light ? Color.FromRgb(0xEE, 0xEE, 0xEE) : Color.FromRgb(0x1C, 0x1C, 0x1C)), null, new Rect(0, 0, width, height));
+            for (var i = 0; i < names.Count; i++)
+            {
+                var decoder = new IconBitmapDecoder(new MemoryStream(Payload.Read(names[i])), BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                for (var k = 0; k < sizes.Length; k++)
+                {
+                    var frame = decoder.Frames.First(f => f.PixelWidth == sizes[k]);
+                    dc.DrawImage(frame, new Rect(i * cell + (cell - sizes[k]) / 2, k * cell + (cell - sizes[k]) / 2, sizes[k], sizes[k]));
+                }
+                var big = decoder.Frames.First(f => f.PixelWidth == 32);
+                var group = new DrawingGroup();
+                RenderOptions.SetBitmapScalingMode(group, BitmapScalingMode.NearestNeighbor);
+                group.Children.Add(new ImageDrawing(big, new Rect(0, 0, 32, 32)));
+                dc.PushTransform(new TranslateTransform(i * cell + (cell - 32) / 2.0, sizes.Length * cell + 8));
+                dc.PushTransform(new ScaleTransform(cell / 32.0, zoom));
+                dc.DrawDrawing(group);
+                dc.Pop();
+                dc.Pop();
+            }
+        }
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var file = File.Create(Path.Combine(dir, $"tray-{(light ? "light" : "dark")}.png"));
+        encoder.Save(file);
     }
 
     private static void Shoot(string dir, string name, System.Collections.Generic.IReadOnlyList<Strategy> strategies, Action<HudModel> setup)
