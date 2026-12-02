@@ -60,8 +60,7 @@ struct RenderHUD {
         12:03:12 fallback split2 · ttl 4
         """
 
-        for (palette, prefix) in [(NimbusTheme.minimalGlow, "macos"), (NimbusTheme.raycast, "macos-raycast")] {
-            NimbusTheme.select(palette)
+        for prefix in ["macos"] {
             let stem = "\(out)/\(prefix)"
             for dark in [true, false] {
                 app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -143,7 +142,6 @@ struct RenderHUD {
                 }, then: { m in m.page = .main })
             }
         }
-        NimbusTheme.select(.minimalGlow)
         exit(0)
     }
 
