@@ -23,7 +23,7 @@ internal partial class HudWindow : Window
     private const double ShadowMargin = 18;
     private const double EdgeGap = 12;
     /// <summary>One panel height on every page (r10, same as the Mac HUD); the middle of each page scrolls.</summary>
-    public const double PanelHeight = 440;
+    public const double PanelHeight = 480;
     private const double DefaultTaskbarThickness = 48;
     // fixed chrome of the Logs and Editor pages (header 43 + 1, footer 40, Logs filter row 32 + 16)
     private const double LogsChrome = 132, EditorChrome = 84, MinPageBody = 120;

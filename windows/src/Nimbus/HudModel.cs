@@ -147,8 +147,17 @@ internal sealed class HudModel : INotifyPropertyChanged
     public IReadOnlyList<TestRow> TestRows { get => testRows; set { if (Set(ref testRows, value)) Raise(nameof(HasTestRows), nameof(HasTestPanel), nameof(ApplyBestTitle)); } }
     public string TestBest { get => testBest; set { if (Set(ref testBest, value)) Raise(nameof(HasTestBest), nameof(HasTestPanel)); } }
     public bool ApplyBestEnabled { get => applyBestEnabled; set => Set(ref applyBestEnabled, value); }
-    public ServiceHealth Discord { get => discord; set => Set(ref discord, value); }
-    public ServiceHealth YouTube { get => youtube; set => Set(ref youtube, value); }
+    public ServiceHealth Discord { get => discord; set { if (Set(ref discord, value)) TrackFailure(); } }
+    public ServiceHealth YouTube { get => youtube; set { if (Set(ref youtube, value)) TrackFailure(); } }
+
+    /// <summary>When a service stopped answering (for «С 10:41 · Discord работает»); null while both answer.</summary>
+    public DateTime? FailingSince { get; set; }
+
+    private void TrackFailure()
+    {
+        if (discord != ServiceHealth.Bad && youtube != ServiceHealth.Bad) FailingSince = null;
+        else FailingSince ??= DateTime.Now;
+    }
     public string Logs { get => logs; set { if (Set(ref logs, value)) Raise(nameof(LogsText), nameof(HasLogs)); } }
     public IReadOnlyList<ListRow> Lists { get => lists; set => Set(ref lists, value); }
     public string EditorName { get => editorName; set => Set(ref editorName, value); }
@@ -199,19 +208,58 @@ internal sealed class HudModel : INotifyPropertyChanged
     public bool IsProblem => Phase == MarkState.Problem;
     public bool IsOff => Phase == MarkState.Off;
     private string[] FailingServices => new[] { discord == ServiceHealth.Bad ? "Discord" : null, youtube == ServiceHealth.Bad ? "YouTube" : null }.OfType<string>().ToArray();
+    // r12 «Сигнал» texts (r12/src/panel.html, A_win_main)
     public string HeroTitle => Phase switch
     {
         MarkState.Off => "Обход выключен",
-        MarkState.Checking => testing ? (testIsSmart ? "Подбор стратегии…" : "Тест стратегий…") : running ? "Проверка сервисов…" : "Подключение…",
-        MarkState.On => "Обход включён",
-        _ => FailingServices.Length == 1 ? $"{FailingServices[0]} недоступен" : "Сервисы недоступны",
+        MarkState.Checking => testing ? (testIsSmart ? "Подбор стратегии…" : "Тест стратегий…") : running ? "Проверка сервисов…" : "Подключаемся",
+        MarkState.On => "Обход работает",
+        _ => FailingServices.Length == 1 ? $"{FailingServices[0]} не отвечает" : "Сервисы не отвечают",
     };
     public string HeroSubtitle => Phase switch
     {
         MarkState.Off => "Discord и YouTube могут не открываться",
         MarkState.Checking => testing && testProgress.Length > 0 ? testProgress : "Проверяем Discord и YouTube",
-        MarkState.On => "Сайты Discord и YouTube отвечают",
-        _ => $"{(youtube == ServiceHealth.Bad ? "youtube.com" : "discord.com")} не отвечает",
+        MarkState.On => "Discord и YouTube открываются",
+        _ => FailureDetail,
+    };
+    private string FailureDetail
+    {
+        get
+        {
+            var since = FailingSince is { } at ? $"С {at:HH:mm}" : "";
+            var working = discord == ServiceHealth.Ok ? "Discord работает" : youtube == ServiceHealth.Ok ? "YouTube работает" : "";
+            var parts = new[] { since, working }.Where(x => x.Length > 0).ToArray();
+            return parts.Length > 0 ? string.Join(" · ", parts) : "Проверьте сеть или подберите стратегию";
+        }
+    }
+    /// <summary>Right of the switch: «Вкл.» / «Откл.» (Fluent toggle label).</summary>
+    public string SwitchLabel => SwitchOn ? "Вкл." : "Откл.";
+    /// <summary>State shape of a service row and the footer: ok ●, bad ▲, chk ◌, off ○.</summary>
+    public string DiscordShape => ServiceShape(discord);
+    public string YouTubeShape => ServiceShape(youtube);
+    public string DiscordText => ServiceText(discord, discordMs);
+    public string YouTubeText => ServiceText(youtube, youTubeMs);
+    public bool DiscordMeasured => running && discord == ServiceHealth.Ok && discordMs != null;
+    public bool YouTubeMeasured => running && youtube == ServiceHealth.Ok && youTubeMs != null;
+    public string FooterShape => Phase switch { MarkState.On => "ok", MarkState.Problem => "bad", MarkState.Checking => "chk", _ => "off" };
+    /// <summary>Footer: «проверено 4 с назад», «ждём первую проверку» or «не запущен».</summary>
+    public string SinceText => Phase == MarkState.Off ? "не запущен"
+        : running && lastProbe is { } at ? EngineClock.Since(DateTime.Now - at)
+        : "ждём первую проверку";
+    private string ServiceShape(ServiceHealth health) => !running ? (Phase == MarkState.Checking ? "chk" : "off") : health switch
+    {
+        ServiceHealth.Ok => "ok",
+        ServiceHealth.Bad => "bad",
+        ServiceHealth.Off => "off",
+        _ => "chk",
+    };
+    private string ServiceText(ServiceHealth health, int? ms) => !running ? (Phase == MarkState.Checking ? "проверка…" : "не измеряется") : health switch
+    {
+        ServiceHealth.Ok => ms is { } v ? v.ToString(System.Globalization.CultureInfo.InvariantCulture) + " мс" : "есть ответ",
+        ServiceHealth.Bad => "нет ответа",
+        ServiceHealth.Off => "не измеряется",
+        _ => "проверка…",
     };
     /// <summary>Under the switch: uptime, not the state again (the hero already says it).</summary>
     public string ToggleDetail => running
@@ -288,7 +336,7 @@ internal sealed class HudModel : INotifyPropertyChanged
     };
 
     /// <summary>Called once a second so the uptime and "checked N s ago" labels tick.</summary>
-    public void Tick() => Raise(nameof(UptimeText), nameof(ProbeSince), nameof(LatencyMeta), nameof(ToggleDetail));
+    public void Tick() => Raise(nameof(UptimeText), nameof(ProbeSince), nameof(LatencyMeta), nameof(ToggleDetail), nameof(SinceText));
 
     public void PerformToggle()
     {
@@ -461,7 +509,7 @@ internal sealed class HudModel : INotifyPropertyChanged
 
     private static readonly string[] Derived =
     {
-        nameof(Phase), nameof(SwitchOn), nameof(IsProblem), nameof(IsOff), nameof(HeroTitle), nameof(HeroSubtitle), nameof(ToggleDetail), nameof(StrategyHint), nameof(AutoTitle), nameof(DiscordMeter), nameof(YouTubeMeter), nameof(UptimeText),
+        nameof(Phase), nameof(SwitchOn), nameof(SwitchLabel), nameof(DiscordShape), nameof(YouTubeShape), nameof(DiscordText), nameof(YouTubeText), nameof(DiscordMeasured), nameof(YouTubeMeasured), nameof(FooterShape), nameof(SinceText), nameof(IsProblem), nameof(IsOff), nameof(HeroTitle), nameof(HeroSubtitle), nameof(ToggleDetail), nameof(StrategyHint), nameof(AutoTitle), nameof(DiscordMeter), nameof(YouTubeMeter), nameof(UptimeText),
         nameof(LatencySummary), nameof(ChartSamples), nameof(ProbeSince), nameof(LatencyMeta), nameof(DiscordBad), nameof(YouTubeBad), nameof(DiscordValue), nameof(YouTubeValue), nameof(DiscordOk), nameof(YouTubeOk),
         nameof(NetworkLabel), nameof(VpnLabel), nameof(FooterStatusText), nameof(FooterStatusBrush), nameof(FooterPulsing), nameof(ShowFindFooter),
         nameof(FooterVersionLine), nameof(StrategyCountText), nameof(ListsCountText), nameof(DiagnosticsHaveFail), nameof(DiagnosticsHaveWarn),

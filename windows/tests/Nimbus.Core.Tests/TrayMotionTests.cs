@@ -260,3 +260,39 @@ public class IconReleaseTests
     [DllImport("user32.dll")]
     private static extern uint GetGuiResources(IntPtr process, uint flags);
 }
+
+public class DotMarkTests
+{
+    private static int Count(MarkState s, DotKind k)
+    {
+        var cells = DotMark.Cells(s);
+        var n = 0;
+        foreach (var c in cells) if (c == k) n++;
+        return n;
+    }
+
+    [Fact]
+    public void StemsAreTwoDotsWideAndFullHeight()
+    {
+        var on = DotMark.Cells(MarkState.On);
+        for (var j = 0; j < DotMark.Rows; j++)
+        {
+            Assert.Equal(DotKind.Ink, on[0, j]);
+            Assert.Equal(DotKind.Ink, on[1, j]);
+            Assert.Equal(DotKind.Ink, on[10, j]);
+            Assert.Equal(DotKind.Ink, on[11, j]);
+        }
+    }
+
+    [Fact]
+    public void StatesDifferAsInR12()
+    {
+        Assert.True(Count(MarkState.Off, DotKind.Ring) > 56); // stems and the dashed diagonal
+        Assert.Equal(0, Count(MarkState.On, DotKind.Ring));
+        Assert.True(Count(MarkState.On, DotKind.Ink) > Count(MarkState.Problem, DotKind.Ink)); // fail breaks the diagonal
+        Assert.Equal(0, Count(MarkState.Off, DotKind.Ink)); // off is rings only
+        Assert.True(Count(MarkState.Checking, DotKind.Accent) is > 0 and < 10); // a short red segment
+        Assert.Equal(56, Count(MarkState.Checking, DotKind.Ink)); // stems only
+        Assert.Equal(DotMark.Columns * DotMark.Rows, Count(MarkState.On, DotKind.Ink) + Count(MarkState.On, DotKind.Grid));
+    }
+}
