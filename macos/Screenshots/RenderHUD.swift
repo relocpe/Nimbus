@@ -73,6 +73,15 @@ struct RenderHUD {
                     m.discord = .off
                     m.youtube = .off
                 })
+                shoot("\(stem)-\(theme)-main-checking", dark: dark, setup: { m in
+                    base(m)
+                    m.running = false
+                    m.switchIntent = true
+                    m.discord = .checking
+                    m.youtube = .checking
+                    m.discordMs = nil
+                    m.youtubeMs = nil
+                })
                 shoot("\(stem)-\(theme)-more", dark: dark, setup: { m in
                     base(m)
                     m.page = .more
@@ -138,7 +147,41 @@ struct RenderHUD {
                 }, then: { m in m.page = .main })
             }
         }
+        menuBarSheet("\(out)/macos-menubar-icons")
         exit(0)
+    }
+
+    /// The menu bar icon at real size on light and dark bars (1× and 2×), every state and «Челнок» frame,
+    /// drawn the way macOS draws a template image: black on a light bar, white on a dark one.
+    static func menuBarSheet(_ path: String) {
+        let frames = MarkFrame.all
+        let cell: CGFloat = 26
+        let size = NSSize(width: CGFloat(frames.count) * cell + 12, height: 4 * cell + 8)
+        for scale in [1, 2] {
+            guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width) * scale, pixelsHigh: Int(size.height) * scale,
+                                             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
+            rep.size = size
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            for (row, dark) in [false, true].enumerated() {
+                let y = size.height - 4 - CGFloat(row + 1) * cell * 2
+                (dark ? NSColor(srgbRed: 0.17, green: 0.17, blue: 0.18, alpha: 1) : NSColor(srgbRed: 0.93, green: 0.93, blue: 0.93, alpha: 1)).setFill()
+                NSRect(x: 0, y: y, width: size.width, height: cell * 2).fill()
+                for (i, frame) in frames.enumerated() {
+                    let image = StatusMarkImage.image(for: frame)
+                    let tinted = NSImage(size: image.size, flipped: false) { rect in
+                        image.draw(in: rect)
+                        (dark ? NSColor.white : NSColor.black).set()
+                        rect.fill(using: .sourceAtop)
+                        return true
+                    }
+                    tinted.draw(in: NSRect(x: 6 + CGFloat(i) * cell + 4, y: y + cell - 9, width: 18, height: 18))
+                }
+            }
+            NSGraphicsContext.restoreGraphicsState()
+            save(rep, to: path + (scale == 2 ? "@2x" : "") + ".png")
+        }
     }
 
     /// Opens the real HUDController panel under a fake status item at the top of the main screen,

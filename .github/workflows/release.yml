@@ -49,8 +49,8 @@ jobs:
           lipo build/macos/Nimbus.app/Contents/MacOS/Nimbus -verify_arch arm64
           lipo build/macos/Nimbus.app/Contents/Resources/Payload/bin/utunws -verify_arch x86_64
           lipo build/macos/Nimbus.app/Contents/Resources/Payload/bin/utunws -verify_arch arm64
-          test "$(ls build/macos/Nimbus.app/Contents/Resources/nimbus-menubar-*.png | wc -l | tr -d ' ')" -eq 116
-          for name in off fail connecting-static connecting-06 on-light-23 on-dark-23; do
+          test "$(ls build/macos/Nimbus.app/Contents/Resources/nimbus-menubar-*.png | wc -l | tr -d ' ')" -eq 32
+          for name in on off fail connecting-static connecting-11; do
             test -f "build/macos/Nimbus.app/Contents/Resources/nimbus-menubar-$name.png"
             test -f "build/macos/Nimbus.app/Contents/Resources/nimbus-menubar-$name@2x.png"
           done

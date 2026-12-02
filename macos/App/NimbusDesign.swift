@@ -43,6 +43,7 @@ enum NB {
     static let t2 = c(SignalTokens.t2)
     static let t3 = c(SignalTokens.t3)
     static let accent = c(SignalTokens.accent)
+    static let accentFill = c(SignalTokens.accentFill)
     static let onAccent = c(SignalTokens.onAccent)
     static let accentSoft = c(SignalTokens.accentSoft)
     static let warn = c(SignalTokens.warn)
@@ -53,8 +54,8 @@ enum NB {
     static let scrim = c(SignalTokens.scrim)
     static let shadow = Color.black.opacity(0.35)
 
-    static let width: CGFloat = 336
-    static let panelHeight: CGFloat = 432
+    static let width: CGFloat = 300
+    static let panelHeight: CGFloat = 440
     static let radius: CGFloat = 16
     static let rowHeight: CGFloat = 32
     static let footerHeight: CGFloat = 40
@@ -62,27 +63,9 @@ enum NB {
     static let body = Font.system(size: 13)
     static let label = Font.system(size: 12, weight: .medium)
     static let small = Font.system(size: 12)
-    static let hero = Font.system(size: 28, weight: .semibold)
+    static let hero = Font.system(size: 24, weight: .semibold)
     static func mono(_ size: CGFloat = 12, weight: Font.Weight = .regular) -> Font {
         .system(size: size, weight: weight, design: .monospaced)
-    }
-}
-
-extension PanelAppearance {
-    var nsAppearance: NSAppearance? {
-        switch self {
-        case .system: return nil
-        case .light: return NSAppearance(named: .aqua)
-        case .dark: return NSAppearance(named: .darkAqua)
-        }
-    }
-
-    var colorScheme: ColorScheme? {
-        switch self {
-        case .system: return nil
-        case .light: return .light
-        case .dark: return .dark
-        }
     }
 }
 
@@ -209,16 +192,13 @@ enum StatusMarkImage {
     private static let images: [String: NSImage] = {
         var loaded: [String: NSImage] = [:]
         for frame in MarkFrame.all {
-            for tone in BarTone.allCases {
-                let name = frame.assetName(tone: tone)
-                if loaded[name] == nil { loaded[name] = load(name, template: frame.isTemplate) }
-            }
+            loaded[frame.assetName] = load(frame.assetName, template: true)
         }
         return loaded
     }()
 
-    static func image(for frame: MarkFrame, tone: BarTone) -> NSImage {
-        images[frame.assetName(tone: tone)]!
+    static func image(for frame: MarkFrame) -> NSImage {
+        images[frame.assetName]!
     }
 
     private static func load(_ name: String, template: Bool) -> NSImage {
@@ -275,12 +255,10 @@ final class StatusMarkController {
     private var player = MarkPlayer()
     private var pauses = MarkPauses()
     private let motionOverride: Bool?
-    private var tone: BarTone = .light
-    private var shown: (frame: MarkFrame, tone: BarTone)?
+    private var shown: MarkFrame?
     private var timer: DispatchSourceTimer?
     private var debounceWork: DispatchWorkItem?
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
-    private var appearanceObservation: NSKeyValueObservation?
     private var windowObservation: NSKeyValueObservation?
 
     init(button: NSStatusBarButton, motionOverride: Bool? = nil) {
@@ -312,9 +290,6 @@ final class StatusMarkController {
                 self.pauses.occluded = button.window.map { !$0.occlusionState.contains(.visible) } ?? false
                 self.sync()
             }
-        }
-        appearanceObservation = button.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
-            DispatchQueue.main.async { self?.sync() }
         }
         sync()
     }
@@ -369,17 +344,11 @@ final class StatusMarkController {
         debounceWork = nil
     }
 
-    private func currentTone() -> BarTone {
-        guard let button else { return .light }
-        return button.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
-    }
-
     private func sync() {
         var next = pauses
         next.reduceMotion = motionOverride.map { !$0 } ?? MotionSettings.reduceMotion
         let now = MotionClock.now()
         player.setPauses(next, now: now)
-        tone = currentTone()
         render(now: now)
     }
 
@@ -393,9 +362,9 @@ final class StatusMarkController {
     }
 
     private func show(_ frame: MarkFrame) {
-        if let shown, shown.frame == frame, shown.tone == tone || frame.isTemplate { return }
-        shown = (frame, tone)
-        button?.image = StatusMarkImage.image(for: frame, tone: tone)
+        if shown == frame { return }
+        shown = frame
+        button?.image = StatusMarkImage.image(for: frame)
     }
 
     private func schedule(after wait: TimeInterval) {
@@ -516,7 +485,7 @@ struct PillButton: View {
             HStack(spacing: 6) {
                 Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1).fixedSize()
                 if !hint.isEmpty {
-                    Text(hint).font(.system(size: 11, weight: .medium)).opacity(0.7)
+                    Text(hint).font(.system(size: 11, weight: .medium)).opacity(accent ? 1 : 0.7)
                 }
             }
             .foregroundStyle(accent ? NB.onAccent : NB.t1)
@@ -524,7 +493,7 @@ struct PillButton: View {
             .frame(height: 36)
             .background {
                 if accent {
-                    Capsule().fill(NB.accent)
+                    Capsule().fill(NB.accentFill)
                 } else {
                     Capsule().strokeBorder(NB.line, lineWidth: 1.5)
                 }
@@ -628,30 +597,50 @@ struct DottedRule: View {
     }
 }
 
+/// The big dot N. While checking, the red segment travels along the diagonal (1.2 s loop) for at most 20 s and only
+/// while the panel is open; Reduce Motion and the cap leave it at the still frame. No other state animates.
 struct DotMarkView: View {
     let state: MarkState
-    var pitch: CGFloat = 8
-    var dot: CGFloat = 6
+    var pitch: CGFloat = 6
+    var dot: CGFloat = 4.5
+    @Environment(\.panelActive) private var panelActive
+    @State private var checkingSince = Date()
+
+    private static let loop: TimeInterval = 1.2
 
     var body: some View {
         ZStack {
-            DotMarkCanvas(state: state, pitch: pitch, dot: dot)
-                .id(state)
-                .transition(.opacity)
+            if state == .checking && panelActive && !Motion.reduce {
+                TimelineView(.animation(minimumInterval: 1.0 / 20)) { context in
+                    let elapsed = context.date.timeIntervalSince(checkingSince)
+                    let segment = elapsed < ConnectingMotion.limit
+                        ? DotMark.segmentStart(phase: elapsed.truncatingRemainder(dividingBy: Self.loop) / Self.loop)
+                        : DotMark.segmentStill
+                    DotMarkCanvas(state: state, segment: segment, pitch: pitch, dot: dot)
+                }
+            } else {
+                DotMarkCanvas(state: state, segment: DotMark.segmentStill, pitch: pitch, dot: dot)
+                    .id(state)
+                    .transition(.opacity)
+            }
         }
         .frame(width: CGFloat(DotMark.columns) * pitch, height: CGFloat(DotMark.rows) * pitch)
         .animation(.easeOut(duration: 0.14), value: state)
+        .onChange(of: state) { _, next in
+            if next == .checking { checkingSince = Date() }
+        }
         .accessibilityHidden(true)
     }
 }
 
 private struct DotMarkCanvas: View {
     let state: MarkState
+    let segment: Double
     let pitch: CGFloat
     let dot: CGFloat
 
     var body: some View {
-        let cells = DotMark.cells(for: state)
+        let cells = DotMark.cells(for: state, segment: segment)
         Canvas { context, _ in
             for (index, kind) in cells.enumerated() {
                 let cx = CGFloat(index % DotMark.columns) * pitch + pitch / 2
@@ -661,9 +650,9 @@ private struct DotMarkCanvas: View {
                 }
                 switch kind {
                 case .background, .gap:
-                    context.fill(circle(1), with: .color(NB.dotOff))
+                    context.fill(circle(0.75), with: .color(NB.dotOff))
                 case .ring:
-                    context.stroke(circle(dot / 2 - 0.75), with: .color(NB.ring), lineWidth: 1.5)
+                    context.stroke(circle(dot / 2 - 0.6), with: .color(NB.ring), lineWidth: 1.2)
                 case .ink:
                     context.fill(circle(dot / 2), with: .color(NB.t1))
                 case .accent:

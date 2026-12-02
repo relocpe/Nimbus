@@ -4,50 +4,33 @@ enum MarkState: Equatable, CaseIterable {
     case off, checking, on, problem
 }
 
-enum BarTone: String, CaseIterable {
-    case light, dark
-}
-
+/// One menu bar image. Every frame is a template (black + alpha), so macOS tints it for the bar.
 enum MarkFrame: Hashable {
     case off
+    case on
     case fail
     case connecting(Int)
     case connectingStill
-    case on(Int)
 
-    var isTemplate: Bool {
-        if case .on = self { return false }
-        return true
-    }
-
-    func assetName(tone: BarTone) -> String {
+    var assetName: String {
         switch self {
         case .off: return "nimbus-menubar-off"
+        case .on: return "nimbus-menubar-on"
         case .fail: return "nimbus-menubar-fail"
         case .connectingStill: return "nimbus-menubar-connecting-static"
         case .connecting(let index): return String(format: "nimbus-menubar-connecting-%02d", index)
-        case .on(let index): return String(format: "nimbus-menubar-on-%@-%02d", tone.rawValue, index)
         }
     }
 
     static var all: [MarkFrame] {
-        [.off, .fail, .connectingStill] + (0..<ConnectingMotion.frameCount).map(MarkFrame.connecting) + (0..<Shimmer.frameCount).map(MarkFrame.on)
-    }
-
-    static var allAssetNames: [String] {
-        var names: [String] = []
-        for frame in all {
-            for tone in BarTone.allCases where !names.contains(frame.assetName(tone: tone)) {
-                names.append(frame.assetName(tone: tone))
-            }
-        }
-        return names
+        [.off, .on, .fail, .connectingStill] + (0..<ConnectingMotion.frameCount).map(MarkFrame.connecting)
     }
 }
 
+/// «Челнок» while checking: an alpha wave across the dot columns and back, 12 frames × 100 ms.
 enum ConnectingMotion {
-    static let frameCount = 7
-    static let interval: TimeInterval = 0.12
+    static let frameCount = 12
+    static let interval: TimeInterval = 0.1
     static let limit: TimeInterval = 20
     static let finishWindow: TimeInterval = 0.3
 
@@ -62,17 +45,6 @@ enum ConnectingMotion {
         let cycles = (elapsed / cycle + 0.000_1).rounded(.down) + 1
         let left = cycles * cycle - elapsed
         return left <= finishWindow + 0.000_1 ? left : nil
-    }
-}
-
-enum Shimmer {
-    static let frameCount = 24
-    static let cycle: TimeInterval = 3
-
-    static var interval: TimeInterval { cycle / Double(frameCount) }
-
-    static func index(at elapsed: TimeInterval) -> Int {
-        Int((max(0, elapsed) / interval + 0.000_1).rounded(.down)) % frameCount
     }
 }
 
@@ -94,7 +66,6 @@ struct MarkPlayer {
     private(set) var state: MarkState = .off
     private(set) var pauses = MarkPauses()
     private var checkingStarted: TimeInterval?
-    private var onStarted: TimeInterval = 0
     private var finishAt: TimeInterval?
 
     mutating func set(_ next: MarkState, now: TimeInterval) {
@@ -111,10 +82,8 @@ struct MarkPlayer {
             if previous == .checking, wasRunning, let started = checkingStarted,
                let delay = ConnectingMotion.finishDelay(elapsed: now - started) {
                 finishAt = now + delay
-                onStarted = now + delay
             } else {
                 checkingStarted = nil
-                onStarted = now
             }
         case .off, .problem:
             checkingStarted = nil
@@ -127,47 +96,32 @@ struct MarkPlayer {
 
     mutating func setPauses(_ next: MarkPauses, now: TimeInterval) {
         guard next != pauses else { return }
-        let resumed = pauses.still && !next.still
         pauses = next
         if next.still { finishAt = nil }
-        if resumed, state == .on { onStarted = now }
     }
 
     func frame(at now: TimeInterval) -> MarkFrame {
-        if let finishAt, now < finishAt, let started = checkingStarted, !pauses.still {
+        if let finishAt, now < finishAt - 0.000_1, let started = checkingStarted, !pauses.still {
             return .connecting(ConnectingMotion.index(at: now - started))
         }
         switch state {
         case .off: return .off
+        case .on: return .on
         case .problem: return .fail
         case .checking:
             let elapsed = checkingStarted.map { now - $0 } ?? 0
             guard !pauses.still, elapsed < ConnectingMotion.limit else { return .connectingStill }
             return .connecting(ConnectingMotion.index(at: elapsed))
-        case .on:
-            guard !pauses.still else { return .on(0) }
-            return .on(Shimmer.index(at: now - onStarted))
         }
     }
 
+    /// Seconds to the next frame change, or nil when the icon stands still (no timer at all).
     func nextTick(at now: TimeInterval) -> TimeInterval? {
-        let origin: TimeInterval
-        let interval: TimeInterval
-        switch frame(at: now) {
-        case .connecting:
-            guard let started = checkingStarted else { return nil }
-            origin = started
-            interval = ConnectingMotion.interval
-        case .on:
-            guard !pauses.still else { return nil }
-            origin = onStarted
-            interval = Shimmer.interval
-        case .off, .fail, .connectingStill:
-            return nil
-        }
-        let elapsed = max(0, now - origin)
-        var wait = interval - elapsed.truncatingRemainder(dividingBy: interval)
-        if let finishAt, finishAt > now { wait = min(wait, finishAt - now) }
+        guard case .connecting = frame(at: now), let started = checkingStarted else { return nil }
+        let elapsed = max(0, now - started)
+        var wait = ConnectingMotion.interval - elapsed.truncatingRemainder(dividingBy: ConnectingMotion.interval)
+        if let finishAt, finishAt - 0.000_1 > now { wait = min(wait, finishAt - now) }
+        if state == .checking { wait = min(wait, max(0, ConnectingMotion.limit - elapsed)) }
         return max(0.001, wait)
     }
 }
@@ -204,7 +158,9 @@ enum DotMark {
     private static let leftStem: Polygon = [(6, 4), (10, 4), (10, 32), (6, 32)]
     private static let rightStem: Polygon = [(26, 4), (30, 4), (30, 32), (26, 32)]
     private static let diagonal: Polygon = [(6, 4), (10, 4), (29, 32), (25, 32)]
-    private static let segment = (from: 10 + 16 * 0.41, to: 10 + 16 * 0.75)
+    /// Start of the red «Челнок» segment along the diagonal (0…1) and its length. The still frame sits at 0.44.
+    static let segmentStill = 0.44
+    static let segmentLength = 0.23
 
     private static func inside(_ x: Double, _ y: Double, _ polygon: Polygon) -> Bool {
         var result = false
@@ -217,7 +173,12 @@ enum DotMark {
         return result
     }
 
-    static func kind(column: Int, row: Int, state: MarkState) -> DotKind {
+    /// Where the travelling segment starts at `phase` (0…1 of a loop): out along the diagonal and back, eased.
+    static func segmentStart(phase: Double) -> Double {
+        (1 - segmentLength) * (1 - cos(2 * Double.pi * phase)) / 2
+    }
+
+    static func kind(column: Int, row: Int, state: MarkState, segment: Double = segmentStill) -> DotKind {
         let x = Double(6 + 2 * column + 1), y = Double(4 + 2 * row + 1)
         if inside(x, y, leftStem) || inside(x, y, rightStem) {
             return state == .off ? .ring : .ink
@@ -227,11 +188,13 @@ enum DotMark {
         case .on: return .ink
         case .off: return (y > 10 && y < 14) || (y > 22 && y < 26) ? .background : .ring
         case .problem: return y > 13 && y < 23 ? .gap : .ink
-        case .checking: return x >= segment.from && x <= segment.to ? .accent : .background
+        case .checking:
+            let from = 6 + 24 * segment, to = 6 + 24 * (segment + segmentLength)
+            return x >= from && x <= to ? .accent : .background
         }
     }
 
-    static func cells(for state: MarkState) -> [DotKind] {
-        (0..<rows).flatMap { row in (0..<columns).map { kind(column: $0, row: row, state: state) } }
+    static func cells(for state: MarkState, segment: Double = segmentStill) -> [DotKind] {
+        (0..<rows).flatMap { row in (0..<columns).map { kind(column: $0, row: row, state: state, segment: segment) } }
     }
 }
