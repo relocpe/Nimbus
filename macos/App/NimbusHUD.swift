@@ -93,7 +93,7 @@ final class HUDModel: ObservableObject {
     @Published var strategies: [Strategy] = []
     @Published var ipsetMode = "none"
     @Published var loginEnabled = false
-    @Published var theme = NimbusTheme.current
+    @Published var appearance = PanelAppearance.current
     @Published var versionTitle = "Версия"
     @Published var appVersion = ""
     @Published var canInstallUpdate = false
@@ -150,7 +150,6 @@ final class HUDModel: ObservableObject {
     @Published var strategyAutomatic = false
     /// Where Esc returns from Settings: the gear opens it from the main page, the row from «Ещё».
     var settingsReturn: HUDPage = .main
-    @Published var moreQuery = ""
     @Published var paletteOpen = false
     @Published var paletteQuery = ""
     @Published var paletteIndex = 0
@@ -281,10 +280,10 @@ final class HUDModel: ObservableObject {
 
     var autoTitle: String { testing && testIsSmart ? "Стоп" : "Подобрать" }
 
-    func selectTheme(_ theme: NimbusTheme) {
-        guard theme != self.theme else { return }
-        NimbusTheme.select(theme)
-        self.theme = theme
+    func selectAppearance(_ appearance: PanelAppearance) {
+        guard appearance != self.appearance else { return }
+        PanelAppearance.select(appearance)
+        self.appearance = appearance
     }
 
     func openSettings() {
@@ -542,6 +541,9 @@ final class HUDController {
         panel.isReleasedWhenClosed = false
         panel.contentViewController = hosting
         model.requestClose = { [weak self] in self?.close() }
+        model.$appearance
+            .sink { [weak self] appearance in self?.panel.appearance = appearance.nsAppearance }
+            .store(in: &subscriptions)
         model.onPanelHeight = { [weak self] height in
             guard let self, height > 1, abs(height - self.panelHeight) > 0.5 else { return }
             self.panelHeight = height
@@ -758,7 +760,7 @@ struct NimbusHUDView: View {
 
     var body: some View {
         panel
-            .id(model.theme)
+            .id(model.appearance)
             .frame(height: NB.panelHeight)
             .background(
                 GeometryReader { geo in
@@ -775,6 +777,7 @@ struct NimbusHUDView: View {
             .frame(width: NB.width + 2 * HUDController.margin)
             .frame(maxHeight: .infinity, alignment: .top)
             .environment(\.panelActive, model.panelActive)
+            .modifier(SchemeOverride(scheme: model.appearance.colorScheme))
     }
 
     private var panel: some View {
@@ -831,14 +834,26 @@ struct NimbusHUDView: View {
     private var pageContent: some View {
         switch model.page {
         case .main:
-            if model.theme == .raycast { RaycastMainPage(model: model) } else { MainPage(model: model) }
+            MainPage(model: model)
         case .more:
-            if model.theme == .raycast { MorePage(model: model) } else { GlowMorePage(model: model) }
+            MorePage(model: model)
         case .settings: SettingsPage(model: model)
         case .logs: LogsPage(model: model)
         case .lists: ListsPage(model: model)
         case .editor: EditorPage(model: model)
         case .diagnostics: DiagnosticsPage(model: model)
+        }
+    }
+}
+
+private struct SchemeOverride: ViewModifier {
+    let scheme: ColorScheme?
+
+    func body(content: Content) -> some View {
+        if let scheme {
+            content.environment(\.colorScheme, scheme)
+        } else {
+            content
         }
     }
 }
@@ -1457,155 +1472,9 @@ struct MainPage: View {
     }
 }
 
-struct RaycastMainPage: View {
-    @ObservedObject var model: HUDModel
+// MARK: - Ещё
 
-    var body: some View {
-        VStack(spacing: 0) {
-            header
-            PageScroll {
-                VStack(spacing: 0) {
-                    hero.reveal(0)
-                    Hairline()
-                    InlineLatency(name: "Discord", health: model.discord, ms: model.discordMs).reveal(1)
-                    Hairline()
-                    InlineLatency(name: "YouTube", health: model.youtube, ms: model.youtubeMs).reveal(2)
-                    Hairline()
-                    strategy.reveal(3)
-                    Hairline()
-                    if model.testing {
-                        ActionRow(icon: "flask", title: model.testProgress.isEmpty ? "Идёт тест" : model.testProgress, iconColor: NB.accent, action: { model.page = .more }) {
-                            ArcSpinner()
-                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(NB.t3)
-                        }
-                        .transition(.textSwap)
-                    }
-                    VStack(spacing: 0) {
-                        ActionRow(icon: "bolt", title: model.pickTitle, enabled: model.findEnabled, selected: true, action: model.findAndApply)
-                        ActionRow(icon: "ellipsis", title: "Ещё", action: { withAnimation(Motion.smooth) { model.page = .more } })
-                        ActionRow(icon: "gearshape", title: "Настройки", action: { withAnimation(Motion.smooth) { model.openSettings() } })
-                    }
-                    .padding(.vertical, 6)
-                    .reveal(4)
-                }
-                .animation(Motion.smooth, value: model.testing)
-            }
-            PanelFooter {
-                SinceText(date: model.lastProbe, checking: model.discord == .checking || model.youtube == .checking, running: model.running)
-            } trailing: {
-                ActionsFooterButton(model: model)
-            }
-        }
-    }
-
-    private var header: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                MarkView(state: model.phase, size: 14, color: NB.t1)
-                    .frame(width: 24, height: 24)
-                    .background(NB.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(NB.line, lineWidth: 1))
-                Text("Nimbus").font(.system(size: 13, weight: .semibold))
-                if !model.appVersion.isEmpty {
-                    Text(model.appVersion).font(.system(size: 12)).foregroundStyle(NB.t3).monospacedDigit()
-                }
-                Spacer(minLength: 8)
-                Button {
-                    withAnimation(Motion.smooth) { model.openSettings() }
-                } label: {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(NB.t2)
-                        .frame(width: 24, height: 24)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Настройки (⌘,)")
-            }
-            .padding(.horizontal, 14)
-            .frame(height: NB.headerHeight - 1)
-            Hairline()
-        }
-    }
-
-    private var hero: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                SwapText(text: model.heroTitle, font: .system(size: 17, weight: .semibold), color: NB.t1)
-                    .frame(height: 22, alignment: .leading)
-                SwapText(text: model.heroSubtitle, font: .system(size: 12), color: NB.t2)
-            }
-            Spacer(minLength: 8)
-            NimbusSwitch(isOn: model.switchOn, large: true, enabled: !model.busy, action: model.performToggle)
-                .help(model.running ? "Выключить (⌘⏎)" : "Включить (⌘⏎)")
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 16)
-    }
-
-    private var strategy: some View {
-        HStack(spacing: 12) {
-            Text("Стратегия").foregroundStyle(NB.t2).frame(width: 72, alignment: .leading)
-            Text(model.strategyName)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(NB.t1)
-                .lineLimit(1)
-            Image(systemName: "chevron.up.chevron.down")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(NB.t3)
-            Spacer(minLength: 8)
-            if model.strategyAutomatic { Tag(text: "подобрана авто", accent: true) }
-        }
-        .padding(.horizontal, 16)
-        .frame(height: 36)
-        .contentShape(Rectangle())
-        .overlay { StrategyMenu(model: model) }
-    }
-}
-
-struct InlineLatency: View {
-    let name: String
-    let health: ServiceHealth
-    let ms: Int?
-
-    private var fraction: CGFloat {
-        switch health {
-        case .ok:
-            guard let ms else { return 0 }
-            return CGFloat(min(1, max(0.06, Double(ms) / 300)))
-        default: return 0
-        }
-    }
-
-    private var label: String {
-        switch health {
-        case .ok: return ms.map { "\($0) мс" } ?? "—"
-        case .bad: return "нет ответа"
-        default: return "—"
-        }
-    }
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Text(name).foregroundStyle(NB.t2).frame(width: 72, alignment: .leading)
-            Capsule()
-                .fill(NB.line2)
-                .overlay(alignment: .leading) {
-                    Capsule()
-                        .fill(NB.accent)
-                        .scaleEffect(x: fraction, y: 1, anchor: .leading)
-                }
-                .frame(height: 3)
-            LatencyValue(health: health, label: label)
-                .frame(width: 96, alignment: .trailing)
-        }
-        .padding(.horizontal, 16)
-        .frame(height: 32)
-        .animation(Motion.smooth, value: fraction)
-    }
-}
-
-struct GlowMorePage: View {
+struct MorePage: View {
     @ObservedObject var model: HUDModel
 
     var body: some View {
@@ -1936,15 +1805,15 @@ struct SettingsPage: View {
 
                     SectionLabel(title: "Приложение")
                     SwitchRow(icon: "rectangle.portrait.and.arrow.right", title: "Открывать при входе", isOn: model.loginEnabled, action: model.toggleLogin)
-                    MenuRow(icon: "paintpalette", title: "Тема", value: model.theme.title) {
-                        ForEach(NimbusTheme.allCases, id: \.self) { theme in
+                    MenuRow(icon: "circle.lefthalf.filled", title: "Оформление", value: model.appearance.title) {
+                        ForEach(PanelAppearance.allCases, id: \.self) { option in
                             Button {
-                                model.selectTheme(theme)
+                                model.selectAppearance(option)
                             } label: {
-                                if model.theme == theme {
-                                    Label(theme.title, systemImage: "checkmark")
+                                if model.appearance == option {
+                                    Label(option.title, systemImage: "checkmark")
                                 } else {
-                                    Text(theme.title)
+                                    Text(option.title)
                                 }
                             }
                         }
@@ -1974,143 +1843,6 @@ struct SettingsPage: View {
                 .help("Выйти из Nimbus (⌘Q)")
             } trailing: {
                 ActionsFooterButton(model: model)
-            }
-        }
-    }
-}
-
-// MARK: - Ещё
-
-struct MorePage: View {
-    @ObservedObject var model: HUDModel
-    @State private var built = 0
-
-    private func visible(_ title: String) -> Bool {
-        let q = model.moreQuery.trimmingCharacters(in: .whitespaces).lowercased()
-        return q.isEmpty || title.lowercased().contains(q)
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            SubHeader(model: model, title: "Ещё")
-            PageScroll {
-                VStack(spacing: 0) {
-                    PanelInput(placeholder: "Поиск действий…", text: $model.moreQuery)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    .reveal(0)
-
-                    if model.hasTestPanel {
-                        TestPanel(model: model)
-                            .padding(.horizontal, 10)
-                            .padding(.bottom, 4)
-                            .transition(.textSwap)
-                    }
-
-                    actions
-                    if built >= 1 { sections }
-                }
-                .padding(.bottom, 6)
-                .animation(Motion.smooth, value: model.moreQuery)
-                .animation(Motion.smooth, value: model.hasTestPanel)
-            }
-            PanelFooter {
-                Text(footerVersion).monospacedDigit()
-            } trailing: {
-                ActionsFooterButton(model: model)
-            }
-        }
-        .onAppear { buildNext() }
-    }
-
-    /// The action list is still enough view building to hitch the transition if it lands in the
-    /// same turn as the click. The sections mount on the next run loop turn, while the page
-    /// being replaced is still on screen, so the panel doesn't change size on the way.
-    private func buildNext() {
-        DispatchQueue.main.async {
-            var instant = Transaction()
-            instant.disablesAnimations = true
-            withTransaction(instant) { built = 1 }
-        }
-    }
-
-    private var footerVersion: String {
-        let v = model.appVersion.isEmpty ? model.versionTitle : model.appVersion
-        return v
-    }
-
-    @ViewBuilder
-    private var actions: some View {
-        let showFind = visible(model.findTitle) || visible("подобрать")
-        let showTest = visible(model.testTitle) || visible("тест")
-        let showLists = visible("Обновить списки")
-        let showRestart = model.running && visible("Перезапустить движок")
-        if showFind || showTest || showLists || showRestart {
-            SectionLabel(title: "Действия").reveal(1)
-            if showFind {
-                ActionRow(icon: "bolt", title: model.findTitle,
-                          iconColor: model.testing && model.testIsSmart ? NB.warn : NB.t2,
-                          enabled: model.findEnabled, action: model.findAndApply)
-                .reveal(2)
-            }
-            if showTest {
-                ActionRow(icon: "flask", title: model.testTitle,
-                          iconColor: model.testing && !model.testIsSmart ? NB.warn : NB.t2,
-                          enabled: model.fullTestEnabled, action: model.testStrategies) {
-                    MetaText(text: "\(model.strategies.count) стратегий")
-                }
-                .reveal(3)
-                if !model.testing {
-                    PanelInput(placeholder: "Доп. домен для проверки", text: $model.extraHost, icon: "globe")
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .reveal(4)
-                }
-            }
-            if showLists {
-                ActionRow(icon: "arrow.triangle.2.circlepath", title: model.updatingLists ? "Обновление списков…" : "Обновить списки",
-                          enabled: model.canUpdateLists, action: model.updateLists) {
-                    if model.updatingLists { ArcSpinner() }
-                }
-                .reveal(5)
-            }
-            if showRestart {
-                ActionRow(icon: "power", title: "Перезапустить движок", enabled: !model.busy, action: model.restartService)
-                .reveal(6)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var sections: some View {
-        let showLists = visible("Списки")
-        let showDiag = visible("Диагностика")
-        let showLogs = visible("Логи")
-        if showLists || showDiag || showLogs {
-            SectionLabel(title: "Разделы").reveal(7)
-            if showLists {
-                ActionRow(icon: "list.bullet", title: "Списки", action: model.openLists) {
-                    if !model.lists.isEmpty { MetaText(text: "\(model.lists.count)") }
-                }
-                .reveal(8)
-            }
-            if showDiag {
-                ActionRow(icon: "waveform.path.ecg", title: "Диагностика", action: model.openDiagnostics) {
-                    if model.diagnostics.contains(where: \.isFail) {
-                        Circle().fill(NB.err).frame(width: 6, height: 6)
-                    } else if model.diagnostics.contains(where: \.isWarn) || model.hasVpnWarning {
-                        Circle().fill(NB.warn).frame(width: 6, height: 6)
-                    }
-                }
-                .reveal(9)
-            }
-            if showLogs {
-                ActionRow(icon: "terminal", title: "Логи", action: model.openLogs)
-                .reveal(10)
-            }
-            if visible("Настройки") || visible("адреса") || visible("автозапуск") {
-                ActionRow(icon: "gearshape", title: "Настройки", action: { model.openSettings() })
-                .reveal(11)
             }
         }
     }

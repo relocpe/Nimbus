@@ -25,12 +25,12 @@ jobs:
           cp macos/tests/VpnDetectTests.swift "$RUNNER_TEMP/vpn/main.swift"
           xcrun swiftc -O "$RUNNER_TEMP/vpn/VpnDetect.swift" "$RUNNER_TEMP/vpn/main.swift" -o "$RUNNER_TEMP/vpn/test"
           "$RUNNER_TEMP/vpn/test"
-      - name: Swift panel theme tests
+      - name: Swift appearance tests
         run: |
-          mkdir -p "$RUNNER_TEMP/theme"
-          cp macos/tests/PanelThemeTests.swift "$RUNNER_TEMP/theme/main.swift"
-          xcrun swiftc -O macos/App/NimbusTheme.swift macos/App/StatusMark.swift "$RUNNER_TEMP/theme/main.swift" -o "$RUNNER_TEMP/theme/test"
-          "$RUNNER_TEMP/theme/test"
+          mkdir -p "$RUNNER_TEMP/appearance"
+          cp macos/tests/AppearanceTests.swift "$RUNNER_TEMP/appearance/main.swift"
+          xcrun swiftc -O macos/App/NimbusTheme.swift "$RUNNER_TEMP/appearance/main.swift" -o "$RUNNER_TEMP/appearance/test"
+          "$RUNNER_TEMP/appearance/test"
       - name: Swift menu-bar motion tests
         run: |
           mkdir -p "$RUNNER_TEMP/motion"

@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 // Nimbus design system: colors, motion and small controls.
-// Dark first, 1 px hairlines, 8 pt grid, one accent. Icon sources are in docs/brand.
+// «Сигнал»: monochrome, one brand red, dotted lines, 4 pt grid. Icon sources are in docs/brand.
 
 // MARK: - Tokens
 
@@ -25,37 +25,40 @@ extension NSColor {
 }
 
 enum NB {
-    private static func c(_ key: KeyPath<ThemePalette, ThemeColor>) -> Color {
-        let t = NimbusTheme.current.palette[keyPath: key]
-        return Color(nsColor: .nimbus(
+    private static func c(_ t: ThemeColor) -> Color {
+        Color(nsColor: .nimbus(
             light: NSColor(hex: t.light, alpha: t.lightAlpha),
             dark: NSColor(hex: t.dark, alpha: t.darkAlpha)
         ))
     }
 
-    static var panel: Color { c(\.panel) }
-    static var solid: Color { c(\.solid) }
-    static var raised: Color { c(\.raised) }
-    static var line: Color { c(\.line) }
-    static var line2: Color { c(\.line2) }
-    static var edge: Color { c(\.edge) }
-    static var hover: Color { c(\.hover) }
-    static var sel: Color { c(\.sel) }
-    static var kbd: Color { c(\.kbd) }
-    static var t1: Color { c(\.t1) }
-    static var t2: Color { c(\.t2) }
-    static var t3: Color { c(\.t3) }
-    static var accent: Color { c(\.accent) }
-    static var accentSoft: Color { c(\.accentSoft) }
-    static var warn: Color { c(\.warn) }
-    static var err: Color { c(\.err) }
-    static var switchOff: Color { c(\.switchOff) }
-    static var scrim: Color { c(\.scrim) }
+    static let panel = c(SignalTokens.bg)
+    static let solid = c(SignalTokens.solid)
+    static let card = c(SignalTokens.card)
+    static let raised = c(SignalTokens.card)
+    static let line = c(SignalTokens.line)
+    static let line2 = c(SignalTokens.track)
+    static let edge = c(SignalTokens.edge)
+    static let hover = c(SignalTokens.hover)
+    static let sel = c(SignalTokens.sel)
+    static let kbd = c(SignalTokens.card)
+    static let t1 = c(SignalTokens.t1)
+    static let t2 = c(SignalTokens.t2)
+    static let t3 = c(SignalTokens.t3)
+    static let accent = c(SignalTokens.accent)
+    static let onAccent = c(SignalTokens.onAccent)
+    static let accentSoft = c(SignalTokens.accentSoft)
+    static let warn = c(SignalTokens.warn)
+    static let err = c(SignalTokens.accent)
+    static let dotOff = c(SignalTokens.dotOff)
+    static let ring = c(SignalTokens.ring)
+    static let switchOff = c(SignalTokens.switchOff)
+    static let scrim = c(SignalTokens.scrim)
     static let shadow = Color.black.opacity(0.35)
 
-    static let width: CGFloat = 360
-    static let panelHeight: CGFloat = 440
-    static var radius: CGFloat { NimbusTheme.current.palette.radius }
+    static let width: CGFloat = 336
+    static let panelHeight: CGFloat = 432
+    static let radius: CGFloat = 16
     static let rowHeight: CGFloat = 32
     static let headerHeight: CGFloat = 44
     static let footerHeight: CGFloat = 40
@@ -64,9 +67,27 @@ enum NB {
     static let bodyMedium = Font.system(size: 13, weight: .medium)
     static let label = Font.system(size: 12, weight: .medium)
     static let small = Font.system(size: 12)
-    static let hero = Font.system(size: 18, weight: .semibold)
+    static let hero = Font.system(size: 28, weight: .semibold)
     static func mono(_ size: CGFloat = 12, weight: Font.Weight = .regular) -> Font {
         .system(size: size, weight: weight, design: .monospaced)
+    }
+}
+
+extension PanelAppearance {
+    var nsAppearance: NSAppearance? {
+        switch self {
+        case .system: return nil
+        case .light: return NSAppearance(named: .aqua)
+        case .dark: return NSAppearance(named: .darkAqua)
+        }
+    }
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
     }
 }
 

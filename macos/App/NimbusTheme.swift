@@ -7,97 +7,59 @@ struct ThemeColor {
     var darkAlpha: CGFloat = 1
 }
 
-struct ThemePalette {
-    var panel: ThemeColor
-    var solid: ThemeColor
-    var raised: ThemeColor
-    var line: ThemeColor
-    var line2: ThemeColor
-    var edge: ThemeColor
-    var hover: ThemeColor
-    var sel: ThemeColor
-    var kbd: ThemeColor
-    var t1: ThemeColor
-    var t2: ThemeColor
-    var t3: ThemeColor
-    var accent: ThemeColor
-    var accentSoft: ThemeColor
-    var warn: ThemeColor
-    var err: ThemeColor
-    var switchOff: ThemeColor
-    var scrim: ThemeColor
-    var radius: CGFloat
+enum SignalTokens {
+    static let bg = ThemeColor(light: 0xF5F5F3, dark: 0x0B0B0B, lightAlpha: 0.97, darkAlpha: 0.97)
+    static let solid = ThemeColor(light: 0xF5F5F3, dark: 0x0B0B0B)
+    static let card = ThemeColor(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.055, darkAlpha: 0.07)
+    static let hover = ThemeColor(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.08, darkAlpha: 0.10)
+    static let sel = ThemeColor(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.11, darkAlpha: 0.14)
+    static let t1 = ThemeColor(light: 0x0D0D0D, dark: 0xF4F4F4)
+    static let t2 = ThemeColor(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.68, darkAlpha: 0.68)
+    static let t3 = ThemeColor(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.60, darkAlpha: 0.56)
+    static let accent = ThemeColor(light: 0xD3101E, dark: 0xFF3B2F)
+    static let onAccent = ThemeColor(light: 0xFFFFFF, dark: 0x111111)
+    static let accentSoft = ThemeColor(light: 0xD3101E, dark: 0xFF3B2F, lightAlpha: 0.10, darkAlpha: 0.16)
+    static let warn = ThemeColor(light: 0x8A5300, dark: 0xFFB340)
+    static let dotOff = ThemeColor(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.12, darkAlpha: 0.14)
+    static let ring = ThemeColor(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.58, darkAlpha: 0.62)
+    static let line = ThemeColor(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.44, darkAlpha: 0.42)
+    static let edge = ThemeColor(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.18, darkAlpha: 0.14)
+    static let track = ThemeColor(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.12, darkAlpha: 0.14)
+    static let switchOff = ThemeColor(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.56, darkAlpha: 0.62)
+    static let scrim = ThemeColor(light: 0xF5F5F3, dark: 0x0B0B0B, lightAlpha: 0.55, darkAlpha: 0.55)
 }
 
-enum NimbusTheme: String, CaseIterable {
-    case raycast, minimalGlow
+enum PanelAppearance: String, CaseIterable {
+    case system, light, dark
 
-    static let defaultsKey = "NimbusPanelTheme"
+    static let defaultsKey = "NimbusAppearance"
+    static let legacyKey = "NimbusPanelTheme"
 
-    static var current: NimbusTheme = resolved()
+    static var current: PanelAppearance = resolved()
 
-    static func resolved(in defaults: UserDefaults = .standard) -> NimbusTheme {
-        defaults.string(forKey: defaultsKey).flatMap(NimbusTheme.init(rawValue:)) ?? .minimalGlow
+    static func resolved(in defaults: UserDefaults = .standard) -> PanelAppearance {
+        migrate(defaults)
+        return defaults.string(forKey: defaultsKey).flatMap(PanelAppearance.init(rawValue:)) ?? .system
     }
 
-    static func select(_ theme: NimbusTheme) {
-        current = theme
-        UserDefaults.standard.set(theme.rawValue, forKey: defaultsKey)
+    static func migrate(_ defaults: UserDefaults) {
+        guard defaults.object(forKey: legacyKey) != nil else { return }
+        if defaults.object(forKey: defaultsKey) == nil {
+            defaults.set(PanelAppearance.system.rawValue, forKey: defaultsKey)
+        }
+        defaults.removeObject(forKey: legacyKey)
+    }
+
+    static func select(_ appearance: PanelAppearance, in defaults: UserDefaults = .standard) {
+        current = appearance
+        defaults.set(appearance.rawValue, forKey: defaultsKey)
     }
 
     var title: String {
         switch self {
-        case .raycast: return "Raycast"
-        case .minimalGlow: return "Minimal Glow"
-        }
-    }
-
-    var palette: ThemePalette {
-        switch self {
-        case .raycast:
-            return ThemePalette(
-                panel: ThemeColor(light: 0xFBFBFC, dark: 0x161618, lightAlpha: 0.95, darkAlpha: 0.86),
-                solid: ThemeColor(light: 0xFBFBFC, dark: 0x161618),
-                raised: ThemeColor(light: 0xF4F4F6, dark: 0x121214),
-                line: ThemeColor(light: 0xE6E6EA, dark: 0x26262B),
-                line2: ThemeColor(light: 0xE7E7EC, dark: 0x26262C),
-                edge: ThemeColor(light: 0xD4D4DA, dark: 0x2C2C31),
-                hover: ThemeColor(light: 0xEDEDF1, dark: 0x232328),
-                sel: ThemeColor(light: 0xE4E4E9, dark: 0x2A2A30),
-                kbd: ThemeColor(light: 0xF1F1F4, dark: 0x202024),
-                t1: ThemeColor(light: 0x1B1B1F, dark: 0xEDEDF0),
-                t2: ThemeColor(light: 0x5F5F6A, dark: 0x9A9AA5),
-                t3: ThemeColor(light: 0x6A6A74, dark: 0x8A8A95),
-                accent: ThemeColor(light: 0x007AFF, dark: 0x0A84FF),
-                accentSoft: ThemeColor(light: 0xE6F0FF, dark: 0x17263D),
-                warn: ThemeColor(light: 0x8A5300, dark: 0xE2A33E),
-                err: ThemeColor(light: 0xC42B1C, dark: 0xFF453A),
-                switchOff: ThemeColor(light: 0x8E8E93, dark: 0x65656B),
-                scrim: ThemeColor(light: 0xFAFAFB, dark: 0x08090A, lightAlpha: 0.55, darkAlpha: 0.55),
-                radius: 12
-            )
-        case .minimalGlow:
-            return ThemePalette(
-                panel: ThemeColor(light: 0xFBFBFB, dark: 0x0E0E0F, lightAlpha: 0.97, darkAlpha: 0.94),
-                solid: ThemeColor(light: 0xFBFBFB, dark: 0x0E0E0F),
-                raised: ThemeColor(light: 0xF1F1F2, dark: 0x171718),
-                line: ThemeColor(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.10, darkAlpha: 0.09),
-                line2: ThemeColor(light: 0xE4E4E6, dark: 0x262628),
-                edge: ThemeColor(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.12, darkAlpha: 0.10),
-                hover: ThemeColor(light: 0x0C7F8C, dark: 0x2EE0F0, lightAlpha: 0.07, darkAlpha: 0.07),
-                sel: ThemeColor(light: 0x0C7F8C, dark: 0x2EE0F0, lightAlpha: 0.12, darkAlpha: 0.12),
-                kbd: ThemeColor(light: 0xEDEDEF, dark: 0x1F1F21),
-                t1: ThemeColor(light: 0x101012, dark: 0xEDEDEE),
-                t2: ThemeColor(light: 0x55555B, dark: 0xA3A3A8),
-                t3: ThemeColor(light: 0x62626A, dark: 0x8C8C92),
-                accent: ThemeColor(light: 0x0C7F8C, dark: 0x2EE0F0),
-                accentSoft: ThemeColor(light: 0x0C7F8C, dark: 0x2EE0F0, lightAlpha: 0.12, darkAlpha: 0.16),
-                warn: ThemeColor(light: 0x8A5300, dark: 0xE2A33E),
-                err: ThemeColor(light: 0xC42B1C, dark: 0xFF453A),
-                switchOff: ThemeColor(light: 0x8E8E93, dark: 0x65656B),
-                scrim: ThemeColor(light: 0xFBFBFB, dark: 0x0E0E0F, lightAlpha: 0.55, darkAlpha: 0.55),
-                radius: 14
-            )
+        case .system: return "Как в системе"
+        case .light: return "Светлое"
+        case .dark: return "Тёмное"
         }
     }
 }
