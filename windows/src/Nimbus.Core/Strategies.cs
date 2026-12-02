@@ -44,12 +44,21 @@ public static class IpsetModes
         _ => None,
     };
 
+    /// <summary>Settings row and palette group (r10: «Адреса обхода», was «Пресет»).</summary>
+    public const string MenuTitle = "Адреса обхода";
+
+    /// <summary>Menu order: the default first, the risky «Все» second, lists only last.</summary>
+    public static IReadOnlyList<string> Menu { get; } = new[] { Loaded, Any, None };
+
     public static string Title(string? mode) => Normalize(mode) switch
     {
-        Loaded => "Стандартный",
+        Loaded => "Стандартные",
         Any => "Все",
-        _ => "Нет",
+        _ => "Только списки",
     };
+
+    /// <summary>Caption under the row; only «Все» needs a warning.</summary>
+    public static string Hint(string? mode) => Normalize(mode) == Any ? "Могут перестать открываться банки и Госуслуги" : "";
 }
 
 public static class GameFilterModes

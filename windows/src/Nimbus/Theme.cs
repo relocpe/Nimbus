@@ -75,24 +75,26 @@ internal static class Theme
         Set(resources, "KbdBrush", light ? Hex(0xEDEDEF) : Hex(0x1F1F21));
         Set(resources, "T1Brush", light ? Hex(0x101012) : Hex(0xEDEDEE));
         Set(resources, "T2Brush", light ? Hex(0x55555B) : Hex(0xA3A3A8));
-        Set(resources, "T3Brush", light ? Hex(0x66666D) : Hex(0x8C8C92));
+        Set(resources, "T3Brush", light ? Hex(0x62626A) : Hex(0x8C8C92));
         Set(resources, "AccentBrush", light ? Hex(0x0A7C8C) : Hex(0x37C8D8));
         Set(resources, "AccentSoftBrush", light ? Hex(0x0A7C8C, 0.12) : Hex(0x37C8D8, 0.14));
-        Set(resources, "AccentTextBrush", light ? Hex(0x0A7C8C) : Hex(0x9BE6F0));
-        Set(resources, "WarnBrush", light ? Hex(0xC9801A) : Hex(0xE2A33E));
-        Set(resources, "ErrBrush", light ? Hex(0xFF3B30) : Hex(0xFF453A));
-        Set(resources, "ErrSoftBrush", light ? Hex(0xFF3B30, 0.08) : Hex(0xFF453A, 0.10));
+        // accent text sits on accent-soft fills too («Подобрать» in a problem): darker teal keeps it at AA
+        Set(resources, "AccentTextBrush", light ? Hex(0x066A78) : Hex(0x9BE6F0));
+        // r10 contrast: light amber and red were 3.1 and 3.4 on the panel, now ≥ 5.4
+        Set(resources, "WarnBrush", light ? Hex(0x8A5300) : Hex(0xE2A33E));
+        Set(resources, "ErrBrush", light ? Hex(0xC42B1C) : Hex(0xFF453A));
+        Set(resources, "ErrSoftBrush", light ? Hex(0xC42B1C, 0.08) : Hex(0xFF453A, 0.10));
         Set(resources, "ScrimBrush", light ? Hex(0xFBFBFB, 0.55) : Hex(0x040506, 0.55));
         Set(resources, "KnobBrush", Colors.White);
         resources["ShadowOpacity"] = light ? 0.20 : 0.50;
-        // switch as in the mock-up: off = dark track, grey ring and knob; on = accent track and a dark knob
-        Set(resources, "SwitchOffTrackBrush", light ? Hex(0xD9D9DC) : Hex(0x2A2A2D));
-        Set(resources, "SwitchOffRingBrush", light ? Hex(0x8A8A91) : Hex(0x6E6E74));
-        Set(resources, "SwitchOffKnobBrush", light ? Hex(0x66666D) : Hex(0xA3A3A8));
+        // switch (r10): off = solid grey track (≥ 3:1 on the panel) with a white knob; on = accent track and a dark knob
+        Set(resources, "SwitchOffTrackBrush", light ? Hex(0x8E8E93) : Hex(0x65656B));
+        Set(resources, "SwitchOffRingBrush", light ? Hex(0x8E8E93) : Hex(0x65656B));
+        Set(resources, "SwitchOffKnobBrush", Colors.White);
         Set(resources, "SwitchOnKnobBrush", light ? Colors.White : Hex(0x04161A));
         // glow: static drop shadows on small elements only (status dot, switch, meter bars, active row edge)
         resources["GlowAccent"] = Glow(light ? Hex(0x0A7C8C) : Hex(0x37C8D8), light ? 5 : 9, light ? 0.32 : 0.70, light ? 1 : 0);
-        resources["GlowWarn"] = Glow(light ? Hex(0xC9801A) : Hex(0xE2A33E), light ? 5 : 9, light ? 0.32 : 0.70, light ? 1 : 0);
+        resources["GlowWarn"] = Glow(light ? Hex(0x8A5300) : Hex(0xE2A33E), light ? 5 : 9, light ? 0.32 : 0.70, light ? 1 : 0);
     }
 
     /// <summary>Raycast, Windows variant (1-raycast-full/panel.html, .win): Fluent greys, system blue accent, 8 px corners.</summary>
@@ -152,50 +154,68 @@ internal static class Theme
     }
 }
 
-/// <summary>The Jump mark as WPF geometry (16-unit grid, scaled to any size, tinted by the theme brush).</summary>
+/// <summary>The solid N as WPF geometry (36-unit master grid, scaled to any size, tinted by the theme brush).</summary>
 internal static class MarkShape
 {
+    private static readonly System.Collections.Generic.Dictionary<MarkState, Geometry> Shapes = new();
+
+    public static Geometry For(MarkState state)
+    {
+        if (Shapes.TryGetValue(state, out var cached)) return cached;
+        var geometry = new StreamGeometry();
+        using (var ctx = geometry.Open())
+        {
+            foreach (var polygon in NMark.Polygons(state))
+            {
+                ctx.BeginFigure(new Point(polygon[0].X, polygon[0].Y), true, true);
+                for (var i = 1; i < polygon.Length; i++)
+                    ctx.LineTo(new Point(polygon[i].X, polygon[i].Y), false, false);
+            }
+        }
+        geometry.Freeze();
+        Shapes[state] = geometry;
+        return geometry;
+    }
+
+    private static Geometry? stems, diagonal;
+
+    private static Geometry Polygons(System.Collections.Generic.IEnumerable<(double X, double Y)[]> polygons)
+    {
+        var geometry = new StreamGeometry();
+        using (var ctx = geometry.Open())
+        {
+            foreach (var polygon in polygons)
+            {
+                ctx.BeginFigure(new Point(polygon[0].X, polygon[0].Y), true, true);
+                for (var i = 1; i < polygon.Length; i++)
+                    ctx.LineTo(new Point(polygon[i].X, polygon[i].Y), false, false);
+            }
+        }
+        geometry.Freeze();
+        return geometry;
+    }
+
+    /// <summary>
+    /// Connecting in the header is the still «подключается» frame of n-v3-connecting: stems opaque, the diagonal at
+    /// half alpha (drawn first, so where it runs into the stems they stay opaque). Other states are the V3 shapes.
+    /// </summary>
     public static void Draw(DrawingContext dc, double size, Brush brush, MarkState state)
     {
         if (size <= 0) return;
-        var s = size / JumpMark.Size;
-        var radius = JumpMark.StemRadius * s;
-        dc.DrawRoundedRectangle(brush, null, new Rect(JumpMark.StemLeftX * s, JumpMark.StemLeftY * s, JumpMark.StemWidth * s, JumpMark.StemHeight * s), radius, radius);
-        dc.DrawRoundedRectangle(brush, null, new Rect(JumpMark.StemRightX * s, JumpMark.StemRightY * s, JumpMark.StemWidth * s, JumpMark.StemHeight * s), radius, radius);
-
-        if (state == MarkState.Off)
-        {
-            foreach (var (x, y) in JumpMark.OffDots)
-                dc.DrawRectangle(brush, null, new Rect(x * s, y * s, JumpMark.OffDot * s, JumpMark.OffDot * s));
-            return;
-        }
-
-        var thickness = JumpMark.StrokeWidth * s;
-        var pen = new Pen(brush, thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, DashCap = PenLineCap.Round };
+        var s = size / NMark.Size;
+        dc.PushTransform(new ScaleTransform(s, s));
         if (state == MarkState.Checking)
         {
-            // WPF dash lengths are multiples of the pen thickness; the SVG values are in user units.
-            var dashes = new double[JumpMark.ConnectingDash.Length];
-            for (var i = 0; i < dashes.Length; i++) dashes[i] = JumpMark.ConnectingDash[i] * s / thickness;
-            pen.DashStyle = new DashStyle(dashes, 0);
-        }
-        pen.Freeze();
-
-        Point Pt(double t)
-        {
-            var (x, y) = JumpMark.DiagonalPoint(t);
-            return new Point(x * s, y * s);
-        }
-        var startPt = Pt(0);
-        var endPt = Pt(1);
-        if (state == MarkState.Problem)
-        {
-            var mid = Pt(JumpMark.FailBreakEnd);
-            var shift = JumpMark.FailShift * s;
-            dc.DrawLine(pen, startPt, Pt(JumpMark.FailBreakStart));
-            dc.DrawLine(pen, new Point(mid.X - shift, mid.Y), new Point(endPt.X - shift, endPt.Y));
+            var on = NMark.Polygons(MarkState.On);
+            diagonal ??= Polygons(new[] { on[2] });
+            stems ??= Polygons(new[] { on[0], on[1] });
+            dc.PushOpacity(0.5);
+            dc.DrawGeometry(brush, null, diagonal);
+            dc.Pop();
+            dc.DrawGeometry(brush, null, stems);
         }
         else
-            dc.DrawLine(pen, startPt, endPt);
+            dc.DrawGeometry(brush, null, For(state));
+        dc.Pop();
     }
 }

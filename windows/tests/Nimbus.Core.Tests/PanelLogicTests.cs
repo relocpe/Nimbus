@@ -70,6 +70,24 @@ public class LatencyTests
         Assert.Equal("проверено 12 с назад", EngineClock.Since(TimeSpan.FromSeconds(12)));
         Assert.Equal("проверено 2 мин назад", EngineClock.Since(TimeSpan.FromSeconds(150)));
     }
+
+    [Theory]
+    [InlineData(0, "Работает меньше минуты")]
+    [InlineData(59, "Работает меньше минуты")]
+    [InlineData(14 * 60, "Работает 14 мин")]
+    [InlineData(2 * 3600 + 14 * 60 + 5, "Работает 2 ч 14 мин")]
+    [InlineData(3 * 86400 + 5 * 3600, "Работает 3 д 5 ч")]
+    [InlineData(-5, "Работает меньше минуты")]
+    public void UptimeReadsInWords(int seconds, string expected) =>
+        Assert.Equal(expected, EngineClock.Uptime(TimeSpan.FromSeconds(seconds)));
+
+    [Theory]
+    [InlineData(0, "проверено 0 с назад")]
+    [InlineData(59, "проверено 59 с назад")]
+    [InlineData(60, "проверено 1 мин назад")]
+    [InlineData(-3, "проверено 0 с назад")]
+    public void SinceEdges(int seconds, string expected) =>
+        Assert.Equal(expected, EngineClock.Since(TimeSpan.FromSeconds(seconds)));
 }
 
 public class MarkTests
@@ -86,20 +104,64 @@ public class MarkTests
     public void ResourceNameFollowsTaskbarThemeAndState(bool light, MarkState state, string name) =>
         Assert.Equal(name, TrayIcons.ResourceName(light, state));
 
-    [Fact]
-    public void GeometryMatchesTheSixteenPixelSvg()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EveryStateHasAFourSizeIcon(bool light)
     {
-        var mid = JumpMark.DiagonalPoint(JumpMark.FailBreakStart);
-        Assert.Equal(7.356, mid.X, 3);
-        Assert.Equal(6.684, mid.Y, 3);
-        var broken = JumpMark.DiagonalPoint(JumpMark.FailBreakEnd);
-        Assert.Equal(7.076, broken.X - JumpMark.FailShift, 3);
-        Assert.Equal(8.564, broken.Y, 3);
-        Assert.Equal(9.100, JumpMark.DiagonalX2 - JumpMark.FailShift, 3);
-        Assert.Equal(12.700, JumpMark.DiagonalY2, 3);
-        Assert.Equal(5.233, JumpMark.ConnectingDash[0], 3);
-        Assert.Equal(2.093, JumpMark.ConnectingDash[1], 3);
-        Assert.Equal(4, JumpMark.OffDots.Length);
+        foreach (var state in Enum.GetValues<MarkState>())
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, TrayIcons.ResourceName(light, state));
+            var bytes = File.ReadAllBytes(path);
+            Assert.Equal(1, BitConverter.ToUInt16(bytes, 2));
+            var count = BitConverter.ToUInt16(bytes, 4);
+            var sizes = Enumerable.Range(0, count).Select(i => bytes[6 + 16 * i] == 0 ? 256 : bytes[6 + 16 * i]).OrderBy(x => x);
+            Assert.Equal(new[] { 16, 20, 24, 32 }, sizes);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EveryConnectingFrameIsAFourSizeIcon(bool light)
+    {
+        for (var k = 0; k < TrayIcons.ConnectingFrames; k++)
+        {
+            var bytes = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, TrayIcons.FrameName(light, k)));
+            Assert.Equal(4, BitConverter.ToUInt16(bytes, 4));
+        }
+        Assert.Equal("tray/white/nimbus-tray-connecting-07.ico", TrayIcons.FrameName(false, 7));
+        Assert.Equal("tray/black/nimbus-tray-connecting-static.ico", TrayIcons.ResourceName(true, TrayFrame.Still(MarkState.Checking)));
+        Assert.Equal("tray/black/nimbus-tray-connecting-03.ico", TrayIcons.ResourceName(true, new TrayFrame(MarkState.Checking, 3)));
+    }
+
+    [Fact]
+    public void GeometryMatchesTheV3Svg()
+    {
+        var on = NMark.Polygons(MarkState.On);
+        Assert.Equal(3, on.Count);
+        Assert.Equal(new[] { (6.0, 4.0), (11.0, 4.0), (30.0, 32.0), (25.0, 32.0) }, on[2]);
+        var off = NMark.Polygons(MarkState.Off);
+        Assert.Equal(5, off.Count);
+        Assert.Equal(15.0714, off[2][2].X, 4);
+        Assert.Equal(12.7857, off[3][0].X, 4);
+        Assert.Equal(20.9286, off[4][0].X, 4);
+        var fail = NMark.Polygons(MarkState.Problem);
+        Assert.Equal(4, fail.Count);
+        Assert.Equal(17.7857, fail[2][2].X, 4);
+        Assert.Equal(18.2143, fail[3][0].X, 4);
+        Assert.Equal(on, NMark.Polygons(MarkState.Checking));
+    }
+
+    [Fact]
+    public void MarkIsPointSymmetric()
+    {
+        foreach (var state in new[] { MarkState.On, MarkState.Off, MarkState.Problem })
+        {
+            var points = NMark.Polygons(state).SelectMany(p => p).ToList();
+            foreach (var (x, y) in points)
+                Assert.Contains(points, q => Math.Abs(q.X - (36 - x)) < 1e-9 && Math.Abs(q.Y - (36 - y)) < 1e-9);
+        }
     }
 
     [Fact]
@@ -270,5 +332,109 @@ public class PanelPlacementTests
         Assert.Equal(edge == ScreenEdge.Top ? bounds.Top + thickness : bounds.Top, area.Top);
         Assert.Equal(edge == ScreenEdge.Right ? bounds.Right - thickness : bounds.Right, area.Right);
         Assert.Equal(edge == ScreenEdge.Bottom ? bounds.Bottom - thickness : bounds.Bottom, area.Bottom);
+    }
+}
+
+public class ConnectingClockTests
+{
+    private static TimeSpan Ms(double ms) => TimeSpan.FromMilliseconds(ms);
+
+    [Fact]
+    public void LoopsSixteenFramesAt75Ms()
+    {
+        var clock = new ConnectingClock();
+        Assert.Equal(new TrayFrame(MarkState.Checking, 0), clock.Set(MarkState.Checking, Ms(1000), false));
+        Assert.True(clock.Running);
+        Assert.Equal(0, clock.Tick(Ms(1074)).Frame);
+        Assert.Equal(1, clock.Tick(Ms(1075)).Frame);
+        Assert.Equal(15, clock.Tick(Ms(1000 + 1199)).Frame);
+        Assert.Equal(0, clock.Tick(Ms(1000 + 1200)).Frame);
+        Assert.Equal(5, clock.Set(MarkState.Checking, Ms(1000 + 1200 + 380), false).Frame); // repeated Checking keeps the timeline
+    }
+
+    [Fact]
+    public void StopsAtTheCapOnTheStillFrame()
+    {
+        var clock = new ConnectingClock();
+        clock.Set(MarkState.Checking, Ms(0), false);
+        Assert.True(clock.Tick(Ms(19_999)).Frame >= 0);
+        Assert.Equal(TrayFrame.Still(MarkState.Checking), clock.Tick(Ms(20_000)));
+        Assert.False(clock.Running);
+        Assert.Equal(TrayFrame.Still(MarkState.Checking), clock.Set(MarkState.Checking, Ms(25_000), false));
+        Assert.False(clock.Running);
+    }
+
+    [Fact]
+    public void ReduceMotionShowsTheStillFrameWithoutTimer()
+    {
+        var clock = new ConnectingClock();
+        Assert.Equal(TrayFrame.Still(MarkState.Checking), clock.Set(MarkState.Checking, Ms(0), true));
+        Assert.False(clock.Running);
+    }
+
+    [Theory]
+    [InlineData(MarkState.Problem)]
+    [InlineData(MarkState.Off)]
+    public void FailureAndOffSwitchAtOnce(MarkState state)
+    {
+        var clock = new ConnectingClock();
+        clock.Set(MarkState.Checking, Ms(0), false);
+        clock.Tick(Ms(1150)); // 50 ms before the cycle ends: still no waiting for a failure
+        Assert.Equal(TrayFrame.Still(state), clock.Set(state, Ms(1150), false));
+        Assert.False(clock.Running);
+    }
+
+    [Fact]
+    public void OnSwitchesAtOnceWithMoreThan300MsLeft()
+    {
+        var clock = new ConnectingClock();
+        clock.Set(MarkState.Checking, Ms(0), false);
+        Assert.Equal(TrayFrame.Still(MarkState.On), clock.Set(MarkState.On, Ms(899), false)); // 301 ms left
+        Assert.False(clock.Running);
+    }
+
+    [Fact]
+    public void OnPlaysTheCycleOutWithin300Ms()
+    {
+        var clock = new ConnectingClock();
+        clock.Set(MarkState.Checking, Ms(0), false);
+        var f = clock.Set(MarkState.On, Ms(1200 + 900), false); // exactly 300 ms left in the 2nd cycle
+        Assert.Equal(new TrayFrame(MarkState.Checking, 12), f);
+        Assert.True(clock.Running);
+        Assert.Equal(15, clock.Tick(Ms(1200 + 1199)).Frame);
+        Assert.Equal(15, clock.Set(MarkState.On, Ms(1200 + 1199), false).Frame); // repeated On keeps the same deadline
+        Assert.Equal(TrayFrame.Still(MarkState.On), clock.Tick(Ms(2400)));
+        Assert.False(clock.Running);
+    }
+
+    [Fact]
+    public void ErrorDuringPlayOutWins()
+    {
+        var clock = new ConnectingClock();
+        clock.Set(MarkState.Checking, Ms(0), false);
+        clock.Set(MarkState.On, Ms(1000), false);
+        Assert.True(clock.Running);
+        Assert.Equal(TrayFrame.Still(MarkState.Problem), clock.Set(MarkState.Problem, Ms(1050), false));
+        Assert.False(clock.Running);
+    }
+
+    [Fact]
+    public void OnAfterTheCapIsImmediate()
+    {
+        var clock = new ConnectingClock();
+        clock.Set(MarkState.Checking, Ms(0), false);
+        clock.Tick(Ms(21_000));
+        Assert.Equal(TrayFrame.Still(MarkState.On), clock.Set(MarkState.On, Ms(21_100), false));
+    }
+
+    [Fact]
+    public void ANewConnectRestartsTheLoop()
+    {
+        var clock = new ConnectingClock();
+        clock.Set(MarkState.Checking, Ms(0), false);
+        clock.Tick(Ms(30_000));
+        clock.Set(MarkState.Off, Ms(31_000), false);
+        Assert.Equal(new TrayFrame(MarkState.Checking, 0), clock.Set(MarkState.Checking, Ms(40_000), false));
+        Assert.True(clock.Running);
     }
 }

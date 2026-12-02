@@ -22,10 +22,11 @@ internal partial class HudWindow : Window
 {
     private const double ShadowMargin = 18;
     private const double EdgeGap = 12;
-    private const double MaxWindowHeight = 760;
+    /// <summary>One panel height on every page (r10, same as the Mac HUD); the middle of each page scrolls.</summary>
+    public const double PanelHeight = 440;
     private const double DefaultTaskbarThickness = 48;
-    // fixed chrome of the Logs and Editor pages (header 43 + 1, footer 40, Logs filter row 32 + 16) and their body heights
-    private const double LogsChrome = 132, LogsBody = 340, EditorChrome = 84, EditorBody = 380, MinPageBody = 120;
+    // fixed chrome of the Logs and Editor pages (header 43 + 1, footer 40, Logs filter row 32 + 16)
+    private const double LogsChrome = 132, EditorChrome = 84, MinPageBody = 120;
 
     private readonly HudModel model;
     private readonly DispatcherTimer ticker = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -38,6 +39,9 @@ internal partial class HudWindow : Window
     {
         this.model = model;
         InitializeComponent();
+        Height = PanelHeight + 2 * ShadowMargin;
+        Root.Height = PanelHeight;
+        FitPages();
         AllowsTransparency = !Backdrop.UseComposition;
         if (!AllowsTransparency) SourceInitialized += (_, _) => Backdrop.Apply(this);
         DataContext = model;
@@ -208,7 +212,8 @@ internal partial class HudWindow : Window
     /// the notification area (the shell's taskbar), not the one under the cursor, so a second instance or an
     /// autostart opens next to the tray. With an auto-hide taskbar the work area is the whole screen and the
     /// taskbar's thickness is taken off its side here. The window is as tall as the panel can get and the panel is
-    /// pinned to its taskbar edge, so page changes never move or resize the window (the rest is a transparent tail).
+    /// pinned to its taskbar edge; the panel is <see cref="PanelHeight"/> on every page (less only on a low work
+    /// area), so page changes never move or resize the window.
     /// </summary>
     public void Reposition()
     {
@@ -222,8 +227,9 @@ internal partial class HudWindow : Window
             bar?.Edge, bar?.AutoHide ?? false, bar?.Thickness ?? 0, (int)Math.Round(DefaultTaskbarThickness * scaleY));
         taskbarEdge = edge;
         Root.VerticalAlignment = edge == ScreenEdge.Top ? VerticalAlignment.Top : VerticalAlignment.Bottom;
-        var fit = Math.Max(200, Math.Min(MaxWindowHeight, work.Height / scaleY - 2 * EdgeGap + 2 * ShadowMargin));
+        var fit = Math.Max(200, Math.Min(PanelHeight + 2 * ShadowMargin, work.Height / scaleY - 2 * EdgeGap + 2 * ShadowMargin));
         if (Math.Abs(Height - fit) > 0.5) Height = fit;
+        Root.Height = fit - 2 * ShadowMargin;
         FitPages();
         var width = ActualWidth > 0 ? ActualWidth : Width;
         var height = Height;
@@ -239,14 +245,14 @@ internal partial class HudWindow : Window
     }
 
     /// <summary>
-    /// Logs and Editor have fixed-height bodies; on a low work area (768p at 150%) they would run past the panel
-    /// and be cut off. Shrink the body to what is left so the list and the editor scroll instead.
+    /// Logs and Editor scroll inside their own list and text box: give them what the fixed panel has left
+    /// under the header, the filter row and the footer.
     /// </summary>
     private void FitPages()
     {
-        var room = Height - 2 * ShadowMargin - NoticeBanner.ActualHeight;
-        LogsPane.Height = Math.Clamp(room - LogsChrome, MinPageBody, LogsBody);
-        EditorRows.Height = Math.Clamp(room - EditorChrome, MinPageBody, EditorBody);
+        var room = Root.Height - NoticeBanner.ActualHeight;
+        LogsPane.Height = Math.Max(MinPageBody, room - LogsChrome);
+        EditorRows.Height = Math.Max(MinPageBody, room - EditorChrome);
     }
 
     private static PixelRect ToPixelRect(System.Drawing.Rectangle r) => new(r.Left, r.Top, r.Right, r.Bottom);
@@ -304,8 +310,6 @@ internal partial class HudWindow : Window
         model.ThemeApplied();
         ClipPanel();
         ApplyWindowShape();
-        foreach (var element in new FrameworkElement[] { Chart })
-            element.InvalidateVisual();
     }
 
     // ---------------- page morphs ----------------
@@ -353,7 +357,6 @@ internal partial class HudWindow : Window
     {
         if (!IsVisible) return;
         Motion.Stagger(PageRows(page), start);
-        if (page == HudPage.Settings) Chart.Replay();
     }
 
     // ---------------- keyboard ----------------
@@ -629,7 +632,7 @@ internal partial class HudWindow : Window
         var line = EditorBox.GetLineIndexFromCharacterIndex(index);
         if (line < 0) line = 0;
         var start = EditorBox.GetCharacterIndexFromLineIndex(line);
-        model.CaretText = $"Ln {line + 1}, Col {index - Math.Max(0, start) + 1}";
+        model.CaretText = $"Строка {line + 1}, столбец {index - Math.Max(0, start) + 1}";
     }
 
     private void Save()
@@ -728,9 +731,9 @@ internal partial class HudWindow : Window
     private void PresetRow_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu();
-        foreach (var (id, title) in new[] { (IpsetModes.None, "Нет"), (IpsetModes.Loaded, "Стандартный"), (IpsetModes.Any, "Все") })
+        foreach (var id in IpsetModes.Menu)
         {
-            var item = new MenuItem { Header = title, IsChecked = model.IpsetMode == id };
+            var item = new MenuItem { Header = IpsetModes.Title(id), IsChecked = model.IpsetMode == id };
             item.Click += (_, _) => model.SelectIpset(id);
             menu.Items.Add(item);
         }
