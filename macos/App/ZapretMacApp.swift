@@ -264,7 +264,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hudModel.update(\.versionTitle, "Установка обновления…")
             hudModel.update(\.canInstallUpdate, false)
         } else if let release = availableRelease {
-            hudModel.update(\.versionTitle, "Обновить до \(displayVersion(release.tagName))")
+            hudModel.update(\.versionTitle, "Доступна \(displayVersion(release.tagName)) · Установить")
             hudModel.update(\.canInstallUpdate, !busy && !testing)
         } else {
             hudModel.update(\.versionTitle, "Версия \(currentVersion)")
