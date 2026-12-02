@@ -303,6 +303,7 @@ final class StatusMarkController {
     private var debounceWork: DispatchWorkItem?
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     private var appearanceObservation: NSKeyValueObservation?
+    private var windowObservation: NSKeyValueObservation?
 
     init(button: NSStatusBarButton, motionOverride: Bool? = nil) {
         self.button = button
@@ -316,6 +317,24 @@ final class StatusMarkController {
         observe(workspace, NSWorkspace.sessionDidResignActiveNotification) { $0.sessionInactive = true }
         observe(workspace, NSWorkspace.sessionDidBecomeActiveNotification) { $0.sessionInactive = false }
         observe(workspace, NSWorkspace.accessibilityDisplayOptionsDidChangeNotification) { _ in }
+        let distributed = DistributedNotificationCenter.default()
+        observe(distributed, Notification.Name("com.apple.screenIsLocked")) { $0.screenLocked = true }
+        observe(distributed, Notification.Name("com.apple.screenIsUnlocked")) { $0.screenLocked = false }
+        pauses.lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        observe(NotificationCenter.default, Notification.Name.NSProcessInfoPowerStateDidChange) {
+            $0.lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
+        observe(NotificationCenter.default, NSWindow.didChangeOcclusionStateNotification) { [weak button] pauses in
+            guard let window = button?.window else { return }
+            pauses.occluded = !window.occlusionState.contains(.visible)
+        }
+        windowObservation = button.observe(\.window, options: [.new]) { [weak self] button, _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.pauses.occluded = button.window.map { !$0.occlusionState.contains(.visible) } ?? false
+                self.sync()
+            }
+        }
         appearanceObservation = button.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
             DispatchQueue.main.async { self?.sync() }
         }
