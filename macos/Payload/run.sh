@@ -19,6 +19,8 @@ LEAVE_ALONE_FILE="$DATA_ROOT/leave-alone"
 
 # shellcheck source=pf-lib.sh
 . "$BASE/pf-lib.sh"
+# shellcheck source=conf-lib.sh
+. "$BASE/conf-lib.sh"
 
 if [ -s "$KEEPINIT_FILE" ]; then
     /usr/sbin/sysctl -w net.inet.tcp.keepinit=7000 >/dev/null
@@ -94,6 +96,10 @@ for NAME in list-general.txt list-general-user.txt list-google.txt list-exclude.
     if [ -L "$SOURCE_LIST" ] || [ ! -f "$SOURCE_LIST" ]; then exit 1; fi
     /usr/bin/install -m 0644 "$SOURCE_LIST" "$RUNTIME_LISTS/$NAME"
 done
+# the Discord and Valve ranges ship with the app, so they are never missing or stale
+for NAME in ipset-discord.txt ipset-valve.txt; do
+    /usr/bin/install -m 0644 "$BASE/default-lists/$NAME" "$RUNTIME_LISTS/$NAME"
+done
 /usr/sbin/chown -R root:wheel "$RUNTIME_LISTS"
 /bin/chmod 755 "$RUNTIME_LISTS"
 
@@ -104,12 +110,7 @@ case "$IPSET_MODE" in
     *) IPSET="$BASE/ipset-none.txt" ;;
 esac
 
-/usr/bin/sed -e "s|@BASE@|$BASE|g" -e "s|@LISTS@|$RUNTIME_LISTS|g" -e "s|@IPSET@|$IPSET|g" "$BASE/strategies/$STRATEGY.conf.in" > /var/run/zapret-macos.conf.tmp
-/usr/bin/awk '
-    { print }
-    $0 ~ /--ipset-exclude=.*ipset-exclude-user\.txt/ { print "--ipset=\"'"$RUNTIME_LISTS"'/ipset-all-user.txt\"" }
-' /var/run/zapret-macos.conf.tmp > /var/run/zapret-macos.conf
-/bin/rm -f /var/run/zapret-macos.conf.tmp
+conf_assemble "$BASE" "$RUNTIME_LISTS" "$IPSET" "$BASE/strategies/$STRATEGY.conf.in" "$BASE/discord-media.conf.in" > /var/run/zapret-macos.conf
 
 export ZAPRET_IFACE="$PHYSICAL_IFACE"
 export ZAPRET_GATEWAY_MAC="$GATEWAY_MAC"
