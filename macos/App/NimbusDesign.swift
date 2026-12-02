@@ -449,22 +449,6 @@ final class StatusMarkController {
     }
 }
 
-struct MarkView: View {
-    let state: MarkState
-    var size: CGFloat = 16
-    var color: Color = NB.t1
-
-    var body: some View {
-        Image(nsImage: StatusMarkImage.image(for: state))
-            .resizable()
-            .interpolation(.high)
-            .renderingMode(.template)
-            .foregroundStyle(color)
-            .frame(width: size, height: size)
-            .accessibilityLabel("Nimbus")
-    }
-}
-
 // MARK: - Controls
 
 struct Keycap: View {
@@ -502,66 +486,28 @@ struct PageScroll<Content: View>: View {
 
 struct Hairline: View {
     var body: some View {
-        Rectangle().fill(NB.line).frame(height: 1)
+        DottedRule()
     }
 }
 
-struct StatusDot: View {
-    let color: Color
-    var pulsing = false
-    @Environment(\.panelActive) private var panelActive
-
-    private var pulse: Bool { pulsing && panelActive && !Motion.reduce }
-
-    var body: some View {
-        if pulse {
-            PulsingDot(color: color)
-        } else {
-            Circle()
-                .fill(color)
-                .frame(width: 6, height: 6)
-                .animation(Motion.snappy, value: color)
-        }
-    }
-}
-
-private struct PulsingDot: View {
-    let color: Color
-    @State private var dim = false
-
-    var body: some View {
-        Circle()
-            .fill(color)
-            .frame(width: 6, height: 6)
-            .opacity(dim ? 0.35 : 1)
-            .animation(Motion.snappy, value: color)
-            .onAppear {
-                withAnimation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true)) { dim = true }
-            }
-    }
-}
-
-/// Track + knob switch with a critically damped glide; the knob stretches while pressed.
+/// 44×24 switch: a red track with a white knob when on, an outlined track with a ring knob when off.
 struct NimbusSwitch: View {
     let isOn: Bool
-    var large = false
     var enabled = true
     let action: () -> Void
 
     var body: some View {
-        let w: CGFloat = large ? 38 : 30
-        let h: CGFloat = large ? 22 : 18
-        let knob: CGFloat = h - 4
         Button(action: action) {
             ZStack(alignment: isOn ? .trailing : .leading) {
-                Capsule().fill(isOn ? NB.accent : NB.switchOff)
-                Circle()
-                    .fill(Color.white)
-                    .shadow(color: .black.opacity(0.3), radius: 1, y: 1)
-                    .frame(width: knob, height: knob)
-                    .padding(2)
+                if isOn {
+                    Capsule().fill(NB.accent)
+                    Circle().fill(Color.white).frame(width: 18, height: 18).padding(3)
+                } else {
+                    Capsule().strokeBorder(NB.switchOff, lineWidth: 1.5)
+                    Circle().strokeBorder(NB.switchOff, lineWidth: 1.5).frame(width: 14, height: 14).padding(5)
+                }
             }
-            .frame(width: w, height: h)
+            .frame(width: 44, height: 24)
             .animation(Motion.snappy, value: isOn)
             .contentShape(Capsule())
         }
@@ -570,6 +516,210 @@ struct NimbusSwitch: View {
         .opacity(enabled ? 1 : 0.5)
         .accessibilityAddTraits(.isToggle)
         .accessibilityValue(isOn ? "включено" : "выключено")
+    }
+}
+
+/// Spaced capitals in the secondary color: «NIMBUS», «ОБХОД», «ПРИЛОЖЕНИЕ».
+struct CapLabel: View {
+    let text: String
+    var kerning: CGFloat = 1.54
+
+    init(_ text: String, kerning: CGFloat = 1.54) {
+        self.text = text
+        self.kerning = kerning
+    }
+
+    var body: some View {
+        Text(text.uppercased())
+            .font(.system(size: 11, weight: .semibold))
+            .kerning(kerning)
+            .foregroundStyle(NB.t2)
+            .lineLimit(1)
+    }
+}
+
+/// Shortcut hint as plain text, no keycap.
+struct KeyHint: View {
+    let text: String
+    var color: Color = NB.t3
+
+    var body: some View {
+        Text(text).font(.system(size: 11, weight: .medium)).kerning(0.22).foregroundStyle(color)
+    }
+}
+
+/// 36 pt outlined capsule; filled with the accent when it is the next thing to do.
+struct PillButton: View {
+    let title: String
+    var hint = ""
+    var accent = false
+    var enabled = true
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1).fixedSize()
+                if !hint.isEmpty {
+                    Text(hint).font(.system(size: 11, weight: .medium)).opacity(0.7)
+                }
+            }
+            .foregroundStyle(accent ? NB.onAccent : NB.t1)
+            .padding(.horizontal, 14)
+            .frame(height: 36)
+            .background {
+                if accent {
+                    Capsule().fill(NB.accent)
+                } else {
+                    Capsule().strokeBorder(NB.line, lineWidth: 1.5)
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.45)
+    }
+}
+
+/// A row of 28 pt capsules, one of them filled; used instead of menus inside the panel.
+struct ChipPicker: View {
+    let options: [SegmentOption]
+    let selection: String
+    var enabled = true
+    let select: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(options) { option in
+                let on = option.id == selection
+                Button {
+                    select(option.id)
+                } label: {
+                    Text(option.title)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(on ? NB.solid : NB.t1)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 10)
+                        .frame(height: 28)
+                        .background {
+                            if on {
+                                Capsule().fill(NB.t1)
+                            } else {
+                                Capsule().strokeBorder(NB.line, lineWidth: 1.5)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.5)
+        .animation(Motion.snappy, value: selection)
+    }
+}
+
+/// Service state by shape: dot works, open arc is being checked, ring is off, triangle gets no answer.
+struct StateShape: View {
+    let health: ServiceHealth
+
+    var body: some View {
+        switch health {
+        case .ok:
+            Circle().fill(NB.t1).frame(width: 9, height: 9).frame(width: 10, height: 10)
+        case .bad:
+            Triangle().fill(NB.warn).frame(width: 11, height: 10).frame(width: 12, height: 12)
+        case .checking, .unknown:
+            Circle().trim(from: 0, to: 0.75)
+                .stroke(NB.t2, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .frame(width: 8.2, height: 8.2)
+                .frame(width: 10, height: 10)
+        case .off:
+            Circle().strokeBorder(NB.ring, lineWidth: 1.5).frame(width: 9, height: 9).frame(width: 10, height: 10)
+        }
+    }
+}
+
+struct Triangle: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// 1.5 pt dotted rule, horizontal or vertical.
+struct DottedRule: View {
+    var vertical = false
+
+    var body: some View {
+        GeometryReader { geo in
+            Path { path in
+                if vertical {
+                    path.move(to: CGPoint(x: 0.75, y: 0))
+                    path.addLine(to: CGPoint(x: 0.75, y: geo.size.height))
+                } else {
+                    path.move(to: CGPoint(x: 0, y: 0.75))
+                    path.addLine(to: CGPoint(x: geo.size.width, y: 0.75))
+                }
+            }
+            .stroke(NB.line, style: StrokeStyle(lineWidth: 1.5, dash: [1.5, 1.5]))
+        }
+        .frame(width: vertical ? 1.5 : nil, height: vertical ? nil : 1.5)
+    }
+}
+
+/// The big N of the panel drawn from dots; the dots carry the state (see `DotMark`).
+struct DotMarkView: View {
+    let state: MarkState
+    var pitch: CGFloat = 8
+    var dot: CGFloat = 6
+
+    var body: some View {
+        ZStack {
+            DotMarkCanvas(state: state, pitch: pitch, dot: dot)
+                .id(state)
+                .transition(.opacity)
+        }
+        .frame(width: CGFloat(DotMark.columns) * pitch, height: CGFloat(DotMark.rows) * pitch)
+        .animation(.easeOut(duration: 0.14), value: state)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct DotMarkCanvas: View {
+    let state: MarkState
+    let pitch: CGFloat
+    let dot: CGFloat
+
+    var body: some View {
+        let cells = DotMark.cells(for: state)
+        Canvas { context, _ in
+            for (index, kind) in cells.enumerated() {
+                let cx = CGFloat(index % DotMark.columns) * pitch + pitch / 2
+                let cy = CGFloat(index / DotMark.columns) * pitch + pitch / 2
+                func circle(_ r: CGFloat) -> Path {
+                    Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: 2 * r, height: 2 * r))
+                }
+                switch kind {
+                case .background, .gap:
+                    context.fill(circle(1), with: .color(NB.dotOff))
+                case .ring:
+                    context.stroke(circle(dot / 2 - 0.75), with: .color(NB.ring), lineWidth: 1.5)
+                case .ink:
+                    context.fill(circle(dot / 2), with: .color(NB.t1))
+                case .accent:
+                    context.fill(circle(dot / 2), with: .color(NB.accent))
+                }
+            }
+        }
     }
 }
 
