@@ -55,7 +55,7 @@
     <EmbeddedResource Include="$(EngineDir)*.exe;$(EngineDir)*.dll;$(EngineDir)*.sys" LogicalName="engine/%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(EngineDir)VERSION" LogicalName="engine/VERSION" Condition="Exists('$(EngineDir)VERSION')" />
     <Resource Include="Assets\nimbus.ico" />
-    <!-- Tray icons per taskbar theme (windows/tools/tray_icons.py): embedded like the payload, so the single-file and lite exes both carry them. -->
+    <!-- Tray icons per taskbar theme (tools/mark_icons.py): embedded like the payload, so the single-file and lite exes both carry them. -->
     <EmbeddedResource Include="Assets\tray\dark\*.ico" LogicalName="tray/dark/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Assets\tray\light\*.ico" LogicalName="tray/light/%(Filename)%(Extension)" />
   </ItemGroup>

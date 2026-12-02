@@ -10,8 +10,8 @@ using Nimbus.Core;
 namespace Nimbus;
 
 /// <summary>
-/// Notification-area glyph, r15 «Ровные 5×5»: monochrome off and fail, the red shimmer while on (3 s loop, 6.7 fps),
-/// the «Челнок» in dots while connecting (<see cref="TrayAnimator"/>, <see cref="ConnectingClock"/>).
+/// Notification-area glyph, the r15 dot N: monochrome still icons for on, off and fail (amber only in the failed
+/// diagonal), the «Челнок» alpha wave while connecting (<see cref="TrayAnimator"/>, <see cref="ConnectingClock"/>).
 /// One icon set per taskbar theme (<see cref="Theme.SystemUsesLightTheme"/>) at the small-icon size is made once as
 /// HICONs; frames only swap handles. A new theme or size builds the new set, shows it, then destroys the old one.
 /// The timer runs only while something moves and stops when <see cref="MotionGate"/> pauses: locked session, display

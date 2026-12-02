@@ -161,36 +161,28 @@ public enum MarkState
 }
 
 /// <summary>
-/// Tray icons of r15 variant 1 «Ровные 5×5» (windows/tools/tray_icons.py): one set per taskbar theme
-/// (<c>SystemUsesLightTheme</c>): <c>tray/dark/</c> for a dark taskbar, <c>tray/light/</c> for a light one.
-/// Off and fail are monochrome (white / black); on shimmers through shades of red; connecting is the «Челнок» in dots.
+/// Tray icons: the r15 dot N on a 5×5 grid, pixel-fitted at 16/20/24/32 px (tools/mark_icons.py); one set per
+/// taskbar theme (<c>SystemUsesLightTheme</c>): <c>tray/dark/</c> for a dark taskbar, <c>tray/light/</c> for a light one.
+/// Monochrome (white / black); off is 35 % alpha, fail drops the middle diagonal dot and tints the rest amber,
+/// connecting is the «Челнок» alpha wave.
 /// </summary>
 public static class TrayIcons
 {
-    /// <summary>«Челнок»: the diagonal runs out and back, 7 frames (r15 geom.py <c>frames('1')</c>).</summary>
-    public const int ConnectingFrames = 7;
-
-    /// <summary>Red shimmer while the bypass works: 20 frames over 3 s.</summary>
-    public const int ShimmerFrames = 20;
+    /// <summary>«Челнок»: an alpha wave runs across the dot columns and back, 12 frames (tools/mark_icons.py).</summary>
+    public const int ConnectingFrames = 12;
 
     public static string Folder(bool systemUsesLightTheme) => "tray/" + (systemUsesLightTheme ? "light" : "dark") + "/";
 
-    /// <summary>Still icon of a state; connecting is the still «подключается» frame, on the shimmer at t = 0.</summary>
+    /// <summary>Still icon of a state; connecting is the still «подключается» frame.</summary>
     public static string ResourceName(bool systemUsesLightTheme, MarkState state) =>
         Folder(systemUsesLightTheme) + FileName(state);
 
-    /// <summary>One frame of the connecting loop, 0…6.</summary>
+    /// <summary>One frame of the connecting loop, 0…11.</summary>
     public static string FrameName(bool systemUsesLightTheme, int frame) =>
         Folder(systemUsesLightTheme) + $"nimbus-tray-connecting-{frame:00}.ico";
 
-    /// <summary>One frame of the «on» shimmer, 0…19.</summary>
-    public static string ShimmerName(bool systemUsesLightTheme, int frame) =>
-        Folder(systemUsesLightTheme) + $"nimbus-tray-on-shimmer-{frame:00}.ico";
-
     public static string ResourceName(bool systemUsesLightTheme, TrayFrame frame) =>
-        frame.Frame < 0 ? ResourceName(systemUsesLightTheme, frame.State)
-        : frame.State == MarkState.On ? ShimmerName(systemUsesLightTheme, frame.Frame)
-        : FrameName(systemUsesLightTheme, frame.Frame);
+        frame.Frame < 0 ? ResourceName(systemUsesLightTheme, frame.State) : FrameName(systemUsesLightTheme, frame.Frame);
 
     /// <summary>Every icon of one taskbar theme: the set the tray preloads.</summary>
     public static IEnumerable<string> All(bool systemUsesLightTheme)
@@ -199,8 +191,6 @@ public static class TrayIcons
             yield return ResourceName(systemUsesLightTheme, state);
         for (var k = 0; k < ConnectingFrames; k++)
             yield return FrameName(systemUsesLightTheme, k);
-        for (var k = 0; k < ShimmerFrames; k++)
-            yield return ShimmerName(systemUsesLightTheme, k);
     }
 
     public static string FileName(MarkState state) => state switch
@@ -213,8 +203,8 @@ public static class TrayIcons
 }
 
 /// <summary>
-/// What the tray shows: a still state icon (<see cref="Frame"/> = -1), a connecting frame 0…6 (<see cref="State"/>
-/// = Checking) or a shimmer frame 0…19 (<see cref="State"/> = On).
+/// What the tray shows: a still state icon (<see cref="Frame"/> = -1) or a connecting frame 0…11 (<see cref="State"/>
+/// = Checking).
 /// </summary>
 public readonly record struct TrayFrame(MarkState State, int Frame)
 {
@@ -222,14 +212,14 @@ public readonly record struct TrayFrame(MarkState State, int Frame)
 }
 
 /// <summary>
-/// Timing of the «Челнок» connecting loop in the tray (r15: 7 frames, 120 ms a frame, 0.84 s cycle): at most 20 s,
+/// Timing of the «Челнок» connecting loop in the tray (12 frames, 100 ms a frame, 1.2 s cycle): at most 20 s,
 /// then the still connecting frame; Reduce Motion or a pause shows the still frame at once. A failure or «off»
-/// switches at once. On «on» the cycle plays out when at most 300 ms of it are left (the last frame is the whole N),
+/// switches at once. On «on» the cycle plays out when at most 300 ms of it are left,
 /// otherwise «on» shows at once. Pure: the caller passes the clock.
 /// </summary>
 public sealed class ConnectingClock
 {
-    public static readonly TimeSpan FrameTime = TimeSpan.FromMilliseconds(120);
+    public static readonly TimeSpan FrameTime = TimeSpan.FromMilliseconds(100);
     public static readonly TimeSpan Cycle = FrameTime * TrayIcons.ConnectingFrames;
     public static readonly TimeSpan Cap = TimeSpan.FromSeconds(20);
     public static readonly TimeSpan FinishWindow = TimeSpan.FromMilliseconds(300);

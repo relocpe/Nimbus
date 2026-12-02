@@ -60,69 +60,30 @@ public static class PowerSignals
 
 /// <summary>
 /// Which tray frame to show and how often to advance: the «Челнок» while connecting (<see cref="ConnectingClock"/>),
-/// the red shimmer (3 s loop, 150 ms a frame) while on, still icons otherwise and whenever paused. Pure: the caller
-/// passes the clock and runs its timer at <see cref="Interval"/>, stopping it when that is null.
+/// still icons otherwise and whenever paused. «On» is one still mono icon: nothing moves while the bypass just works.
+/// Pure: the caller passes the clock and runs its timer at <see cref="Interval"/>, stopping it when that is null.
 /// </summary>
 public sealed class TrayAnimator
 {
-    public static readonly TimeSpan ShimmerFrameTime = TimeSpan.FromMilliseconds(150);
-    public static readonly TimeSpan ShimmerCycle = ShimmerFrameTime * TrayIcons.ShimmerFrames;
-
     private readonly ConnectingClock connecting = new();
-    private MarkState state = MarkState.Off;
-    private bool paused, shimmering;
-    private TimeSpan shimmerStart;
+    private bool paused;
 
-    public TrayFrame Current { get; private set; } = TrayFrame.Still(MarkState.Off);
+    public TrayFrame Current => connecting.Current;
 
     public bool Paused => paused;
 
     /// <summary>Timer period for the current frame, or null: nothing moves, the timer must be stopped.</summary>
-    public TimeSpan? Interval => paused ? null
-        : connecting.Running ? ConnectingClock.FrameTime
-        : shimmering ? ShimmerFrameTime
-        : null;
+    public TimeSpan? Interval => !paused && connecting.Running ? ConnectingClock.FrameTime : null;
 
-    public TrayFrame Set(MarkState next, TimeSpan now)
-    {
-        state = next;
-        connecting.Set(next, now, paused);
-        return Compose(now);
-    }
+    public TrayFrame Set(MarkState next, TimeSpan now) => connecting.Set(next, now, paused);
 
-    public TrayFrame Tick(TimeSpan now)
-    {
-        if (paused) return Current;
-        connecting.Tick(now);
-        return Compose(now);
-    }
+    public TrayFrame Tick(TimeSpan now) => paused ? Current : connecting.Tick(now);
 
     public TrayFrame SetPaused(bool value, TimeSpan now)
     {
         if (value == paused) return Current;
         paused = value;
-        if (paused) connecting.Hold();
-        else connecting.Resume(now);
-        return Compose(now);
-    }
-
-    private TrayFrame Compose(TimeSpan now)
-    {
-        var frame = connecting.Current;
-        var shimmer = !paused && state == MarkState.On && frame == TrayFrame.Still(MarkState.On);
-        if (!shimmer)
-        {
-            shimmering = false;
-            return Current = frame;
-        }
-        if (!shimmering)
-        {
-            shimmering = true;
-            shimmerStart = now;
-        }
-        var elapsed = now - shimmerStart;
-        if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
-        return Current = new TrayFrame(MarkState.On, (int)(elapsed.Ticks / ShimmerFrameTime.Ticks % TrayIcons.ShimmerFrames));
+        return paused ? connecting.Hold() : connecting.Resume(now);
     }
 }
 
