@@ -404,7 +404,8 @@ enum EngineClock {
         let m = max(0, Int(seconds)) / 60
         if m < 1 { return "меньше минуты" }
         if m < 60 { return "\(m) мин" }
-        return m % 60 == 0 ? "\(m / 60) ч" : "\(m / 60) ч \(m % 60) мин"
+        if m < 24 * 60 { return "\(m / 60) ч \(m % 60) мин" }
+        return "\(m / 1440) д \(m / 60 % 24) ч"
     }
 
     /// `ps` etime: [[dd-]hh:]mm:ss → seconds.
