@@ -265,7 +265,10 @@ EOF2
   echo "| $1 | $n | $cm | $cx | $wm |"
 }
 verdict() { if [ "$1" = yes ]; then echo ok; else echo "NOT OBSERVED"; fi; }
+REDUCE_MOTION=$(defaults read com.apple.universalaccess reduceMotion 2>/dev/null || echo 0)
 CHECKING_MOVES=no; [ "$CHECKING" -gt 2 ] && CHECKING_MOVES=yes
+CHECKING_OK=$CHECKING_MOVES
+if [ "$REDUCE_MOTION" = 1 ]; then CHECKING_OK=no; [ "$CHECKING" -le 2 ] && CHECKING_OK=yes; fi
 CAPPED_STILL=no; [ "$CAPPED" -le 2 ] && CAPPED_STILL=yes
 RAPID_STILL=no; [ "$AFTER_RAPID" -le 2 ] && RAPID_STILL=yes
 
@@ -287,7 +290,11 @@ RAPID_STILL=no; [ "$AFTER_RAPID" -le 2 ] && RAPID_STILL=yes
   echo "|---|---|"
   while IFS=, read -r l d c; do echo "| $l | $d / $c |"; done < "$OUT/frames.csv"
   echo
-  echo "- icon animates while checking: $(verdict $CHECKING_MOVES)"
+  if [ "$REDUCE_MOTION" = 1 ]; then
+    echo "- Reduce Motion is on: icon still while checking: $(verdict $CHECKING_OK)"
+  else
+    echo "- icon animates while checking: $(verdict $CHECKING_OK)"
+  fi
   echo "- icon still 20 s after the check started: $(verdict $CAPPED_STILL)"
   echo "- icon still after 12 rapid open/close clicks: $(verdict $RAPID_STILL)"
 } > "$OUT/summary.md"
@@ -297,7 +304,11 @@ cat "$OUT/summary.md"
 # proposed limits, reported as warnings only
 awk -v v="$IDLE_MEAN" 'BEGIN { exit !(v != "NA" && v > 2) }' && echo "::warning::idle CPU mean $IDLE_MEAN % is above 2 %"
 awk -v v="$CHECKING_MEAN" 'BEGIN { exit !(v != "NA" && v > 2) }' && echo "::warning::checking CPU mean $CHECKING_MEAN % is above 2 %"
-[ "$CHECKING_MOVES" = yes ] || echo "::warning::the menu-bar icon did not animate while checking, check shots and osascript-errors.log"
+if [ "$REDUCE_MOTION" = 1 ]; then
+  [ "$CHECKING_OK" = yes ] || echo "::warning::the menu-bar icon moved while checking with Reduce Motion on"
+else
+  [ "$CHECKING_OK" = yes ] || echo "::warning::the menu-bar icon did not animate while checking, check shots and osascript-errors.log"
+fi
 [ "$CAPPED_STILL" = yes ] || echo "::warning::the menu-bar icon still moved after the 20 s limit"
 [ "$RAPID_STILL" = yes ] || echo "::warning::the menu-bar icon moved after rapid open/close clicks"
 
