@@ -34,13 +34,11 @@ enum NB {
     static let panel = c(SignalTokens.bg)
     static let solid = c(SignalTokens.solid)
     static let card = c(SignalTokens.card)
-    static let raised = c(SignalTokens.card)
     static let line = c(SignalTokens.line)
     static let line2 = c(SignalTokens.track)
     static let edge = c(SignalTokens.edge)
     static let hover = c(SignalTokens.hover)
     static let sel = c(SignalTokens.sel)
-    static let kbd = c(SignalTokens.card)
     static let t1 = c(SignalTokens.t1)
     static let t2 = c(SignalTokens.t2)
     static let t3 = c(SignalTokens.t3)
@@ -62,7 +60,6 @@ enum NB {
     static let footerHeight: CGFloat = 40
 
     static let body = Font.system(size: 13)
-    static let bodyMedium = Font.system(size: 13, weight: .medium)
     static let label = Font.system(size: 12, weight: .medium)
     static let small = Font.system(size: 12)
     static let hero = Font.system(size: 28, weight: .semibold)
@@ -186,25 +183,6 @@ extension AnyTransition {
                 identity: BlurShift(x: 0, y: 0, blur: 0, opacity: 1)
             )
         )
-    }
-}
-
-/// Text that cross-fades with a small vertical shift whenever its value changes.
-struct SwapText: View {
-    let text: String
-    var font: Font = NB.body
-    var color: Color = NB.t1
-
-    var body: some View {
-        ZStack(alignment: .leading) {
-            Text(text)
-                .font(font)
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .id(text)
-                .transition(.textSwap)
-        }
-        .animation(Motion.snappy, value: text)
     }
 }
 

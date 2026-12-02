@@ -184,10 +184,6 @@ final class HUDModel: ObservableObject {
     var removeUserEntry: (UserEntry) -> Void = { _ in }
     var requestClose: () -> Void = {}
 
-    var ipsetTitle: String {
-        SegmentOption.presets.first { $0.id == ipsetMode }?.title ?? "Только списки"
-    }
-
     var hasTestPanel: Bool { testing || !testRows.isEmpty || !testBest.isEmpty }
     var hasVpnWarning: Bool { !vpnWarning.isEmpty }
     var testFraction: Double { StrategyOrdering.progressFraction(testProgress) }
