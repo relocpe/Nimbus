@@ -1,0 +1,262 @@
+using System.Runtime.InteropServices;
+using Nimbus.Core;
+using Xunit;
+
+public class TrayAnimatorTests
+{
+    private static TimeSpan Ms(double ms) => TimeSpan.FromMilliseconds(ms);
+
+    [Fact]
+    public void OnShimmersTwentyFramesOverThreeSeconds()
+    {
+        var a = new TrayAnimator();
+        Assert.Equal(new TrayFrame(MarkState.On, 0), a.Set(MarkState.On, Ms(1000)));
+        Assert.Equal(TrayAnimator.ShimmerFrameTime, a.Interval);
+        Assert.Equal(Ms(150), TrayAnimator.ShimmerFrameTime);
+        Assert.Equal(Ms(3000), TrayAnimator.ShimmerCycle);
+        Assert.Equal(0, a.Tick(Ms(1149)).Frame);
+        Assert.Equal(1, a.Tick(Ms(1150)).Frame);
+        Assert.Equal(19, a.Tick(Ms(1000 + 2999)).Frame);
+        Assert.Equal(0, a.Tick(Ms(4000)).Frame);
+        Assert.Equal(3, a.Set(MarkState.On, Ms(4450)).Frame); // a repeated «on» keeps the loop
+    }
+
+    [Theory]
+    [InlineData(MarkState.Off)]
+    [InlineData(MarkState.Problem)]
+    public void OffAndFailAreStillWithoutTimer(MarkState state)
+    {
+        var a = new TrayAnimator();
+        a.Set(MarkState.On, Ms(0));
+        a.Tick(Ms(700));
+        Assert.Equal(TrayFrame.Still(state), a.Set(state, Ms(710)));
+        Assert.Null(a.Interval);
+        Assert.Equal(TrayFrame.Still(state), a.Tick(Ms(5000)));
+    }
+
+    [Fact]
+    public void ConnectingRunsTheChelnokThenShimmersFromFrameZero()
+    {
+        var a = new TrayAnimator();
+        Assert.Equal(new TrayFrame(MarkState.Checking, 0), a.Set(MarkState.Checking, Ms(0)));
+        Assert.Equal(ConnectingClock.FrameTime, a.Interval);
+        Assert.Equal(new TrayFrame(MarkState.Checking, 5), a.Set(MarkState.On, Ms(600))); // 240 ms left: play out
+        Assert.Equal(ConnectingClock.FrameTime, a.Interval);
+        Assert.Equal(new TrayFrame(MarkState.On, 0), a.Tick(Ms(840)));
+        Assert.Equal(TrayAnimator.ShimmerFrameTime, a.Interval);
+        Assert.Equal(1, a.Tick(Ms(990)).Frame);
+    }
+
+    [Fact]
+    public void FailWhileConnectingIsImmediate()
+    {
+        var a = new TrayAnimator();
+        a.Set(MarkState.Checking, Ms(0));
+        a.Set(MarkState.On, Ms(600));
+        Assert.Equal(TrayFrame.Still(MarkState.Problem), a.Set(MarkState.Problem, Ms(610)));
+        Assert.Null(a.Interval);
+    }
+
+    [Fact]
+    public void PauseStopsTheShimmerOnTheStillOnIcon()
+    {
+        var a = new TrayAnimator();
+        a.Set(MarkState.On, Ms(0));
+        a.Tick(Ms(900));
+        Assert.Equal(TrayFrame.Still(MarkState.On), a.SetPaused(true, Ms(950)));
+        Assert.Null(a.Interval);
+        Assert.Equal(TrayFrame.Still(MarkState.On), a.Tick(Ms(2000)));
+        Assert.Equal(TrayFrame.Still(MarkState.On), a.Set(MarkState.On, Ms(2100)));
+        Assert.Null(a.Interval);
+        Assert.Equal(new TrayFrame(MarkState.On, 0), a.SetPaused(false, Ms(5000)));
+        Assert.Equal(TrayAnimator.ShimmerFrameTime, a.Interval);
+    }
+
+    [Fact]
+    public void PauseHoldsTheChelnokAndResumeContinuesWithinTheCap()
+    {
+        var a = new TrayAnimator();
+        a.Set(MarkState.Checking, Ms(0));
+        Assert.Equal(TrayFrame.Still(MarkState.Checking), a.SetPaused(true, Ms(100)));
+        Assert.Null(a.Interval);
+        Assert.Equal(new TrayFrame(MarkState.Checking, 2), a.SetPaused(false, Ms(250)));
+        Assert.Equal(ConnectingClock.FrameTime, a.Interval);
+    }
+
+    [Fact]
+    public void ResumeAfterTheCapStaysOnTheStillConnectingFrame()
+    {
+        var a = new TrayAnimator();
+        a.Set(MarkState.Checking, Ms(0));
+        a.SetPaused(true, Ms(100));
+        Assert.Equal(TrayFrame.Still(MarkState.Checking), a.SetPaused(false, Ms(30_000)));
+        Assert.Null(a.Interval);
+    }
+
+    [Fact]
+    public void StateChangesWhilePausedShowStillIcons()
+    {
+        var a = new TrayAnimator();
+        a.SetPaused(true, Ms(0));
+        Assert.Equal(TrayFrame.Still(MarkState.Checking), a.Set(MarkState.Checking, Ms(10)));
+        Assert.Equal(TrayFrame.Still(MarkState.On), a.Set(MarkState.On, Ms(20)));
+        Assert.Equal(TrayFrame.Still(MarkState.Problem), a.Set(MarkState.Problem, Ms(30)));
+        Assert.Null(a.Interval);
+    }
+}
+
+public class MotionGateTests
+{
+    [Fact]
+    public void AnyReasonPausesAndOnlyAllClearResumes()
+    {
+        var gate = new MotionGate();
+        Assert.False(gate.Paused);
+        Assert.True(gate.SetSessionLocked(true));
+        Assert.False(gate.SetDisplayOff(true)); // already paused: no change
+        Assert.False(gate.SetSessionLocked(false));
+        Assert.True(gate.Paused);
+        Assert.True(gate.SetDisplayOff(false));
+        Assert.False(gate.Paused);
+        Assert.True(gate.SetEnergySaver(true));
+        Assert.True(gate.SetEnergySaver(false));
+        Assert.True(gate.SetAnimationsOff(true));
+        Assert.Equal("animations off", gate.ToString());
+        Assert.True(gate.SetAnimationsOff(false));
+        Assert.Equal("running", gate.ToString());
+    }
+
+    [Theory]
+    [InlineData(0u, true)]
+    [InlineData(1u, false)]
+    [InlineData(2u, false)] // dimmed
+    public void DisplayStatePausesOnlyWhenOff(uint value, bool paused)
+    {
+        var gate = new MotionGate();
+        PowerSignals.Apply(gate, PowerSignals.ConsoleDisplayState, value);
+        Assert.Equal(paused, gate.Paused);
+        Assert.Equal(paused, gate.DisplayOff);
+    }
+
+    [Theory]
+    [InlineData("E00958C0-C213-4ACE-AC77-FECCED2EEEA5", 1u, true)]
+    [InlineData("E00958C0-C213-4ACE-AC77-FECCED2EEEA5", 0u, false)]
+    [InlineData("550E8400-E29B-41D4-A716-446655440000", 1u, true)]
+    [InlineData("550E8400-E29B-41D4-A716-446655440000", 2u, true)]
+    [InlineData("550E8400-E29B-41D4-A716-446655440000", 0u, false)]
+    [InlineData("00000000-0000-0000-0000-000000000001", 1u, false)]
+    public void EnergySaverPauses(string guid, uint value, bool paused)
+    {
+        var gate = new MotionGate();
+        PowerSignals.Apply(gate, new Guid(guid), value);
+        Assert.Equal(paused, gate.Paused);
+    }
+}
+
+public class IconReleaseTests
+{
+    private sealed class Counted : IDisposable
+    {
+        public static int Live;
+        public int Disposals;
+        public Counted() => Interlocked.Increment(ref Live);
+        public void Dispose()
+        {
+            if (Disposals++ == 0) Interlocked.Decrement(ref Live);
+        }
+    }
+
+    [Fact]
+    public void SetDisposesEveryIconOnceAndNeverLoadsAgain()
+    {
+        var loaded = new List<Counted>();
+        var set = new IconSet<Counted>(TrayIcons.All(false), _ => { var c = new Counted(); loaded.Add(c); return c; });
+        Assert.Equal(4 + TrayIcons.ConnectingFrames + TrayIcons.ShimmerFrames, set.Count);
+        for (var k = 0; k < 100; k++) _ = set[TrayIcons.ShimmerName(false, k % TrayIcons.ShimmerFrames)];
+        Assert.Equal(set.Count, loaded.Count); // frames only swap references
+        set.Dispose();
+        set.Dispose();
+        Assert.All(loaded, c => Assert.Equal(1, c.Disposals));
+        Assert.Throws<ObjectDisposedException>(() => set[TrayIcons.ResourceName(false, MarkState.On)]);
+    }
+
+    [Fact]
+    public void ThemeSwapsAndExitLeaveNoIconAlive()
+    {
+        var before = Counted.Live;
+        IconSet<Counted>? current = null;
+        foreach (var light in new[] { false, true, false, true, true, false })
+        {
+            var next = new IconSet<Counted>(TrayIcons.All(light), _ => new Counted());
+            var old = current;
+            current = next;
+            old?.Dispose(); // the tray swaps to the new set first, then frees the old one
+            Assert.Equal(before + next.Count, Counted.Live);
+        }
+        current!.Dispose();
+        Assert.Equal(before, Counted.Live);
+    }
+
+    [Fact]
+    public void AFailedLoadReleasesWhatWasLoaded()
+    {
+        var made = new List<Counted>();
+        var n = 0;
+        Assert.Throws<IOException>(() => new IconSet<Counted>(TrayIcons.All(true), _ =>
+        {
+            if (++n == 5) throw new IOException("broken");
+            var c = new Counted();
+            made.Add(c);
+            return c;
+        }));
+        Assert.Equal(4, made.Count);
+        Assert.All(made, c => Assert.Equal(1, c.Disposals));
+    }
+
+    [Theory]
+    [InlineData(16, 16)]
+    [InlineData(18, 20)]
+    [InlineData(20, 20)]
+    [InlineData(24, 24)]
+    [InlineData(28, 32)]
+    [InlineData(32, 32)]
+    [InlineData(48, 32)]
+    [InlineData(8, 16)]
+    public void PicksTheNearestIconImageFromAbove(int want, int got)
+    {
+        var bytes = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, TrayIcons.ResourceName(false, MarkState.On)));
+        var (offset, length, size) = IcoFile.Pick(bytes, want);
+        Assert.Equal(got, size);
+        Assert.Equal(40, BitConverter.ToInt32(bytes, offset)); // BITMAPINFOHEADER: a DIB image, not PNG
+        Assert.Equal(40 + size * size * 4 + size * ((size + 31) / 32 * 4), length);
+    }
+
+    /// <summary>Real HICONs on Windows: every handle is destroyed, the process USER object count returns to its start.</summary>
+    [Fact]
+    public void NativeIconHandlesAreDestroyed()
+    {
+        if (!OperatingSystem.IsWindows()) return; // CI runs the tests on windows-latest (build.ps1)
+        var process = GetCurrentProcess();
+        var userBefore = GetGuiResources(process, 1);
+        var gdiBefore = GetGuiResources(process, 0);
+        for (var round = 0; round < 3; round++)
+        {
+            foreach (var light in new[] { false, true })
+            {
+                using var set = new IconSet<IconHandle>(TrayIcons.All(light),
+                    name => IconHandle.FromIco(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, name)), 16 + 4 * round));
+                Assert.All(TrayIcons.All(light), n => Assert.NotEqual(IntPtr.Zero, set[n].Handle));
+                Assert.True(GetGuiResources(process, 1) >= userBefore + (uint)set.Count);
+            }
+        }
+        Assert.Equal(0, IconHandle.Live);
+        Assert.Equal(userBefore, GetGuiResources(process, 1));
+        Assert.Equal(gdiBefore, GetGuiResources(process, 0));
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetGuiResources(IntPtr process, uint flags);
+}
