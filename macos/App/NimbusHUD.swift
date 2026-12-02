@@ -4,7 +4,7 @@ import QuartzCore
 import SwiftUI
 
 // The Nimbus panel: near-black hairline panel under the menu-bar icon,
-// dense 32 pt rows, one accent, mono for technical data, ⌘K command bar, spring motion.
+// dense 32 pt rows, one accent, ⌘K command bar, spring motion.
 
 enum ServiceHealth {
     case off, unknown, checking, ok, bad
@@ -195,11 +195,7 @@ final class HUDModel: ObservableObject {
     var requestClose: () -> Void = {}
 
     var ipsetTitle: String {
-        switch ipsetMode {
-        case "loaded": return "Стандартный"
-        case "any": return "Все"
-        default: return "Нет"
-        }
+        SegmentOption.presets.first { $0.id == ipsetMode }?.title ?? "Только списки"
     }
 
     var statusTitle: String { running ? "Включён" : "Выключен" }
@@ -260,7 +256,7 @@ final class HUDModel: ObservableObject {
 
     var heroSubtitle: String {
         switch phase {
-        case .off: return "Сайты Discord и YouTube не открываются"
+        case .off: return "Discord и YouTube могут не открываться"
         case .checking:
             if testing, !testProgress.isEmpty { return testProgress }
             return "Проверяем Discord и YouTube"
@@ -271,17 +267,19 @@ final class HUDModel: ObservableObject {
         }
     }
 
-    var toggleDetail: String {
+    var toggleDetail: String? {
         if phase == .checking, !running { return "Подключение…" }
         if testing { return "Идёт проверка…" }
-        return running ? "Сейчас включён" : "Сейчас выключен"
+        return running ? nil : "Не запущен"
     }
 
     var strategyHint: String {
         strategyAutomatic ? "Подобрана автоматически" : "Текущая стратегия"
     }
 
-    var autoTitle: String { testing && testIsSmart ? "Стоп" : "Авто" }
+    var pickTitle: String { testing && testIsSmart ? findTitle : "Подобрать стратегию" }
+
+    var autoTitle: String { testing && testIsSmart ? "Стоп" : "Подобрать" }
 
     func selectTheme(_ theme: NimbusTheme) {
         guard theme != self.theme else { return }
@@ -299,16 +297,8 @@ final class HUDModel: ObservableObject {
         case .off: return ("Не активен", NB.t3, false)
         case .checking: return (testing ? "Идёт тест…" : "Проверка…", NB.t3, true)
         case .on: return ("Все сервисы доступны", NB.accent, false)
-        case .problem: return (failingServices.map { "\($0): timeout" }.joined(separator: " · "), NB.warn, false)
+        case .problem: return (failingServices.map { "\($0): нет ответа" }.joined(separator: " · "), NB.warn, false)
         }
-    }
-
-    var latencySummary: String {
-        let finite = latencySamples.filter { $0.isFinite }
-        guard finite.count >= 2 else { return "нет данных" }
-        let p50 = LatencyStats.percentile(finite, 0.5)
-        let p95 = LatencyStats.percentile(finite, 0.95)
-        return "p50 \(Int(p50.rounded())) ms · p95 \(Int(p95.rounded())) ms"
     }
 
     var visibleLogLines: [LogLine] {
@@ -362,7 +352,7 @@ final class HUDModel: ObservableObject {
         }
         for preset in SegmentOption.presets {
             let id = preset.id, title = preset.title
-            items.append(PaletteItem(id: "p:" + id, group: "Пресет", icon: "square.stack.3d.up", title: "Пресет: \(title)", keys: [], checked: ipsetMode == id, enabled: !busy) { [weak self] in self?.selectIPSet(id) })
+            items.append(PaletteItem(id: "p:" + id, group: "Адреса обхода", icon: "square.stack.3d.up", title: "Адреса обхода: \(title)", keys: [], checked: ipsetMode == id, enabled: !busy) { [weak self] in self?.selectIPSet(id) })
         }
         items += [
             PaletteItem(id: "autopause", group: "Параметры", icon: "pause", title: "Автопауза при VPN", keys: [], checked: autoPauseVpn) { [weak self] in self?.toggleAutoPause() },
@@ -378,7 +368,7 @@ final class HUDModel: ObservableObject {
         let q = paletteQuery.trimmingCharacters(in: .whitespaces).lowercased()
         let all = paletteItems().filter(\.enabled)
         if q.isEmpty {
-            return all.filter { $0.group != "Пресет" && ($0.group != "Параметры" || $0.id == "quit") }
+            return all.filter { $0.group != "Адреса обхода" && ($0.group != "Параметры" || $0.id == "quit") }
         }
         return all.filter { $0.title.lowercased().contains(q) || $0.group.lowercased().contains(q) }
     }
@@ -526,8 +516,8 @@ final class HUDController {
     /// Last panel height reported by SwiftUI (without the shadow margin).
     private(set) var panelHeight: CGFloat = 0
     private var shrinkWork: DispatchWorkItem?
-    /// Used before SwiftUI has reported a height: tall enough for every page, transparent below the panel.
-    static let provisionalHeight: CGFloat = 720
+    /// Used before SwiftUI has reported a height.
+    static let provisionalHeight: CGFloat = NB.panelHeight
 
     init(model: HUDModel) {
         self.model = model
@@ -767,12 +757,9 @@ struct NimbusHUDView: View {
     @ObservedObject var model: HUDModel
 
     var body: some View {
-        // The panel always takes its own height and sticks to the top of the window. The window is
-        // sized from the reported height, so a window that is briefly taller (while a page grows or
-        // shrinks) is just transparent below the panel and nothing gets cut or centered.
         panel
             .id(model.theme)
-            .fixedSize(horizontal: false, vertical: true)
+            .frame(height: NB.panelHeight)
             .background(
                 GeometryReader { geo in
                     Color.clear.preference(key: PanelHeightKey.self, value: geo.size.height)
@@ -801,10 +788,11 @@ struct NimbusHUDView: View {
                     .id(model.page)
                     .transition(.page(forward: model.forward))
             }
+            .frame(maxHeight: .infinity, alignment: .top)
             .id(model.openEpoch)
             .animation(Motion.smooth, value: model.page)
         }
-        .frame(width: NB.width)
+        .frame(width: NB.width, height: NB.panelHeight)
         .overlay {
             if model.paletteOpen {
                 NB.scrim
@@ -902,7 +890,7 @@ struct PanelFooter<Leading: View, Trailing: View>: View {
 
 struct FooterAction: View {
     let title: String
-    let keys: [String]
+    var keys: [String] = []
     var primary = false
     var enabled = true
     let action: () -> Void
@@ -915,7 +903,7 @@ struct FooterAction: View {
                     .foregroundStyle(primary ? NB.t1 : NB.t2)
                     .lineLimit(1)
                     .fixedSize()
-                Keycap(keys: keys)
+                if !keys.isEmpty { Keycap(keys: keys) }
             }
             .contentShape(Rectangle())
         }
@@ -943,7 +931,6 @@ struct ActionsFooterButton: View {
 struct SubHeader<Trailing: View>: View {
     @ObservedObject var model: HUDModel
     let title: String
-    var monoTitle = false
     @ViewBuilder let trailing: () -> Trailing
 
     var body: some View {
@@ -965,7 +952,7 @@ struct SubHeader<Trailing: View>: View {
                 .buttonStyle(.plain)
                 .help("Назад (esc)")
                 Text(title)
-                    .font(monoTitle ? NB.mono(12.5, weight: .medium) : .system(size: 13, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(NB.t1)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -982,8 +969,8 @@ struct SubHeader<Trailing: View>: View {
 }
 
 extension SubHeader where Trailing == EmptyView {
-    init(model: HUDModel, title: String, monoTitle: Bool = false) {
-        self.init(model: model, title: title, monoTitle: monoTitle) { EmptyView() }
+    init(model: HUDModel, title: String) {
+        self.init(model: model, title: title) { EmptyView() }
     }
 }
 
@@ -1020,7 +1007,6 @@ struct PanelInput<Trailing: View>: View {
     let placeholder: String
     @Binding var text: String
     var icon: String? = "magnifyingglass"
-    var mono = false
     var onSubmit: () -> Void = {}
     @ViewBuilder let trailing: () -> Trailing
 
@@ -1031,7 +1017,7 @@ struct PanelInput<Trailing: View>: View {
             }
             TextField("", text: $text, prompt: Text(placeholder).foregroundColor(NB.t3))
                 .textFieldStyle(.plain)
-                .font(mono ? NB.mono(12.5) : NB.body)
+                .font(NB.body)
                 .foregroundStyle(NB.t1)
                 .onSubmit(onSubmit)
             trailing()
@@ -1044,8 +1030,8 @@ struct PanelInput<Trailing: View>: View {
 }
 
 extension PanelInput where Trailing == EmptyView {
-    init(placeholder: String, text: Binding<String>, icon: String? = "magnifyingglass", mono: Bool = false, onSubmit: @escaping () -> Void = {}) {
-        self.init(placeholder: placeholder, text: text, icon: icon, mono: mono, onSubmit: onSubmit) { EmptyView() }
+    init(placeholder: String, text: Binding<String>, icon: String? = "magnifyingglass", onSubmit: @escaping () -> Void = {}) {
+        self.init(placeholder: placeholder, text: text, icon: icon, onSubmit: onSubmit) { EmptyView() }
     }
 }
 
@@ -1057,6 +1043,8 @@ struct Tag: View {
         Text(text)
             .font(.system(size: 10.5, weight: .medium))
             .foregroundStyle(accent ? NB.accent : NB.t2)
+            .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, 6)
             .padding(.vertical, 1)
             .background(accent ? NB.accentSoft : NB.sel, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
@@ -1109,9 +1097,9 @@ struct SegmentOption: Identifiable {
     let title: String
 
     static let presets = [
-        SegmentOption(id: "none", title: "Нет"),
-        SegmentOption(id: "loaded", title: "Стандартный"),
+        SegmentOption(id: "loaded", title: "Стандартные"),
         SegmentOption(id: "any", title: "Все"),
+        SegmentOption(id: "none", title: "Только списки"),
     ]
 }
 
@@ -1156,7 +1144,6 @@ struct MenuRow<Items: View>: View {
     let icon: String
     let title: String
     let value: String
-    var monoValue = false
     var enabled = true
     @ViewBuilder let items: () -> Items
 
@@ -1166,8 +1153,8 @@ struct MenuRow<Items: View>: View {
             Text(title)
             Spacer(minLength: 8)
             Text(value)
-                .font(monoValue ? NB.mono(12.5) : NB.body)
-                .foregroundStyle(monoValue ? NB.t1 : NB.t2)
+                .font(NB.body)
+                .foregroundStyle(NB.t2)
                 .lineLimit(1)
                 .truncationMode(.middle)
             Image(systemName: "chevron.up.chevron.down")
@@ -1219,42 +1206,43 @@ extension ActionRow where Trailing == EmptyView {
 struct MetaText: View {
     let text: String
     var body: some View {
-        Text(text).font(NB.mono(11.5)).foregroundStyle(NB.t3).lineLimit(1)
+        Text(text).font(.system(size: 11.5)).foregroundStyle(NB.t3).monospacedDigit().lineLimit(1)
     }
 }
 
 // MARK: - Главная
 
-struct UptimeText: View {
+struct RunningText: View {
     let started: Date?
-    let running: Bool
     @Environment(\.panelActive) private var panelActive
 
     var body: some View {
-        if panelActive {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                clock(now: context.date)
+        if panelActive, let started {
+            TimelineView(.periodic(from: started, by: 60)) { context in
+                text(now: context.date)
             }
         } else {
-            clock(now: Date())
+            text(now: Date())
         }
     }
 
-    private func clock(now: Date) -> some View {
-        Text(running ? (started.map { EngineClock.format(now.timeIntervalSince($0)) } ?? "—") : "—")
-            .font(NB.mono(11))
+    private func text(now: Date) -> some View {
+        Text(started.map { "Работает " + EngineClock.words(now.timeIntervalSince($0)) } ?? "Работает")
+            .font(.system(size: 12))
             .foregroundStyle(NB.t3)
             .monospacedDigit()
+            .lineLimit(1)
     }
 }
 
 struct SinceText: View {
     let date: Date?
     let checking: Bool
+    var running = true
     @Environment(\.panelActive) private var panelActive
 
     var body: some View {
-        if panelActive {
+        if panelActive && running && !checking && date != nil {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 text(now: context.date)
             }
@@ -1265,12 +1253,14 @@ struct SinceText: View {
 
     private func text(now: Date) -> some View {
         Text(label(now: now))
-            .font(NB.mono(11))
+            .font(.system(size: 11))
             .foregroundStyle(NB.t3)
+            .monospacedDigit()
             .lineLimit(1)
     }
 
     private func label(now: Date) -> String {
+        if !running { return "не измеряется" }
         if checking { return "проверка…" }
         guard let date else { return "" }
         let s = max(0, Int(now.timeIntervalSince(date)))
@@ -1285,33 +1275,35 @@ struct MainPage: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            VStack(spacing: 0) {
-                status.reveal(0)
-                Hairline()
-                toggle.reveal(1)
-                Hairline()
-                Text("ЗАДЕРЖКА")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(NB.t3)
-                    .tracking(0.6)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            PageScroll {
+                VStack(spacing: 0) {
+                    status.reveal(0)
+                    Hairline()
+                    toggle.reveal(1)
+                    Hairline()
+                    HStack(spacing: 8) {
+                        Text("Задержка").font(NB.label).foregroundStyle(NB.t2)
+                        Spacer(minLength: 8)
+                        SinceText(date: model.lastProbe, checking: model.discord == .checking || model.youtube == .checking, running: model.running)
+                    }
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
-                    .padding(.bottom, 6)
+                    .padding(.bottom, 2)
                     .reveal(2)
-                LatencyMeter(name: "Discord", health: model.discord, ms: model.discordMs).reveal(3)
-                LatencyMeter(name: "YouTube", health: model.youtube, ms: model.youtubeMs).reveal(4)
-                if model.testing {
-                    ActionRow(icon: "flask", title: model.testProgress.isEmpty ? "Идёт тест" : model.testProgress, iconColor: NB.accent, action: { model.page = .more }) {
-                        ArcSpinner()
-                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(NB.t3)
+                    LatencyMeter(name: "Discord", health: model.discord, ms: model.discordMs).reveal(3)
+                    LatencyMeter(name: "YouTube", health: model.youtube, ms: model.youtubeMs).reveal(4)
+                    if model.testing {
+                        ActionRow(icon: "flask", title: model.testProgress.isEmpty ? "Идёт тест" : model.testProgress, iconColor: NB.accent, action: { model.page = .more }) {
+                            ArcSpinner()
+                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(NB.t3)
+                        }
+                        .transition(.textSwap)
                     }
-                    .transition(.textSwap)
+                    strategy.reveal(5)
                 }
-                strategy.reveal(5)
+                .padding(.bottom, 8)
+                .animation(Motion.smooth, value: model.testing)
             }
-            .padding(.bottom, 8)
-            .animation(Motion.smooth, value: model.testing)
             footer
         }
     }
@@ -1369,14 +1361,19 @@ struct MainPage: View {
             Spacer(minLength: 8)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.top, 18)
+        .padding(.bottom, 16)
     }
 
     private var toggle: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Включить обход").font(NB.bodyMedium)
-                Text(model.toggleDetail).font(.system(size: 12)).foregroundStyle(NB.t3)
+                if let detail = model.toggleDetail {
+                    Text(detail).font(.system(size: 12)).foregroundStyle(NB.t3)
+                } else {
+                    RunningText(started: model.engineStarted)
+                }
             }
             Spacer(minLength: 8)
             NimbusSwitch(isOn: model.switchOn, large: true, enabled: !model.busy, action: model.performToggle)
@@ -1387,42 +1384,56 @@ struct MainPage: View {
     }
 
     private var strategy: some View {
-        HStack(spacing: 10) {
-            RoundedRectangle(cornerRadius: 1, style: .continuous)
-                .fill(NB.accent)
-                .frame(width: 2)
-                .padding(.vertical, 2)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.strategyName)
-                    .font(NB.mono(13, weight: .medium))
-                    .foregroundStyle(NB.t1)
-                    .lineLimit(1)
-                Text(model.strategyHint)
-                    .font(.system(size: 12))
-                    .foregroundStyle(NB.t3)
-                    .lineLimit(1)
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Стратегия")
+                .font(NB.label)
+                .foregroundStyle(NB.t2)
+                .padding(.horizontal, 16)
+                .frame(height: 22, alignment: .bottom)
+                .padding(.bottom, 6)
+            HStack(spacing: 10) {
+                RoundedRectangle(cornerRadius: 1, style: .continuous)
+                    .fill(NB.accent)
+                    .frame(width: 2)
+                    .padding(.vertical, 2)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(model.strategyName)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(NB.t1)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(NB.t3)
+                    }
+                    Text(model.strategyHint)
+                        .font(.system(size: 12))
+                        .foregroundStyle(NB.t3)
+                        .lineLimit(1)
+                }
+                .overlay { StrategyMenu(model: model) }
+                Spacer(minLength: 8)
+                Button(action: model.findAndApply) {
+                    Text(model.autoTitle)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(NB.t1)
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(model.phase == .problem ? NB.accentSoft : NB.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(model.phase == .problem ? Color.clear : NB.line2, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .disabled(!model.findEnabled)
+                .help("Подобрать стратегию (⌘F)")
             }
-            .overlay { StrategyMenu(model: model) }
-            Spacer(minLength: 8)
-            Button(action: model.findAndApply) {
-                Text(model.autoTitle)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(NB.t1)
-                    .padding(.horizontal, 10)
-                    .frame(height: 26)
-                    .background(NB.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(NB.line2, lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-            .disabled(!model.findEnabled)
-            .help("Найти и применить (⌘F)")
+            .padding(.leading, 12)
+            .padding(.trailing, 10)
+            .padding(.vertical, 10)
+            .background(NB.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(NB.line2, lineWidth: 1))
+            .padding(.horizontal, 10)
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 10)
-        .padding(.vertical, 10)
-        .background(NB.sel, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .padding(.horizontal, 10)
-        .padding(.top, 8)
+        .padding(.top, 6)
     }
 
     private var footer: some View {
@@ -1430,17 +1441,18 @@ struct MainPage: View {
             Button {
                 withAnimation(Motion.smooth) { model.page = .more }
             } label: {
-                Text("Ещё").font(NB.bodyMedium).foregroundStyle(NB.t1)
+                HStack(spacing: 6) {
+                    Text("Ещё").font(NB.bodyMedium).foregroundStyle(NB.t1)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(NB.t3)
+                }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("Ещё (⌘E)")
         } trailing: {
-            Button {
-                withAnimation(Motion.smooth) { model.page = .more }
-            } label: {
-                Keycap("⌘", "E")
-            }
-            .buttonStyle(.plain)
+            ActionsFooterButton(model: model)
         }
     }
 }
@@ -1451,41 +1463,37 @@ struct RaycastMainPage: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            VStack(spacing: 0) {
-                hero.reveal(0)
-                Hairline()
-                InlineLatency(name: "Discord", health: model.discord, ms: model.discordMs).reveal(1)
-                Hairline()
-                InlineLatency(name: "YouTube", health: model.youtube, ms: model.youtubeMs).reveal(2)
-                Hairline()
-                strategy.reveal(3)
-                Hairline()
-                if model.testing {
-                    ActionRow(icon: "flask", title: model.testProgress.isEmpty ? "Идёт тест" : model.testProgress, iconColor: NB.accent, action: { model.page = .more }) {
-                        ArcSpinner()
-                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(NB.t3)
-                    }
-                    .transition(.textSwap)
-                }
+            PageScroll {
                 VStack(spacing: 0) {
-                    ActionRow(icon: "bolt", title: model.findTitle, enabled: model.findEnabled, selected: true, action: model.findAndApply) {
-                        Keycap("⌘", "F")
+                    hero.reveal(0)
+                    Hairline()
+                    InlineLatency(name: "Discord", health: model.discord, ms: model.discordMs).reveal(1)
+                    Hairline()
+                    InlineLatency(name: "YouTube", health: model.youtube, ms: model.youtubeMs).reveal(2)
+                    Hairline()
+                    strategy.reveal(3)
+                    Hairline()
+                    if model.testing {
+                        ActionRow(icon: "flask", title: model.testProgress.isEmpty ? "Идёт тест" : model.testProgress, iconColor: NB.accent, action: { model.page = .more }) {
+                            ArcSpinner()
+                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(NB.t3)
+                        }
+                        .transition(.textSwap)
                     }
-                    ActionRow(icon: "ellipsis", title: "Ещё", action: { withAnimation(Motion.smooth) { model.page = .more } }) {
-                        Keycap("⌘", "E")
+                    VStack(spacing: 0) {
+                        ActionRow(icon: "bolt", title: model.pickTitle, enabled: model.findEnabled, selected: true, action: model.findAndApply)
+                        ActionRow(icon: "ellipsis", title: "Ещё", action: { withAnimation(Motion.smooth) { model.page = .more } })
+                        ActionRow(icon: "gearshape", title: "Настройки", action: { withAnimation(Motion.smooth) { model.openSettings() } })
                     }
-                    ActionRow(icon: "gearshape", title: "Настройки", action: { withAnimation(Motion.smooth) { model.openSettings() } }) {
-                        Keycap("⌘", ",")
-                    }
+                    .padding(.vertical, 6)
+                    .reveal(4)
                 }
-                .padding(.vertical, 6)
-                .reveal(4)
+                .animation(Motion.smooth, value: model.testing)
             }
-            .animation(Motion.smooth, value: model.testing)
             PanelFooter {
-                Text(model.footerStatus.text).font(NB.mono(11.5))
+                SinceText(date: model.lastProbe, checking: model.discord == .checking || model.youtube == .checking, running: model.running)
             } trailing: {
-                FooterAction(title: model.running ? "Выключить" : "Включить", keys: ["⌘", "↵"], primary: true, enabled: !model.busy, action: model.performToggle)
+                ActionsFooterButton(model: model)
             }
         }
     }
@@ -1499,13 +1507,17 @@ struct RaycastMainPage: View {
                     .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(NB.line, lineWidth: 1))
                 Text("Nimbus").font(.system(size: 13, weight: .semibold))
                 if !model.appVersion.isEmpty {
-                    Text(model.appVersion).font(NB.mono(12)).foregroundStyle(NB.t3)
+                    Text(model.appVersion).font(.system(size: 12)).foregroundStyle(NB.t3).monospacedDigit()
                 }
                 Spacer(minLength: 8)
                 Button {
                     withAnimation(Motion.smooth) { model.openSettings() }
                 } label: {
-                    Keycap("⌘", ",")
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(NB.t2)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("Настройки (⌘,)")
@@ -1535,9 +1547,12 @@ struct RaycastMainPage: View {
         HStack(spacing: 12) {
             Text("Стратегия").foregroundStyle(NB.t2).frame(width: 72, alignment: .leading)
             Text(model.strategyName)
-                .font(NB.mono(13, weight: .medium))
+                .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(NB.t1)
                 .lineLimit(1)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(NB.t3)
             Spacer(minLength: 8)
             if model.strategyAutomatic { Tag(text: "подобрана авто", accent: true) }
         }
@@ -1555,7 +1570,6 @@ struct InlineLatency: View {
 
     private var fraction: CGFloat {
         switch health {
-        case .bad: return 1
         case .ok:
             guard let ms else { return 0 }
             return CGFloat(min(1, max(0.06, Double(ms) / 300)))
@@ -1566,7 +1580,7 @@ struct InlineLatency: View {
     private var label: String {
         switch health {
         case .ok: return ms.map { "\($0) мс" } ?? "—"
-        case .bad: return "timeout"
+        case .bad: return "нет ответа"
         default: return "—"
         }
     }
@@ -1578,15 +1592,12 @@ struct InlineLatency: View {
                 .fill(NB.line2)
                 .overlay(alignment: .leading) {
                     Capsule()
-                        .fill(health == .bad ? NB.warn : NB.accent)
+                        .fill(NB.accent)
                         .scaleEffect(x: fraction, y: 1, anchor: .leading)
                 }
                 .frame(height: 3)
-            Text(label)
-                .font(NB.mono(12.5, weight: .medium))
-                .foregroundStyle(health == .bad ? NB.warn : NB.t1)
-                .monospacedDigit()
-                .frame(width: 64, alignment: .trailing)
+            LatencyValue(health: health, label: label)
+                .frame(width: 96, alignment: .trailing)
         }
         .padding(.horizontal, 16)
         .frame(height: 32)
@@ -1600,60 +1611,57 @@ struct GlowMorePage: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Text("Ещё")
-                .font(.system(size: 22, weight: .semibold))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 16)
-                .reveal(0)
-            Hairline()
-            VStack(spacing: 0) {
-                GlowRow(icon: "scope", title: model.findTitle, detail: "Подобрать стратегию сейчас", keys: ["⌘", "F"],
-                        enabled: model.findEnabled, action: model.findAndApply)
-                    .reveal(1)
-                Hairline()
-                GlowRow(icon: "flask", title: model.testTitle, detail: "Сравнить по задержке", keys: ["⌘", "T"],
-                        enabled: model.fullTestEnabled, action: model.testStrategies)
-                    .reveal(2)
-                if model.hasTestPanel {
-                    TestPanel(model: model)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .transition(.textSwap)
-                } else if !model.testing {
-                    PanelInput(placeholder: "Доп. домен для проверки", text: $model.extraHost, icon: "globe", mono: true)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                }
-                Hairline()
-                GlowRow(icon: "list.bullet", title: "Списки", detail: "Какие сайты идут через обход", keys: ["⌘", "L"], action: model.openLists)
-                    .reveal(3)
-                Hairline()
-                GlowRow(icon: "waveform.path.ecg", title: "Диагностика", detail: "Проверить сеть и службы", keys: ["⌘", "D"], action: model.openDiagnostics)
-                    .reveal(4)
-                Hairline()
+            PageScroll {
                 VStack(spacing: 0) {
-                    ActionRow(icon: "arrow.triangle.2.circlepath", title: model.updatingLists ? "Обновление списков…" : "Обновить списки",
-                              enabled: model.canUpdateLists, action: model.updateLists) {
-                        if model.updatingLists { ArcSpinner() }
-                        Keycap("⌘", "U")
-                    }
-                    if model.running {
-                        ActionRow(icon: "power", title: "Перезапустить движок", enabled: !model.busy, action: model.restartService) {
-                            Keycap("⌘", "R")
+                    Text("Ещё")
+                        .font(.system(size: 22, weight: .semibold))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 16)
+                        .reveal(0)
+                    Hairline()
+                    VStack(spacing: 0) {
+                        GlowRow(icon: "scope", title: model.findTitle, detail: "Подобрать стратегию сейчас",
+                                enabled: model.findEnabled, action: model.findAndApply)
+                            .reveal(1)
+                        Hairline()
+                        GlowRow(icon: "flask", title: model.testTitle, detail: "Сравнить по задержке",
+                                enabled: model.fullTestEnabled, action: model.testStrategies)
+                            .reveal(2)
+                        if model.hasTestPanel {
+                            TestPanel(model: model)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .transition(.textSwap)
+                        } else if !model.testing {
+                            PanelInput(placeholder: "Доп. домен для проверки", text: $model.extraHost, icon: "globe")
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
                         }
+                        Hairline()
+                        GlowRow(icon: "list.bullet", title: "Списки", detail: "Какие сайты идут через обход", action: model.openLists)
+                            .reveal(3)
+                        Hairline()
+                        GlowRow(icon: "waveform.path.ecg", title: "Диагностика", detail: "Проверить сеть и службы", action: model.openDiagnostics)
+                            .reveal(4)
+                        Hairline()
+                        VStack(spacing: 0) {
+                            ActionRow(icon: "arrow.triangle.2.circlepath", title: model.updatingLists ? "Обновление списков…" : "Обновить списки",
+                                      enabled: model.canUpdateLists, action: model.updateLists) {
+                                if model.updatingLists { ArcSpinner() }
+                            }
+                            if model.running {
+                                ActionRow(icon: "power", title: "Перезапустить движок", enabled: !model.busy, action: model.restartService)
+                            }
+                            ActionRow(icon: "terminal", title: "Логи", action: model.openLogs)
+                            ActionRow(icon: "gearshape", title: "Настройки", action: { model.openSettings() })
+                        }
+                        .padding(.vertical, 6)
+                        .reveal(5)
                     }
-                    ActionRow(icon: "terminal", title: "Логи", action: model.openLogs) {
-                        Keycap("⌘", "J")
-                    }
-                    ActionRow(icon: "gearshape", title: "Настройки", action: { model.openSettings() }) {
-                        Keycap("⌘", ",")
-                    }
+                    .animation(Motion.smooth, value: model.hasTestPanel)
                 }
-                .padding(.vertical, 6)
-                .reveal(5)
             }
-            .animation(Motion.smooth, value: model.hasTestPanel)
             footer
         }
     }
@@ -1693,7 +1701,7 @@ struct GlowMorePage: View {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(model.strategyName)
-                        .font(NB.mono(13, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(NB.t1)
                         .lineLimit(1)
                     Text(model.strategyHint)
@@ -1725,7 +1733,6 @@ struct GlowRow: View {
     let icon: String
     let title: String
     let detail: String
-    let keys: [String]
     var enabled = true
     let action: () -> Void
     @State private var hovering = false
@@ -1742,7 +1749,6 @@ struct GlowRow: View {
                     Text(detail).font(.system(size: 12)).foregroundStyle(NB.t3).lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                Keycap(keys: keys)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -1793,7 +1799,6 @@ struct LatencyMeter: View {
 
     private var fraction: CGFloat {
         switch health {
-        case .bad: return 1
         case .ok:
             guard let ms else { return 0 }
             return CGFloat(min(1, max(0.06, Double(ms) / 300)))
@@ -1806,16 +1811,13 @@ struct LatencyMeter: View {
             HStack {
                 Text(name)
                 Spacer(minLength: 8)
-                Text(label)
-                    .font(NB.mono(12.5, weight: .medium))
-                    .foregroundStyle(health == .bad ? NB.warn : NB.t1)
-                    .monospacedDigit()
+                LatencyValue(health: health, label: label)
             }
             Capsule()
                 .fill(NB.line2)
                 .overlay(alignment: .leading) {
                     Capsule()
-                        .fill(health == .bad ? NB.warn : NB.accent)
+                        .fill(NB.accent)
                         .scaleEffect(x: fraction, y: 1, anchor: .leading)
                 }
                 .frame(height: 3)
@@ -1828,10 +1830,26 @@ struct LatencyMeter: View {
     private var label: String {
         switch health {
         case .ok: return ms.map { "\($0) мс" } ?? "—"
-        case .bad: return "timeout"
-        case .checking: return "—"
+        case .bad: return "нет ответа"
         default: return "—"
         }
+    }
+}
+
+struct LatencyValue: View {
+    let health: ServiceHealth
+    let label: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if health == .bad {
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10.5))
+            }
+            Text(label).monospacedDigit()
+        }
+        .font(.system(size: 12.5, weight: .medium))
+        .foregroundStyle(health == .bad ? NB.warn : NB.t1)
+        .lineLimit(1)
     }
 }
 
@@ -1865,106 +1883,95 @@ struct GlowDot: View {
 struct SettingsPage: View {
     @ObservedObject var model: HUDModel
 
-    private var networkLabel: String {
-        let parts = [model.networkInterface, model.networkAddress].filter { !$0.isEmpty }
-        return parts.isEmpty ? "—" : parts.joined(separator: " · ")
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             SubHeader(model: model, title: "Настройки")
-            VStack(spacing: 0) {
-                SectionLabel(title: "Обход")
-                MenuRow(icon: "square.stack.3d.up", title: "Пресет", value: model.ipsetTitle, enabled: !model.busy) {
-                    ForEach(SegmentOption.presets) { option in
-                        Button {
-                            model.selectIPSet(option.id)
-                        } label: {
-                            if model.ipsetMode == option.id {
-                                Label(option.title, systemImage: "checkmark")
-                            } else {
-                                Text(option.title)
+            PageScroll {
+                VStack(spacing: 0) {
+                    SectionLabel(title: "Обход")
+                    MenuRow(icon: "square.stack.3d.up", title: "Адреса обхода", value: model.ipsetTitle, enabled: !model.busy) {
+                        ForEach(SegmentOption.presets) { option in
+                            Button {
+                                model.selectIPSet(option.id)
+                            } label: {
+                                if model.ipsetMode == option.id {
+                                    Label(option.title, systemImage: "checkmark")
+                                } else {
+                                    Text(option.title)
+                                }
                             }
                         }
                     }
-                }
-                SwitchRow(icon: "rectangle.portrait.and.arrow.right", title: "Открывать при входе", isOn: model.loginEnabled, action: model.toggleLogin)
-                SwitchRow(icon: "pause", title: "Автопауза при VPN", isOn: model.autoPauseVpn, action: model.toggleAutoPause)
-                PanelInput(placeholder: "Не трогать адреса", text: $model.leaveAlone, icon: "eye.slash", mono: true, onSubmit: model.commitLeaveAlone)
-                    .help("IP или сеть через запятую, например 203.0.113.7, 203.0.113.0/24")
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-
-                SectionLabel(title: "Сеть")
-                RowChrome {
-                    RowIcon(name: "wifi")
-                    Text("Сеть")
-                    Spacer(minLength: 8)
-                    Text(networkLabel).font(NB.mono(12.5)).foregroundStyle(NB.t2).lineLimit(1)
-                }
-                RowChrome {
-                    RowIcon(name: "point.3.connected.trianglepath.dotted", color: model.hasVpnWarning ? NB.warn : NB.t2)
-                    Text("VPN")
-                    Spacer(minLength: 8)
-                    Text(model.hasVpnWarning ? model.vpnWarning : (model.vpnNote.isEmpty ? "не обнаружен" : model.vpnNote))
-                        .foregroundStyle(model.hasVpnWarning ? NB.warn : NB.t2)
-                        .lineLimit(1)
-                }
-                .help(model.hasVpnWarning ? model.vpnWarning : model.vpnNote)
-                RowChrome {
-                    RowIcon(name: "clock")
-                    Text("Время работы")
-                    Spacer(minLength: 8)
-                    UptimeText(started: model.engineStarted, running: model.running)
-                }
-                VStack(spacing: 8) {
-                    HStack {
-                        Text("Задержка · 30 мин").font(.system(size: 11.5)).foregroundStyle(NB.t3)
-                        Spacer()
-                        RollingText(text: model.running ? model.latencySummary : "нет данных", font: NB.mono(11.5), color: NB.t2)
+                    if model.ipsetMode == "any" {
+                        Text("Могут перестать открываться банки и Госуслуги")
+                            .font(.system(size: 11))
+                            .foregroundStyle(NB.t3)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.leading, 42)
+                            .padding(.trailing, 16)
+                            .padding(.bottom, 4)
                     }
-                    LatencyBars(samples: model.running ? model.latencySamples : [], alert: model.phase == .problem)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-
-                SectionLabel(title: "Приложение")
-                MenuRow(icon: "paintpalette", title: "Тема", value: model.theme.title) {
-                    ForEach(NimbusTheme.allCases, id: \.self) { theme in
-                        Button {
-                            model.selectTheme(theme)
-                        } label: {
-                            if model.theme == theme {
-                                Label(theme.title, systemImage: "checkmark")
-                            } else {
-                                Text(theme.title)
-                            }
-                        }
-                    }
-                    Divider()
-                    Button("Другие темы скоро") {}.disabled(true)
-                }
-                if model.canInstallUpdate || model.updating {
-                    ActionRow(icon: "arrow.down.to.line", title: model.updating ? "Установка…" : model.versionTitle,
-                              enabled: model.canInstallUpdate && !model.updating, action: model.installUpdate) {
-                        if model.updating { ArcSpinner() } else { Tag(text: "новое", accent: true) }
-                    }
-                } else {
+                    SwitchRow(icon: "pause", title: "Автопауза при VPN", isOn: model.autoPauseVpn, action: model.toggleAutoPause)
                     RowChrome {
-                        RowIcon(name: "info.circle")
-                        Text("Версия")
+                        RowIcon(name: "point.3.connected.trianglepath.dotted", color: model.hasVpnWarning ? NB.warn : NB.t2)
+                        Text("VPN")
                         Spacer(minLength: 8)
-                        Text(model.appVersion.isEmpty ? model.versionTitle : model.appVersion).font(NB.mono(12.5)).foregroundStyle(NB.t2)
+                        Text(model.hasVpnWarning ? model.vpnWarning : (model.vpnNote.isEmpty ? "не обнаружен" : model.vpnNote))
+                            .foregroundStyle(model.hasVpnWarning ? NB.warn : NB.t2)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
                     }
+                    .help(model.hasVpnWarning ? model.vpnWarning : model.vpnNote)
+                    Text("Не трогать адреса")
+                        .font(NB.small)
+                        .foregroundStyle(NB.t2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 6)
+                        .padding(.bottom, 4)
+                    PanelInput(placeholder: "IP или сеть через запятую", text: $model.leaveAlone, icon: "eye.slash", onSubmit: model.commitLeaveAlone)
+                        .help("Например 203.0.113.7, 203.0.113.0/24")
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 4)
+
+                    SectionLabel(title: "Приложение")
+                    SwitchRow(icon: "rectangle.portrait.and.arrow.right", title: "Открывать при входе", isOn: model.loginEnabled, action: model.toggleLogin)
+                    MenuRow(icon: "paintpalette", title: "Тема", value: model.theme.title) {
+                        ForEach(NimbusTheme.allCases, id: \.self) { theme in
+                            Button {
+                                model.selectTheme(theme)
+                            } label: {
+                                if model.theme == theme {
+                                    Label(theme.title, systemImage: "checkmark")
+                                } else {
+                                    Text(theme.title)
+                                }
+                            }
+                        }
+                    }
+                    if model.canInstallUpdate || model.updating {
+                        ActionRow(icon: "arrow.down.to.line", title: model.updating ? "Установка…" : model.versionTitle,
+                                  enabled: model.canInstallUpdate && !model.updating, action: model.installUpdate) {
+                            if model.updating { ArcSpinner() } else { Tag(text: "новое", accent: true) }
+                        }
+                    } else {
+                        RowChrome {
+                            RowIcon(name: "info.circle")
+                            Text("Версия")
+                            Spacer(minLength: 8)
+                            Text(model.appVersion.isEmpty ? model.versionTitle : model.appVersion).foregroundStyle(NB.t2).monospacedDigit()
+                        }
+                    }
+                    ActionRow(icon: "arrow.up.right", title: "GitHub", action: model.openGitHub)
                 }
-                ActionRow(icon: "arrow.up.right", title: "GitHub", action: model.openGitHub)
-                ActionRow(icon: "xmark", title: "Выйти из Nimbus", action: model.quit) {
-                    Keycap("⌘", "Q")
-                }
+                .padding(.bottom, 6)
             }
-            .padding(.bottom, 6)
             PanelFooter {
-                Text("Пресет, сеть и автозапуск").font(NB.small).foregroundStyle(NB.t3)
+                Button(action: model.quit) {
+                    Text("Выйти из Nimbus").font(NB.small).foregroundStyle(NB.t2).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Выйти из Nimbus (⌘Q)")
             } trailing: {
                 ActionsFooterButton(model: model)
             }
@@ -1986,29 +1993,29 @@ struct MorePage: View {
     var body: some View {
         VStack(spacing: 0) {
             SubHeader(model: model, title: "Ещё")
-            VStack(spacing: 0) {
-                PanelInput(placeholder: "Поиск действий…", text: $model.moreQuery, trailing: {
-                    Button { model.openPalette() } label: { Keycap("⌘", "K") }.buttonStyle(.plain)
-                })
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .reveal(0)
+            PageScroll {
+                VStack(spacing: 0) {
+                    PanelInput(placeholder: "Поиск действий…", text: $model.moreQuery)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .reveal(0)
 
-                if model.hasTestPanel {
-                    TestPanel(model: model)
-                        .padding(.horizontal, 10)
-                        .padding(.bottom, 4)
-                        .transition(.textSwap)
+                    if model.hasTestPanel {
+                        TestPanel(model: model)
+                            .padding(.horizontal, 10)
+                            .padding(.bottom, 4)
+                            .transition(.textSwap)
+                    }
+
+                    actions
+                    if built >= 1 { sections }
                 }
-
-                actions
-                if built >= 1 { sections }
+                .padding(.bottom, 6)
+                .animation(Motion.smooth, value: model.moreQuery)
+                .animation(Motion.smooth, value: model.hasTestPanel)
             }
-            .padding(.bottom, 6)
-            .animation(Motion.smooth, value: model.moreQuery)
-            .animation(Motion.smooth, value: model.hasTestPanel)
             PanelFooter {
-                Text(footerVersion).font(NB.mono(11.5))
+                Text(footerVersion).monospacedDigit()
             } trailing: {
                 ActionsFooterButton(model: model)
             }
@@ -2043,9 +2050,7 @@ struct MorePage: View {
             if showFind {
                 ActionRow(icon: "bolt", title: model.findTitle,
                           iconColor: model.testing && model.testIsSmart ? NB.warn : NB.t2,
-                          enabled: model.findEnabled, action: model.findAndApply) {
-                    Keycap("⌘", "F")
-                }
+                          enabled: model.findEnabled, action: model.findAndApply)
                 .reveal(2)
             }
             if showTest {
@@ -2053,11 +2058,10 @@ struct MorePage: View {
                           iconColor: model.testing && !model.testIsSmart ? NB.warn : NB.t2,
                           enabled: model.fullTestEnabled, action: model.testStrategies) {
                     MetaText(text: "\(model.strategies.count) стратегий")
-                    Keycap("⌘", "T")
                 }
                 .reveal(3)
                 if !model.testing {
-                    PanelInput(placeholder: "Доп. домен для проверки", text: $model.extraHost, icon: "globe", mono: true)
+                    PanelInput(placeholder: "Доп. домен для проверки", text: $model.extraHost, icon: "globe")
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
                         .reveal(4)
@@ -2067,14 +2071,11 @@ struct MorePage: View {
                 ActionRow(icon: "arrow.triangle.2.circlepath", title: model.updatingLists ? "Обновление списков…" : "Обновить списки",
                           enabled: model.canUpdateLists, action: model.updateLists) {
                     if model.updatingLists { ArcSpinner() }
-                    Keycap("⌘", "U")
                 }
                 .reveal(5)
             }
             if showRestart {
-                ActionRow(icon: "power", title: "Перезапустить движок", enabled: !model.busy, action: model.restartService) {
-                    Keycap("⌘", "R")
-                }
+                ActionRow(icon: "power", title: "Перезапустить движок", enabled: !model.busy, action: model.restartService)
                 .reveal(6)
             }
         }
@@ -2090,7 +2091,6 @@ struct MorePage: View {
             if showLists {
                 ActionRow(icon: "list.bullet", title: "Списки", action: model.openLists) {
                     if !model.lists.isEmpty { MetaText(text: "\(model.lists.count)") }
-                    Keycap("⌘", "L")
                 }
                 .reveal(8)
             }
@@ -2101,20 +2101,15 @@ struct MorePage: View {
                     } else if model.diagnostics.contains(where: \.isWarn) || model.hasVpnWarning {
                         Circle().fill(NB.warn).frame(width: 6, height: 6)
                     }
-                    Keycap("⌘", "D")
                 }
                 .reveal(9)
             }
             if showLogs {
-                ActionRow(icon: "terminal", title: "Логи", action: model.openLogs) {
-                    Keycap("⌘", "J")
-                }
+                ActionRow(icon: "terminal", title: "Логи", action: model.openLogs)
                 .reveal(10)
             }
-            if visible("Настройки") || visible("пресет") || visible("автозапуск") {
-                ActionRow(icon: "gearshape", title: "Настройки", action: { model.openSettings() }) {
-                    Keycap("⌘", ",")
-                }
+            if visible("Настройки") || visible("адреса") || visible("автозапуск") {
+                ActionRow(icon: "gearshape", title: "Настройки", action: { model.openSettings() })
                 .reveal(11)
             }
         }
@@ -2146,7 +2141,7 @@ struct TestPanel: View {
             if !model.testProgress.isEmpty {
                 HStack(spacing: 8) {
                     if model.testing { ArcSpinner() }
-                    RollingText(text: model.testProgress, font: NB.mono(11.5), color: NB.t2)
+                    RollingText(text: model.testProgress, font: .system(size: 11.5), color: NB.t2)
                     Spacer(minLength: 0)
                 }
             }
@@ -2170,11 +2165,11 @@ struct TestPanel: View {
                             } label: {
                                 HStack(spacing: 8) {
                                     Text(row.name)
-                                        .font(NB.mono(12))
+                                        .font(.system(size: 12))
                                         .foregroundStyle(row.isBest ? NB.t1 : NB.t2)
                                         .lineLimit(1)
                                     Spacer(minLength: 6)
-                                    RollingText(text: row.score, font: NB.mono(12, weight: row.isBest ? .semibold : .regular), color: row.isBest ? NB.accent : NB.t2)
+                                    RollingText(text: row.score, font: .system(size: 12, weight: row.isBest ? .semibold : .regular), color: row.isBest ? NB.accent : NB.t2)
                                     if row.isBest {
                                         Image(systemName: "star.fill").font(.system(size: 8)).foregroundStyle(NB.accent)
                                     }
@@ -2220,15 +2215,12 @@ struct LogsPage: View {
             SubHeader(model: model, title: "Логи") {
                 Segmented(options: [
                     SegmentOption(id: "all", title: "Все"),
-                    SegmentOption(id: "nimbus", title: "nimbus"),
-                    SegmentOption(id: "engine", title: "engine"),
+                    SegmentOption(id: "nimbus", title: "Nimbus"),
+                    SegmentOption(id: "engine", title: "Движок"),
                 ], selection: $model.logSource)
             }
-            PanelInput(placeholder: "Фильтр", text: $model.logQuery, icon: "line.3.horizontal.decrease", trailing: {
-                if model.logQuery.isEmpty {
-                    Text("level:wrn+").font(NB.mono(11)).foregroundStyle(NB.t3)
-                }
-            })
+            PanelInput(placeholder: "Фильтр", text: $model.logQuery, icon: "line.3.horizontal.decrease")
+            .help("level:wrn+ оставит только предупреждения и ошибки")
             .focused($filterFocused)
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
@@ -2238,7 +2230,7 @@ struct LogsPage: View {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         if lines.isEmpty {
                             Text(model.logLines.isEmpty ? "Лог пуст" : "Нет совпадений")
-                                .font(NB.mono(11))
+                                .font(NB.small)
                                 .foregroundStyle(NB.t3)
                                 .padding(.horizontal, 16)
                                 .frame(height: 24)
@@ -2254,16 +2246,17 @@ struct LogsPage: View {
                     .padding(.bottom, 10)
                     .textSelection(.enabled)
                 }
-                .frame(height: 340)
+                .frame(maxHeight: .infinity)
                 .onAppear { proxy.scrollTo("bottom", anchor: .bottom) }
                 .onChange(of: lines.count) { _, _ in
                     withAnimation(Motion.smooth) { proxy.scrollTo("bottom", anchor: .bottom) }
                 }
             }
             PanelFooter {
-                Text("\(LogParser.groupThousands(lines.count)) строк").font(NB.mono(11.5))
+                Text("\(LogParser.groupThousands(lines.count)) строк").monospacedDigit()
             } trailing: {
-                FooterAction(title: "Копировать", keys: ["⌘", "C"], primary: true, action: model.copyLogs)
+                FooterAction(title: "Копировать", primary: true, action: model.copyLogs)
+                    .help("Копировать (⌘C)")
                 FooterSeparator()
                 ActionsFooterButton(model: model)
             }
@@ -2316,64 +2309,66 @@ struct ListsPage: View {
     var body: some View {
         VStack(spacing: 0) {
             SubHeader(model: model, title: "Списки")
-            VStack(spacing: 0) {
-                HStack(spacing: 6) {
-                    PanelInput(placeholder: "домен или IP", text: $model.listInput, icon: nil, mono: true, onSubmit: {
-                        if model.canSubmitList { model.addBypass() }
-                    })
-                    PanelButton(title: "Обход", primary: true, keys: ["⏎"], height: 32, enabled: model.canSubmitList, action: model.addBypass)
-                    PanelButton(title: "Исключить", height: 32, enabled: model.canSubmitList, action: model.addExclude)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .reveal(0)
+            PageScroll {
+                VStack(spacing: 0) {
+                    HStack(spacing: 6) {
+                        PanelInput(placeholder: "домен или IP", text: $model.listInput, icon: nil, onSubmit: {
+                            if model.canSubmitList { model.addBypass() }
+                        })
+                        PanelButton(title: "Обход", primary: true, height: 32, enabled: model.canSubmitList, action: model.addBypass)
+                        PanelButton(title: "Исключить", height: 32, enabled: model.canSubmitList, action: model.addExclude)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .reveal(0)
 
-                if !model.userEntries.isEmpty {
-                    SectionLabel(title: "Мои домены", trailing: "\(model.userEntries.count)").reveal(1)
-                    ForEach(Array(model.userEntries.enumerated()), id: \.element.id) { index, entry in
-                        RowChrome {
-                            Text(entry.value).font(NB.mono(12.5)).lineLimit(1).truncationMode(.middle)
-                            Spacer(minLength: 8)
-                            Tag(text: entry.badge, accent: entry.isBypass)
-                            Button {
-                                withAnimation(Motion.smooth) { model.removeUserEntry(entry) }
-                            } label: {
-                                Image(systemName: "xmark")
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(NB.t3)
-                                    .frame(width: 16, height: 16)
-                                    .contentShape(Rectangle())
+                    if !model.userEntries.isEmpty {
+                        SectionLabel(title: "Мои домены", trailing: "\(model.userEntries.count)").reveal(1)
+                        ForEach(Array(model.userEntries.enumerated()), id: \.element.id) { index, entry in
+                            RowChrome {
+                                Text(entry.value).lineLimit(1).truncationMode(.middle)
+                                Spacer(minLength: 8)
+                                Tag(text: entry.badge, accent: entry.isBypass)
+                                Button {
+                                    withAnimation(Motion.smooth) { model.removeUserEntry(entry) }
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(NB.t3)
+                                        .frame(width: 16, height: 16)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(model.busy)
+                                .help("Удалить")
                             }
-                            .buttonStyle(.plain)
-                            .disabled(model.busy)
-                            .help("Удалить")
+                            .transition(.textSwap)
+                            .reveal(2 + index)
                         }
-                        .transition(.textSwap)
-                        .reveal(2 + index)
                     }
-                }
 
-                SectionLabel(title: "Списки").reveal(2 + model.userEntries.count)
-                ForEach(Array(model.lists.enumerated()), id: \.element.id) { index, item in
-                    Button {
-                        model.openList(item.id)
-                    } label: {
-                        RowIcon(name: item.external ? "arrow.up.right.square" : "doc")
-                        Text(item.title).font(NB.mono(12.5)).lineLimit(1).truncationMode(.middle)
-                        Spacer(minLength: 8)
-                        if !item.badge.isEmpty { MetaText(text: item.badge) }
-                        RollingText(text: LogParser.groupThousands(item.lines), font: NB.mono(12.5), color: NB.t2)
-                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(NB.t3)
+                    SectionLabel(title: "Списки").reveal(2 + model.userEntries.count)
+                    ForEach(Array(model.lists.enumerated()), id: \.element.id) { index, item in
+                        Button {
+                            model.openList(item.id)
+                        } label: {
+                            RowIcon(name: item.external ? "arrow.up.right.square" : "doc")
+                            Text(item.title).lineLimit(1).truncationMode(.middle)
+                            Spacer(minLength: 8)
+                            if !item.badge.isEmpty { MetaText(text: item.badge) }
+                            RollingText(text: LogParser.groupThousands(item.lines), color: NB.t2)
+                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(NB.t3)
+                        }
+                        .buttonStyle(RowButtonStyle())
+                        .help(item.detail)
+                        .reveal(3 + model.userEntries.count + index)
                     }
-                    .buttonStyle(RowButtonStyle())
-                    .help(item.detail)
-                    .reveal(3 + model.userEntries.count + index)
                 }
+                .padding(.bottom, 6)
+                .animation(Motion.smooth, value: model.userEntries)
             }
-            .padding(.bottom, 6)
-            .animation(Motion.smooth, value: model.userEntries)
             PanelFooter {
-                Text("\(LogParser.groupThousands(model.lists.reduce(0) { $0 + $1.lines })) записей").font(NB.mono(11.5))
+                Text("\(LogParser.groupThousands(model.lists.reduce(0) { $0 + $1.lines })) записей").monospacedDigit()
             } trailing: {
                 ActionsFooterButton(model: model)
             }
@@ -2388,7 +2383,7 @@ struct EditorPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SubHeader(model: model, title: model.editorName.isEmpty ? model.editorTitle : model.editorName, monoTitle: true) {
+            SubHeader(model: model, title: model.editorName.isEmpty ? model.editorTitle : model.editorName) {
                 if model.editorDirty {
                     HStack(spacing: 6) {
                         Circle().fill(NB.accent).frame(width: 6, height: 6)
@@ -2399,17 +2394,17 @@ struct EditorPage: View {
             }
             .animation(Motion.snappy, value: model.editorDirty)
             LineNumberedEditor(text: $model.editorText, caret: $model.editorCaret)
-                .frame(height: 380)
+                .frame(maxHeight: .infinity)
                 .reveal(0)
             PanelFooter {
-                Text("Ln \(model.editorCaret.line), Col \(model.editorCaret.column)").font(NB.mono(11.5)).monospacedDigit()
+                Text("Строка \(model.editorCaret.line), столбец \(model.editorCaret.column)").monospacedDigit()
             } trailing: {
-                FooterAction(title: "Отмена", keys: ["esc"]) {
+                FooterAction(title: "Отмена") {
                     model.editorText = model.editorOriginal
                     withAnimation(Motion.smooth) { model.goBack() }
                 }
                 FooterSeparator()
-                FooterAction(title: "Сохранить", keys: ["⌘", "S"], primary: true, enabled: !model.busy && model.editorDirty) {
+                FooterAction(title: "Сохранить", primary: true, enabled: !model.busy && model.editorDirty) {
                     model.saveList()
                     model.editorOriginal = model.editorText
                 }
@@ -2583,51 +2578,54 @@ struct DiagnosticsPage: View {
     var body: some View {
         VStack(spacing: 0) {
             SubHeader(model: model, title: "Диагностика") {
-                PanelButton(title: "Повторить", keys: ["⌘", "R"], height: 24, enabled: !model.diagnosticsRunning, action: model.openDiagnostics)
+                PanelButton(title: "Повторить", height: 24, enabled: !model.diagnosticsRunning, action: model.openDiagnostics)
             }
-            VStack(spacing: 0) {
-                HStack(spacing: 16) {
-                    counter(okCount, "в норме", NB.accent)
-                    counter(warnCount, "внимание", NB.warn)
-                    counter(failCount, "ошибка", NB.err)
-                    Spacer(minLength: 8)
-                    if model.diagnosticsRunning {
-                        ArcSpinner()
-                    } else if model.diagnosticsElapsed > 0 {
-                        RollingText(text: String(format: "%.2f s", model.diagnosticsElapsed), font: NB.mono(11), color: NB.t3)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
-                .padding(.bottom, 10)
-                .reveal(0)
-
-                if model.diagnosticsRunning && model.diagnostics.isEmpty {
-                    ForEach(0..<6, id: \.self) { i in
-                        SkeletonRow(width: Self.skeletonWidths[i]).reveal(1 + i)
-                    }
-                } else {
-                    VStack(spacing: 2) {
-                        ForEach(Array(model.diagnostics.enumerated()), id: \.element.id) { index, item in
-                            DiagnosticRow(item: item, index: index, epoch: model.openEpoch)
+            PageScroll {
+                VStack(spacing: 0) {
+                    HStack(spacing: 16) {
+                        counter(okCount, "в норме", NB.accent)
+                        counter(warnCount, "внимание", NB.warn)
+                        counter(failCount, "ошибка", NB.err)
+                        Spacer(minLength: 8)
+                        if model.diagnosticsRunning {
+                            ArcSpinner()
+                        } else if model.diagnosticsElapsed > 0 {
+                            RollingText(text: String(format: "%.1f с", model.diagnosticsElapsed).replacingOccurrences(of: ".", with: ","), font: .system(size: 11), color: NB.t3)
                         }
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                    .padding(.bottom, 10)
+                    .reveal(0)
+
+                    if model.diagnosticsRunning && model.diagnostics.isEmpty {
+                        ForEach(0..<6, id: \.self) { i in
+                            SkeletonRow(width: Self.skeletonWidths[i]).reveal(1 + i)
+                        }
+                    } else {
+                        VStack(spacing: 2) {
+                            ForEach(Array(model.diagnostics.enumerated()), id: \.element.id) { index, item in
+                                DiagnosticRow(item: item, index: index, epoch: model.openEpoch)
+                            }
+                        }
+                    }
+                    if !model.diagnosticText.isEmpty && model.diagnostics.isEmpty && !model.diagnosticsRunning {
+                        Text(model.diagnosticText)
+                            .font(NB.small)
+                            .foregroundStyle(NB.t2)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 16)
+                    }
                 }
-                if !model.diagnosticText.isEmpty && model.diagnostics.isEmpty && !model.diagnosticsRunning {
-                    Text(model.diagnosticText)
-                        .font(NB.mono(11))
-                        .foregroundStyle(NB.t2)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
-                }
+                .padding(.bottom, 8)
+                .animation(Motion.smooth, value: model.diagnosticsRunning)
             }
-            .padding(.bottom, 8)
-            .animation(Motion.smooth, value: model.diagnosticsRunning)
             PanelFooter {
                 Text(SystemInfo.summary)
             } trailing: {
-                FooterAction(title: "Скопировать отчёт", keys: ["⌘", "C"], primary: true, enabled: !model.diagnosticText.isEmpty, action: model.copyDiagnostics)
+                FooterAction(title: "Скопировать отчёт", primary: true, enabled: !model.diagnosticText.isEmpty, action: model.copyDiagnostics)
+                    .help("Скопировать отчёт (⌘C)")
             }
         }
     }
@@ -2635,7 +2633,7 @@ struct DiagnosticsPage: View {
     private func counter(_ value: Int, _ title: String, _ color: Color) -> some View {
         HStack(spacing: 6) {
             Circle().fill(color).frame(width: 6, height: 6)
-            RollingText(text: model.diagnosticsRunning && model.diagnostics.isEmpty ? "–" : "\(value)", font: NB.mono(12), color: NB.t1)
+            RollingText(text: model.diagnosticsRunning && model.diagnostics.isEmpty ? "–" : "\(value)", font: .system(size: 12), color: NB.t1)
             Text(title).font(NB.small).foregroundStyle(NB.t2).lineLimit(1)
         }
         .fixedSize()
@@ -2720,11 +2718,11 @@ struct DiagnosticRow: View {
                 .frame(width: 16, height: 16)
                 Text(item.name).font(NB.body)
                 Spacer(minLength: 8)
-                Text(parts.value).font(NB.mono(12)).foregroundStyle(NB.t2).lineLimit(1).truncationMode(.middle)
+                Text(parts.value).font(NB.small).foregroundStyle(NB.t2).monospacedDigit().lineLimit(1).truncationMode(.middle)
             }
             if !parts.more.isEmpty {
                 Text(parts.more)
-                    .font(item.isFail ? NB.mono(12) : NB.small)
+                    .font(NB.small)
                     .foregroundStyle(NB.t2)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)

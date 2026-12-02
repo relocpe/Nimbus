@@ -49,10 +49,12 @@ enum NB {
     static var accentSoft: Color { c(\.accentSoft) }
     static var warn: Color { c(\.warn) }
     static var err: Color { c(\.err) }
+    static var switchOff: Color { c(\.switchOff) }
     static var scrim: Color { c(\.scrim) }
     static let shadow = Color.black.opacity(0.35)
 
     static let width: CGFloat = 360
+    static let panelHeight: CGFloat = 440
     static var radius: CGFloat { NimbusTheme.current.palette.radius }
     static let rowHeight: CGFloat = 32
     static let headerHeight: CGFloat = 44
@@ -190,7 +192,7 @@ struct SwapText: View {
 /// Digits roll individually (SwiftUI numeric text transition).
 struct RollingText: View {
     let text: String
-    var font: Font = NB.mono(12.5)
+    var font: Font = .system(size: 12.5)
     var color: Color = NB.t1
 
     var body: some View {
@@ -207,34 +209,44 @@ struct RollingText: View {
 // MARK: - The mark
 
 enum StatusMarkImage {
-    private static let images: [MarkState: NSImage] = {
-        var loaded: [MarkState: NSImage] = [:]
-        for state in MarkState.allCases {
-            loaded[state] = load(state)
+    private static let images: [String: NSImage] = {
+        var loaded: [String: NSImage] = [:]
+        for name in MarkFrame.allAssetNames {
+            loaded[name] = load(name)
         }
         return loaded
     }()
 
     static func image(for state: MarkState) -> NSImage {
-        images[state]!
+        image(for: .still(state))
     }
 
-    private static func load(_ state: MarkState) -> NSImage {
-        let name = StatusMark.assetName(for: state)
+    static func image(for frame: MarkFrame) -> NSImage {
+        images[frame.assetName]!
+    }
+
+    private static func load(_ name: String) -> NSImage {
+        let size = NSSize(width: 18, height: 18)
         let image: NSImage
-        if let url = locate(name), let loaded = NSImage(contentsOf: url) {
+        if let url = locate(name, "pdf"), let loaded = NSImage(contentsOf: url) {
             image = loaded
         } else {
-            image = NSImage(size: NSSize(width: 18, height: 18))
+            image = NSImage(size: size)
+            for file in [name, name + "@2x"] {
+                if let url = locate(file, "png"), let data = try? Data(contentsOf: url), let rep = NSBitmapImageRep(data: data) {
+                    rep.size = size
+                    image.addRepresentation(rep)
+                }
+            }
         }
-        image.size = NSSize(width: 18, height: 18)
+        image.size = size
         image.isTemplate = true
         image.accessibilityDescription = "Nimbus"
         return image
     }
 
-    private static func locate(_ name: String) -> URL? {
-        if let url = Bundle.main.url(forResource: name, withExtension: "pdf") {
+    private static func locate(_ name: String, _ ext: String) -> URL? {
+        if let url = Bundle.main.url(forResource: name, withExtension: ext) {
             return url
         }
         let fm = FileManager.default
@@ -244,9 +256,11 @@ enum StatusMarkImage {
             roots.append(resources)
         }
         for root in roots {
+            let local = root.appendingPathComponent("\(name).\(ext)")
+            if fm.fileExists(atPath: local.path) { return local }
             var dir = root
             for _ in 0..<6 {
-                let url = dir.appendingPathComponent("macos/Resources/\(name).pdf")
+                let url = dir.appendingPathComponent("macos/Resources/\(name).\(ext)")
                 if fm.fileExists(atPath: url.path) { return url }
                 dir.deleteLastPathComponent()
             }
@@ -255,20 +269,162 @@ enum StatusMarkImage {
     }
 }
 
+enum MotionClock {
+    static func now() -> TimeInterval {
+        var info = mach_timebase_info_data_t()
+        mach_timebase_info(&info)
+        let nanos = mach_continuous_time() * UInt64(info.numer) / UInt64(info.denom)
+        return TimeInterval(nanos) / 1_000_000_000
+    }
+}
+
 final class StatusMarkController {
+    private static let checkingDebounce: TimeInterval = 0.25
+
     private weak var button: NSStatusBarButton?
     private var state: MarkState?
+    private var shown: MarkFrame?
+    private var checkingStarted: TimeInterval?
+    private var timer: DispatchSourceTimer?
+    private var finishAt: TimeInterval?
+    private var debounceWork: DispatchWorkItem?
+    private var observers: [NSObjectProtocol] = []
+    private var screenAsleep = false
+    private var systemAsleep = false
+    private var sessionInactive = false
+
+    private var paused: Bool { screenAsleep || systemAsleep || sessionInactive }
 
     init(button: NSStatusBarButton) {
         self.button = button
         button.imagePosition = .imageOnly
+        let center = NSWorkspace.shared.notificationCenter
+        observe(center, NSWorkspace.screensDidSleepNotification) { $0.screenAsleep = true }
+        observe(center, NSWorkspace.screensDidWakeNotification) { $0.screenAsleep = false }
+        observe(center, NSWorkspace.willSleepNotification) { $0.systemAsleep = true }
+        observe(center, NSWorkspace.didWakeNotification) { $0.systemAsleep = false }
+        observe(center, NSWorkspace.sessionDidResignActiveNotification) { $0.sessionInactive = true }
+        observe(center, NSWorkspace.sessionDidBecomeActiveNotification) { $0.sessionInactive = false }
+        observe(center, NSWorkspace.accessibilityDisplayOptionsDidChangeNotification) { _ in }
         set(.off)
     }
 
-    func set(_ next: MarkState) {
+    deinit {
+        timer?.cancel()
+        for token in observers {
+            NSWorkspace.shared.notificationCenter.removeObserver(token)
+        }
+    }
+
+    private func observe(_ center: NotificationCenter, _ name: Notification.Name, _ change: @escaping (StatusMarkController) -> Void) {
+        observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            change(self)
+            self.sync()
+        })
+    }
+
+    /// With `debounceChecking`, a switch into `checking` only shows if it is still current after 250 ms.
+    func set(_ next: MarkState, debounceChecking: Bool = false) {
+        if next != .checking || next == state { cancelDebounce() }
         guard next != state else { return }
+        if next == .checking, debounceChecking {
+            if debounceWork == nil {
+                let work = DispatchWorkItem { [weak self] in
+                    self?.debounceWork = nil
+                    self?.apply(.checking)
+                }
+                debounceWork = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.checkingDebounce, execute: work)
+            }
+            return
+        }
+        cancelDebounce()
+        apply(next)
+    }
+
+    /// Starts a new 20 s limit. For explicit user actions only.
+    func userRestartedChecking() {
+        cancelDebounce()
+        checkingStarted = MotionClock.now()
+        if state == .checking { sync() }
+    }
+
+    private func cancelDebounce() {
+        debounceWork?.cancel()
+        debounceWork = nil
+    }
+
+    private func apply(_ next: MarkState) {
+        let previous = state
         state = next
-        button?.image = StatusMarkImage.image(for: next)
+        if next == .checking {
+            checkingStarted = MotionClock.now()
+        } else if previous == .checking {
+            if next == .on, timer != nil, let delay = ConnectingMotion.finishDelay(elapsed: elapsed(), reduceMotion: MotionSettings.reduceMotion) {
+                finishAt = MotionClock.now() + delay
+                return
+            }
+            checkingStarted = nil
+        }
+        sync()
+    }
+
+    private func elapsed() -> TimeInterval {
+        checkingStarted.map { MotionClock.now() - $0 } ?? 0
+    }
+
+    private func currentFrame() -> MarkFrame {
+        ConnectingMotion.frame(for: state ?? .off, elapsed: elapsed(), reduceMotion: MotionSettings.reduceMotion, paused: paused)
+    }
+
+    private func sync() {
+        if finishAt != nil {
+            finishAt = nil
+            if state != .checking { checkingStarted = nil }
+        }
+        let frame = currentFrame()
+        show(frame)
+        if case .connecting = frame {
+            if timer == nil { startTimer() }
+        } else {
+            stopTimer()
+        }
+    }
+
+    private func tick() {
+        if let end = finishAt {
+            let now = MotionClock.now()
+            if now >= end - 0.001 {
+                sync()
+            } else {
+                show(.connecting(ConnectingMotion.index(at: elapsed())))
+            }
+            return
+        }
+        let frame = currentFrame()
+        show(frame)
+        if case .connecting = frame { return }
+        stopTimer()
+    }
+
+    private func show(_ frame: MarkFrame) {
+        guard frame != shown else { return }
+        shown = frame
+        button?.image = StatusMarkImage.image(for: frame)
+    }
+
+    private func startTimer() {
+        let source = DispatchSource.makeTimerSource(queue: .main)
+        source.schedule(deadline: .now() + ConnectingMotion.interval, repeating: ConnectingMotion.interval, leeway: .milliseconds(10))
+        source.setEventHandler { [weak self] in self?.tick() }
+        timer = source
+        source.resume()
+    }
+
+    private func stopTimer() {
+        timer?.cancel()
+        timer = nil
     }
 }
 
@@ -308,6 +464,18 @@ struct Keycap: View {
                     .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(NB.line, lineWidth: 1))
             }
         }
+    }
+}
+
+struct PageScroll<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ScrollView(.vertical) {
+            content().frame(maxWidth: .infinity, alignment: .top)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
@@ -365,7 +533,7 @@ struct NimbusSwitch: View {
         let knob: CGFloat = h - 4
         Button(action: action) {
             ZStack(alignment: isOn ? .trailing : .leading) {
-                Capsule().fill(isOn ? NB.accent : NB.line2)
+                Capsule().fill(isOn ? NB.accent : NB.switchOff)
                 Circle()
                     .fill(Color.white)
                     .shadow(color: .black.opacity(0.3), radius: 1, y: 1)
@@ -426,7 +594,7 @@ struct SectionLabel: View {
             Text(title).font(NB.label).foregroundStyle(NB.t2)
             Spacer(minLength: 8)
             if !trailing.isEmpty {
-                Text(trailing).font(NB.mono(11)).foregroundStyle(NB.t3).lineLimit(1)
+                Text(trailing).font(.system(size: 11)).foregroundStyle(NB.t3).monospacedDigit().lineLimit(1)
             }
         }
         .padding(.horizontal, 16)
@@ -492,52 +660,6 @@ struct PanelMaterial: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
-}
-
-/// 40-bar latency history; bars grow in left → right, the newest bar is accented.
-struct LatencyBars: View {
-    let samples: [Double]
-    let alert: Bool
-    @State private var grown = false
-
-    var body: some View {
-        let count = 40
-        let values = Array(samples.suffix(count))
-        let padded = Array(repeating: Double.nan, count: max(0, count - values.count)) + values
-        let finite = values.filter { $0.isFinite }
-        let lo = max(0, (finite.min() ?? 0) - 20)
-        let hi = max(lo + 40, finite.max() ?? 100)
-        HStack(alignment: .bottom, spacing: 0) {
-            ForEach(0..<count, id: \.self) { i in
-                let v = padded[i]
-                let last = i == count - 1
-                let h: CGFloat = v.isFinite ? 3 + CGFloat((min(v, hi) - lo) / (hi - lo)) * 23 : 2
-                BarShape(height: grown ? h : 2)
-                    .fill(last && v.isFinite ? (alert ? NB.warn : NB.accent) : NB.line2)
-                    .frame(width: 4, height: 26)
-                    .animation(Motion.smooth.delay(Motion.reduce ? 0 : Double(i) * 0.014), value: grown)
-                    .animation(Motion.smooth, value: h)
-                if i < count - 1 { Spacer(minLength: 0) }
-            }
-        }
-        .frame(height: 26, alignment: .bottom)
-        .onAppear { grown = true }
-    }
-}
-
-/// A bottom-aligned bar whose height animates as path data, so growing bars don't re-run layout every frame.
-private struct BarShape: Shape {
-    var height: CGFloat
-
-    var animatableData: CGFloat {
-        get { height }
-        set { height = newValue }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        let h = min(max(height, 0), rect.height)
-        return Path(roundedRect: CGRect(x: rect.minX, y: rect.maxY - h, width: rect.width, height: h), cornerRadius: min(1, h / 2), style: .continuous)
-    }
 }
 
 /// Small arc spinner used while a diagnostic check is running.
