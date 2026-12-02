@@ -209,6 +209,119 @@ internal sealed class MarkView : FrameworkElement
         MarkShape.Draw(dc, Math.Min(ActualWidth, ActualHeight), Fill, State);
 }
 
+/// <summary>
+/// The big dotted N of r12 «Сигнал» (<see cref="DotMark"/>): 12×14 cells at <see cref="Pitch"/>, the dot is
+/// <see cref="Pitch"/> − 1 wide. Redrawn only when the state or the theme changes.
+/// </summary>
+internal sealed class DotMarkView : FrameworkElement
+{
+    public static readonly DependencyProperty StateProperty = DependencyProperty.Register(
+        nameof(State), typeof(MarkState), typeof(DotMarkView),
+        new FrameworkPropertyMetadata(MarkState.Off, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public const double Pitch = 5;
+
+    public DotMarkView()
+    {
+        Width = DotMark.Columns * Pitch;
+        Height = DotMark.Rows * Pitch;
+        SnapsToDevicePixels = true;
+        Loaded += (_, _) => Theme.Changed += InvalidateVisual;
+        Unloaded += (_, _) => Theme.Changed -= InvalidateVisual;
+    }
+
+    public MarkState State { get => (MarkState)GetValue(StateProperty); set => SetValue(StateProperty, value); }
+
+    private Brush Res(string key) => TryFindResource(key) as Brush ?? Brushes.Gray;
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        var cells = DotMark.Cells(State);
+        Brush ink = Res("T1Brush"), grid = Res("DotOffBrush"), accent = Res("AccentBrush");
+        var ring = new Pen(Res("RingBrush"), 1.5);
+        ring.Freeze();
+        var r = (Pitch - 1) / 2;
+        for (var j = 0; j < DotMark.Rows; j++)
+        {
+            for (var i = 0; i < DotMark.Columns; i++)
+            {
+                var c = new Point(i * Pitch + Pitch / 2, j * Pitch + Pitch / 2);
+                switch (cells[i, j])
+                {
+                    case DotKind.Ink: dc.DrawEllipse(ink, null, c, r, r); break;
+                    case DotKind.Accent: dc.DrawEllipse(accent, null, c, r, r); break;
+                    case DotKind.Ring: dc.DrawEllipse(null, ring, c, r - 0.75, r - 0.75); break;
+                    default: dc.DrawEllipse(grid, null, c, 0.75, 0.75); break;
+                }
+            }
+        }
+    }
+}
+
+/// <summary>Status by shape, not only colour (r12): ok ●, bad ▲ amber, chk ◌ (open arc), off ○.</summary>
+internal sealed class StateShape : FrameworkElement
+{
+    public static readonly DependencyProperty KindProperty = DependencyProperty.Register(
+        nameof(Kind), typeof(string), typeof(StateShape),
+        new FrameworkPropertyMetadata("off", FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public StateShape()
+    {
+        Width = 10;
+        Height = 10;
+        VerticalAlignment = VerticalAlignment.Center;
+        Loaded += (_, _) => Theme.Changed += InvalidateVisual;
+        Unloaded += (_, _) => Theme.Changed -= InvalidateVisual;
+    }
+
+    public string Kind { get => (string)GetValue(KindProperty); set => SetValue(KindProperty, value); }
+
+    private Brush Res(string key) => TryFindResource(key) as Brush ?? Brushes.Gray;
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        var s = Math.Min(ActualWidth, ActualHeight);
+        if (s <= 0) return;
+        var c = new Point(ActualWidth / 2, ActualHeight / 2);
+        switch (Kind)
+        {
+            case "ok":
+                dc.DrawEllipse(Res("T1Brush"), null, c, s * 0.45, s * 0.45);
+                break;
+            case "bad":
+            {
+                var g = new StreamGeometry();
+                using (var ctx = g.Open())
+                {
+                    ctx.BeginFigure(new Point(c.X, c.Y - s * 0.5), true, true);
+                    ctx.LineTo(new Point(c.X + s * 0.55, c.Y + s * 0.45), false, false);
+                    ctx.LineTo(new Point(c.X - s * 0.55, c.Y + s * 0.45), false, false);
+                }
+                g.Freeze();
+                dc.DrawGeometry(Res("WarnBrush"), null, g);
+                break;
+            }
+            case "chk":
+            {
+                var pen = new Pen(Res("T2Brush"), 1.6) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+                var r = s * 0.41;
+                var g = new StreamGeometry();
+                using (var ctx = g.Open())
+                {
+                    ctx.BeginFigure(new Point(c.X, c.Y - r), false, false);
+                    ctx.ArcTo(new Point(c.X - r, c.Y), new Size(r, r), 0, true, SweepDirection.Clockwise, true, false);
+                }
+                g.Freeze();
+                dc.DrawGeometry(null, pen, g);
+                break;
+            }
+            default:
+                dc.DrawEllipse(null, new Pen(Res("RingBrush"), 1.5), c, s * 0.4, s * 0.4);
+                break;
+        }
+    }
+}
+
 /// <summary>40-bar latency history; bars grow in left → right, the newest bar is accented.</summary>
 internal sealed class LatencyChart : FrameworkElement
 {
