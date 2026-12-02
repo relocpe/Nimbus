@@ -23,13 +23,19 @@ eq(m.animates(.checking, elapsed: 5, reduceMotion: false), true, "animates")
 eq(m.animates(.checking, elapsed: 21, reduceMotion: false), false, "stops after the limit")
 eq(m.animates(.problem, elapsed: 5, reduceMotion: false), false, "no timer on fail")
 
-eq(m.framesToFinish(from: 0), 0, "full N at 0")
-eq(m.framesToFinish(from: 13), 0, "full N at 13")
-eq(m.framesToFinish(from: 15), 0, "full N at 15")
-eq(m.framesToFinish(from: 9), 4, "300 ms left")
-eq(m.framesToFinish(from: 12), 1, "75 ms left")
-eq(m.framesToFinish(from: 8), 0, "375 ms left switches at once")
-eq(m.framesToFinish(from: 2), 0, "early frame switches at once")
+func near(_ a: TimeInterval?, _ b: TimeInterval?, _ message: String, line: Int = #line) {
+    let ok = (a == nil && b == nil) || (a != nil && b != nil && abs(a! - b!) < 0.000_5)
+    if !ok { failures += 1; print("FAIL (line \(line)): \(message): got \(String(describing: a)), expected \(String(describing: b))") }
+}
+eq(m.cycle, 1.2, "cycle")
+near(m.finishDelay(elapsed: 0.9, reduceMotion: false), 0.3, "300 ms left plays out")
+near(m.finishDelay(elapsed: 1.1, reduceMotion: false), 0.1, "100 ms left plays out")
+near(m.finishDelay(elapsed: 2.3, reduceMotion: false), 0.1, "second cycle")
+near(m.finishDelay(elapsed: 0.85, reduceMotion: false), nil, "350 ms left switches at once")
+near(m.finishDelay(elapsed: 0.2, reduceMotion: false), nil, "early in the cycle switches at once")
+near(m.finishDelay(elapsed: 1.2, reduceMotion: false), nil, "cycle start switches at once")
+near(m.finishDelay(elapsed: 1.0, reduceMotion: true), nil, "reduce motion switches at once")
+near(m.finishDelay(elapsed: 20.1, reduceMotion: false), nil, "after the limit switches at once")
 
 eq(MarkFrame.still(.checking).assetName, "nimbus-connecting-static", "static asset")
 eq(MarkFrame.connecting(3).assetName, "nimbus-connecting-03", "frame asset")

@@ -286,7 +286,7 @@ final class StatusMarkController {
     private var shown: MarkFrame?
     private var checkingStarted: TimeInterval?
     private var timer: DispatchSourceTimer?
-    private var finishLeft = 0
+    private var finishAt: TimeInterval?
     private var debounceWork: DispatchWorkItem?
     private var observers: [NSObjectProtocol] = []
     private var screenAsleep = false
@@ -361,14 +361,11 @@ final class StatusMarkController {
         if next == .checking {
             checkingStarted = MotionClock.now()
         } else if previous == .checking {
-            checkingStarted = nil
-            if next == .on, timer != nil, case .connecting(let index)? = shown {
-                let left = ConnectingMotion.framesToFinish(from: index)
-                if left > 0 {
-                    finishLeft = left
-                    return
-                }
+            if next == .on, timer != nil, let delay = ConnectingMotion.finishDelay(elapsed: elapsed(), reduceMotion: MotionSettings.reduceMotion) {
+                finishAt = MotionClock.now() + delay
+                return
             }
+            checkingStarted = nil
         }
         sync()
     }
@@ -382,7 +379,10 @@ final class StatusMarkController {
     }
 
     private func sync() {
-        finishLeft = 0
+        if finishAt != nil {
+            finishAt = nil
+            if state != .checking { checkingStarted = nil }
+        }
         let frame = currentFrame()
         show(frame)
         if case .connecting = frame {
@@ -393,13 +393,12 @@ final class StatusMarkController {
     }
 
     private func tick() {
-        if finishLeft > 0, case .connecting(let index)? = shown {
-            finishLeft -= 1
-            if finishLeft == 0 {
-                show(.still(state ?? .on))
-                stopTimer()
+        if let end = finishAt {
+            let now = MotionClock.now()
+            if now >= end - 0.001 {
+                sync()
             } else {
-                show(.connecting(index + 1))
+                show(.connecting(ConnectingMotion.index(at: elapsed())))
             }
             return
         }

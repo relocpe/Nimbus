@@ -33,8 +33,9 @@ enum ConnectingMotion {
     static let frameCount = 16
     static let interval: TimeInterval = 0.075
     static let limit: TimeInterval = 20
-    static let fullFrame = 13
     static let finishWindow: TimeInterval = 0.3
+
+    static var cycle: TimeInterval { interval * Double(frameCount) }
 
     static func frame(for state: MarkState, elapsed: TimeInterval, reduceMotion: Bool, paused: Bool = false) -> MarkFrame {
         guard state == .checking, !reduceMotion, !paused, elapsed < limit else { return .still(state) }
@@ -49,9 +50,10 @@ enum ConnectingMotion {
         frame(for: state, elapsed: elapsed, reduceMotion: reduceMotion, paused: paused) != .still(state)
     }
 
-    static func framesToFinish(from index: Int) -> Int {
-        guard index > 0, index < fullFrame else { return 0 }
-        let left = fullFrame - index
-        return Double(left) * interval <= finishWindow + 0.000_1 ? left : 0
+    static func finishDelay(elapsed: TimeInterval, reduceMotion: Bool) -> TimeInterval? {
+        guard !reduceMotion, elapsed >= 0, elapsed < limit else { return nil }
+        let cycles = (elapsed / cycle).rounded(.down) + 1
+        let left = cycles * cycle - elapsed
+        return left <= finishWindow + 0.000_1 ? left : nil
     }
 }
