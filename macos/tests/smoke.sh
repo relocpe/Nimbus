@@ -104,6 +104,9 @@ window_stats() {
   /usr/bin/xcrun --show-sdk-version
   sysctl -n machdep.cpu.brand_string
   echo "screen: $(ax -e 'tell application "Finder" to get bounds of window of desktop')"
+  echo "reduce motion: $(defaults read com.apple.universalaccess reduceMotion 2>/dev/null || echo unset)"
+  echo "low power: $(pmset -g 2>/dev/null | awk '/lowpowermode/ {print $2}')"
+  pmset -g assertions 2>/dev/null | head -12
 } > "$OUT/env.txt" 2>&1
 BOUNDS=$(ax -e 'tell application "Finder" to get bounds of window of desktop' | tr -d ' \r')
 SCREEN_W=$(echo "$BOUNDS" | cut -d, -f3)
