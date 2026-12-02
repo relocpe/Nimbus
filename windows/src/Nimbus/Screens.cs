@@ -138,15 +138,15 @@ internal static class Screens
 
     /// <summary>
     /// tray-dark.png / tray-light.png: every tray icon of one taskbar theme (still states, the «Челнок» frames, the
-    /// shimmer frames) at 16, 20, 24 and 32 px on the taskbar colour, plus the 32 px row at ×4 to see the dots.
+    /// shimmer frames) at 16, 20, 24 and 32 px on the taskbar colour, plus the 32 px row at ×2 to see the dots.
     /// </summary>
     private static void TraySheet(string dir, bool light)
     {
         var names = TrayIcons.All(light).ToList();
         int[] sizes = { 16, 20, 24, 32 };
-        const int cell = 40, zoom = 4;
+        const int cell = 72, zoom = 2;
         var width = names.Count * cell;
-        var height = sizes.Length * cell + 32 * zoom + 16;
+        var height = sizes.Length * 40 + 32 * zoom + 16;
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
         {
@@ -157,14 +157,14 @@ internal static class Screens
                 for (var k = 0; k < sizes.Length; k++)
                 {
                     var frame = decoder.Frames.First(f => f.PixelWidth == sizes[k]);
-                    dc.DrawImage(frame, new Rect(i * cell + (cell - sizes[k]) / 2, k * cell + (cell - sizes[k]) / 2, sizes[k], sizes[k]));
+                    dc.DrawImage(frame, new Rect(i * cell + (cell - sizes[k]) / 2, k * 40 + (40 - sizes[k]) / 2, sizes[k], sizes[k]));
                 }
                 var big = decoder.Frames.First(f => f.PixelWidth == 32);
                 var group = new DrawingGroup();
                 RenderOptions.SetBitmapScalingMode(group, BitmapScalingMode.NearestNeighbor);
                 group.Children.Add(new ImageDrawing(big, new Rect(0, 0, 32, 32)));
-                dc.PushTransform(new TranslateTransform(i * cell + (cell - 32) / 2.0, sizes.Length * cell + 8));
-                dc.PushTransform(new ScaleTransform(cell / 32.0, zoom));
+                dc.PushTransform(new TranslateTransform(i * cell + (cell - 32 * zoom) / 2.0, sizes.Length * 40 + 8));
+                dc.PushTransform(new ScaleTransform(zoom, zoom));
                 dc.DrawDrawing(group);
                 dc.Pop();
                 dc.Pop();
@@ -184,6 +184,13 @@ internal static class Screens
         setup(model);
         var window = new HudWindow(model) { Left = -20000, Top = -20000, ShowActivated = false };
         window.Show();
+        window.UpdateLayout();
+        // let the template storyboards (switch knobs) reach their final frame before the capture
+        var settle = new System.Windows.Threading.DispatcherFrame();
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+        timer.Tick += (_, _) => { timer.Stop(); settle.Continue = false; };
+        timer.Start();
+        System.Windows.Threading.Dispatcher.PushFrame(settle);
         window.UpdateLayout();
         var root = (FrameworkElement)window.Content;
         const double scale = 2;
