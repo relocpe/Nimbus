@@ -59,7 +59,6 @@ struct BenchHUD {
         model.youtube = .ok
         model.discordMs = 42
         model.youtubeMs = 118
-        model.latencySamples = (0..<40).map { 55 + Double(($0 * 7) % 13) }
         model.engineStarted = Date().addingTimeInterval(-8076)
         model.networkInterface = "en0"
         model.networkAddress = "192.168.1.24"

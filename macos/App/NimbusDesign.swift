@@ -2,7 +2,6 @@ import AppKit
 import SwiftUI
 
 // Nimbus design system: colors, motion and small controls.
-// «Сигнал»: monochrome, one brand red, dotted lines, 4 pt grid. Icon sources are in docs/brand.
 
 // MARK: - Tokens
 
@@ -231,36 +230,29 @@ struct RollingText: View {
 enum StatusMarkImage {
     private static let images: [String: NSImage] = {
         var loaded: [String: NSImage] = [:]
-        for name in MarkFrame.allAssetNames {
-            loaded[name] = load(name)
+        for frame in MarkFrame.all {
+            for tone in BarTone.allCases {
+                let name = frame.assetName(tone: tone)
+                if loaded[name] == nil { loaded[name] = load(name, template: frame.isTemplate) }
+            }
         }
         return loaded
     }()
 
-    static func image(for state: MarkState) -> NSImage {
-        image(for: .still(state))
+    static func image(for frame: MarkFrame, tone: BarTone) -> NSImage {
+        images[frame.assetName(tone: tone)]!
     }
 
-    static func image(for frame: MarkFrame) -> NSImage {
-        images[frame.assetName]!
-    }
-
-    private static func load(_ name: String) -> NSImage {
+    private static func load(_ name: String, template: Bool) -> NSImage {
         let size = NSSize(width: 18, height: 18)
-        let image: NSImage
-        if let url = locate(name, "pdf"), let loaded = NSImage(contentsOf: url) {
-            image = loaded
-        } else {
-            image = NSImage(size: size)
-            for file in [name, name + "@2x"] {
-                if let url = locate(file, "png"), let data = try? Data(contentsOf: url), let rep = NSBitmapImageRep(data: data) {
-                    rep.size = size
-                    image.addRepresentation(rep)
-                }
+        let image = NSImage(size: size)
+        for file in [name, name + "@2x"] {
+            if let url = locate(file, "png"), let data = try? Data(contentsOf: url), let rep = NSBitmapImageRep(data: data) {
+                rep.size = size
+                image.addRepresentation(rep)
             }
         }
-        image.size = size
-        image.isTemplate = true
+        image.isTemplate = template
         image.accessibilityDescription = "Nimbus"
         return image
     }
@@ -302,57 +294,61 @@ final class StatusMarkController {
     private static let checkingDebounce: TimeInterval = 0.25
 
     private weak var button: NSStatusBarButton?
-    private var state: MarkState?
-    private var shown: MarkFrame?
-    private var checkingStarted: TimeInterval?
+    private var player = MarkPlayer()
+    private var pauses = MarkPauses()
+    private let motionOverride: Bool?
+    private var tone: BarTone = .light
+    private var shown: (frame: MarkFrame, tone: BarTone)?
     private var timer: DispatchSourceTimer?
-    private var finishAt: TimeInterval?
     private var debounceWork: DispatchWorkItem?
-    private var observers: [NSObjectProtocol] = []
-    private var screenAsleep = false
-    private var systemAsleep = false
-    private var sessionInactive = false
+    private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+    private var appearanceObservation: NSKeyValueObservation?
 
-    private var paused: Bool { screenAsleep || systemAsleep || sessionInactive }
-
-    init(button: NSStatusBarButton) {
+    init(button: NSStatusBarButton, motionOverride: Bool? = nil) {
         self.button = button
+        self.motionOverride = motionOverride
         button.imagePosition = .imageOnly
-        let center = NSWorkspace.shared.notificationCenter
-        observe(center, NSWorkspace.screensDidSleepNotification) { $0.screenAsleep = true }
-        observe(center, NSWorkspace.screensDidWakeNotification) { $0.screenAsleep = false }
-        observe(center, NSWorkspace.willSleepNotification) { $0.systemAsleep = true }
-        observe(center, NSWorkspace.didWakeNotification) { $0.systemAsleep = false }
-        observe(center, NSWorkspace.sessionDidResignActiveNotification) { $0.sessionInactive = true }
-        observe(center, NSWorkspace.sessionDidBecomeActiveNotification) { $0.sessionInactive = false }
-        observe(center, NSWorkspace.accessibilityDisplayOptionsDidChangeNotification) { _ in }
-        set(.off)
+        let workspace = NSWorkspace.shared.notificationCenter
+        observe(workspace, NSWorkspace.screensDidSleepNotification) { $0.screenAsleep = true }
+        observe(workspace, NSWorkspace.screensDidWakeNotification) { $0.screenAsleep = false }
+        observe(workspace, NSWorkspace.willSleepNotification) { $0.systemAsleep = true }
+        observe(workspace, NSWorkspace.didWakeNotification) { $0.systemAsleep = false }
+        observe(workspace, NSWorkspace.sessionDidResignActiveNotification) { $0.sessionInactive = true }
+        observe(workspace, NSWorkspace.sessionDidBecomeActiveNotification) { $0.sessionInactive = false }
+        observe(workspace, NSWorkspace.accessibilityDisplayOptionsDidChangeNotification) { _ in }
+        appearanceObservation = button.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.sync() }
+        }
+        sync()
     }
 
     deinit {
         timer?.cancel()
-        for token in observers {
-            NSWorkspace.shared.notificationCenter.removeObserver(token)
+        for (center, token) in observers {
+            center.removeObserver(token)
         }
     }
 
-    private func observe(_ center: NotificationCenter, _ name: Notification.Name, _ change: @escaping (StatusMarkController) -> Void) {
-        observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+    private func observe(_ center: NotificationCenter, _ name: Notification.Name, _ change: @escaping (inout MarkPauses) -> Void) {
+        let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
-            change(self)
+            change(&self.pauses)
             self.sync()
-        })
+        }
+        observers.append((center, token))
     }
 
     /// With `debounceChecking`, a switch into `checking` only shows if it is still current after 250 ms.
     func set(_ next: MarkState, debounceChecking: Bool = false) {
-        if next != .checking || next == state { cancelDebounce() }
-        guard next != state else { return }
+        if next != .checking || next == player.state { cancelDebounce() }
+        guard next != player.state else { return }
         if next == .checking, debounceChecking {
             if debounceWork == nil {
                 let work = DispatchWorkItem { [weak self] in
-                    self?.debounceWork = nil
-                    self?.apply(.checking)
+                    guard let self else { return }
+                    self.debounceWork = nil
+                    self.player.set(.checking, now: MotionClock.now())
+                    self.sync()
                 }
                 debounceWork = work
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.checkingDebounce, execute: work)
@@ -360,14 +356,15 @@ final class StatusMarkController {
             return
         }
         cancelDebounce()
-        apply(next)
+        player.set(next, now: MotionClock.now())
+        sync()
     }
 
     /// Starts a new 20 s limit. For explicit user actions only.
     func userRestartedChecking() {
         cancelDebounce()
-        checkingStarted = MotionClock.now()
-        if state == .checking { sync() }
+        player.restartChecking(now: MotionClock.now())
+        sync()
     }
 
     private func cancelDebounce() {
@@ -375,82 +372,57 @@ final class StatusMarkController {
         debounceWork = nil
     }
 
-    private func apply(_ next: MarkState) {
-        let previous = state
-        state = next
-        if next == .checking {
-            checkingStarted = MotionClock.now()
-        } else if previous == .checking {
-            if next == .on, timer != nil, let delay = ConnectingMotion.finishDelay(elapsed: elapsed(), reduceMotion: MotionSettings.reduceMotion) {
-                finishAt = MotionClock.now() + delay
-                return
-            }
-            checkingStarted = nil
-        }
-        sync()
-    }
-
-    private func elapsed() -> TimeInterval {
-        checkingStarted.map { MotionClock.now() - $0 } ?? 0
-    }
-
-    private func currentFrame() -> MarkFrame {
-        ConnectingMotion.frame(for: state ?? .off, elapsed: elapsed(), reduceMotion: MotionSettings.reduceMotion, paused: paused)
+    private func currentTone() -> BarTone {
+        guard let button else { return .light }
+        return button.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
     }
 
     private func sync() {
-        if finishAt != nil {
-            finishAt = nil
-            if state != .checking { checkingStarted = nil }
-        }
-        let frame = currentFrame()
-        show(frame)
-        if case .connecting = frame {
-            if timer == nil { startTimer() }
+        var next = pauses
+        next.reduceMotion = motionOverride.map { !$0 } ?? MotionSettings.reduceMotion
+        let now = MotionClock.now()
+        player.setPauses(next, now: now)
+        tone = currentTone()
+        render(now: now)
+    }
+
+    private func render(now: TimeInterval) {
+        show(player.frame(at: now))
+        if let wait = player.nextTick(at: now) {
+            schedule(after: wait)
         } else {
             stopTimer()
         }
     }
 
-    private func tick() {
-        if let end = finishAt {
-            let now = MotionClock.now()
-            if now >= end - 0.001 {
-                sync()
-            } else {
-                show(.connecting(ConnectingMotion.index(at: elapsed())))
-            }
-            return
-        }
-        let frame = currentFrame()
-        show(frame)
-        if case .connecting = frame { return }
-        stopTimer()
-    }
-
     private func show(_ frame: MarkFrame) {
-        guard frame != shown else { return }
-        shown = frame
-        button?.image = StatusMarkImage.image(for: frame)
+        if let shown, shown.frame == frame, shown.tone == tone || frame.isTemplate { return }
+        shown = (frame, tone)
+        button?.image = StatusMarkImage.image(for: frame, tone: tone)
     }
 
-    private func startTimer() {
-        let source = DispatchSource.makeTimerSource(queue: .main)
-        source.schedule(deadline: .now() + ConnectingMotion.interval, repeating: ConnectingMotion.interval, leeway: .milliseconds(10))
-        source.setEventHandler { [weak self] in self?.tick() }
-        timer = source
-        source.resume()
+    private func schedule(after wait: TimeInterval) {
+        let source: DispatchSourceTimer
+        if let timer {
+            source = timer
+        } else {
+            source = DispatchSource.makeTimerSource(queue: .main)
+            source.setEventHandler { [weak self] in self?.render(now: MotionClock.now()) }
+            timer = source
+            source.resume()
+        }
+        source.schedule(deadline: .now() + wait + 0.002, repeating: .never, leeway: .milliseconds(12))
     }
 
     private func stopTimer() {
         timer?.cancel()
         timer = nil
     }
+
 }
 
 // MARK: - Controls
 
-/// Shortcut shown as plain text: «⌘K».
 struct Keycap: View {
     let keys: [String]
 
@@ -480,7 +452,6 @@ struct Hairline: View {
     }
 }
 
-/// 44×24 switch: a red track with a white knob when on, an outlined track with a ring knob when off.
 struct NimbusSwitch: View {
     let isOn: Bool
     var enabled = true
@@ -509,7 +480,6 @@ struct NimbusSwitch: View {
     }
 }
 
-/// Spaced capitals in the secondary color: «NIMBUS», «ОБХОД», «ПРИЛОЖЕНИЕ».
 struct CapLabel: View {
     let text: String
     var kerning: CGFloat = 1.54
@@ -528,7 +498,6 @@ struct CapLabel: View {
     }
 }
 
-/// Shortcut hint as plain text, no keycap.
 struct KeyHint: View {
     let text: String
     var color: Color = NB.t3
@@ -538,7 +507,6 @@ struct KeyHint: View {
     }
 }
 
-/// 36 pt outlined capsule; filled with the accent when it is the next thing to do.
 struct PillButton: View {
     let title: String
     var hint = ""
@@ -572,7 +540,6 @@ struct PillButton: View {
     }
 }
 
-/// A row of 28 pt capsules, one of them filled; used instead of menus inside the panel.
 struct ChipPicker: View {
     let options: [SegmentOption]
     let selection: String
@@ -612,7 +579,6 @@ struct ChipPicker: View {
     }
 }
 
-/// Service state by shape: dot works, open arc is being checked, ring is off, triangle gets no answer.
 struct StateShape: View {
     let health: ServiceHealth
 
@@ -645,7 +611,6 @@ struct Triangle: Shape {
     }
 }
 
-/// 1.5 pt dotted rule, horizontal or vertical.
 struct DottedRule: View {
     var vertical = false
 
@@ -666,7 +631,6 @@ struct DottedRule: View {
     }
 }
 
-/// The big N of the panel drawn from dots; the dots carry the state (see `DotMark`).
 struct DotMarkView: View {
     let state: MarkState
     var pitch: CGFloat = 8

@@ -34,7 +34,7 @@ jobs:
       - name: Swift menu-bar motion tests
         run: |
           mkdir -p "$RUNNER_TEMP/motion"
-          cp macos/tests/ConnectingMotionTests.swift "$RUNNER_TEMP/motion/main.swift"
+          cp macos/tests/MenuBarIconTests.swift "$RUNNER_TEMP/motion/main.swift"
           xcrun swiftc -O macos/App/StatusMark.swift "$RUNNER_TEMP/motion/main.swift" -o "$RUNNER_TEMP/motion/test"
           "$RUNNER_TEMP/motion/test"
       - name: Load the generated rules into a throwaway pf anchor
@@ -53,15 +53,14 @@ jobs:
         run: |
           lipo -archs build/macos/Nimbus.app/Contents/MacOS/Nimbus
           lipo -archs build/macos/Nimbus.app/Contents/Resources/Payload/bin/utunws
-          for name in nimbus-menubar-on nimbus-menubar-off nimbus-menubar-fail; do
-            cmp "macos/Resources/$name.pdf" "build/macos/Nimbus.app/Contents/Resources/$name.pdf"
+          APP_RES=build/macos/Nimbus.app/Contents/Resources
+          test "$(ls macos/Resources/nimbus-menubar-*.png | wc -l | tr -d ' ')" -eq 116
+          test "$(ls "$APP_RES"/nimbus-menubar-*.png | wc -l | tr -d ' ')" -eq 116
+          for file in macos/Resources/nimbus-menubar-*.png; do
+            cmp "$file" "$APP_RES/$(basename "$file")"
           done
-          test ! -e build/macos/Nimbus.app/Contents/Resources/nimbus-menubar-connecting-static.pdf
-          for frame in 00 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 static; do
-            for scale in "" "@2x"; do
-              cmp "macos/Resources/nimbus-connecting-$frame$scale.png" "build/macos/Nimbus.app/Contents/Resources/nimbus-connecting-$frame$scale.png"
-            done
-          done
+          test ! -e "$APP_RES/nimbus-menubar-on.pdf"
+          test ! -e "$APP_RES/nimbus-connecting-00.png"
       - uses: actions/upload-artifact@v4
         with:
           name: Nimbus-macOS-universal
