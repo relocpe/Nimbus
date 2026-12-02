@@ -4,7 +4,7 @@
         xmlns:sys="clr-namespace:System;assembly=mscorlib"
         xmlns:local="clr-namespace:Nimbus"
         Title="Nimbus"
-        Width="396"
+        Width="336"
         Height="760"
         WindowStyle="None"
         Background="Transparent"
@@ -209,7 +209,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Root" Background="{DynamicResource AccentBrush}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Root" Background="{DynamicResource AccentFillBrush}" CornerRadius="4" Padding="{TemplateBinding Padding}">
                             <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -228,8 +228,8 @@
         <Style x:Key="PickBtn" TargetType="Button" BasedOn="{StaticResource Btn}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsProblem}" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource AccentFillBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentFillBrush}" />
                     <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
                     <Setter Property="FontWeight" Value="SemiBold" />
                 </DataTrigger>
@@ -660,7 +660,17 @@
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding SwitchLabel}" FontSize="13" Margin="0,0,12,0" VerticalAlignment="Center" />
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="Обход" FontSize="14" FontWeight="SemiBold" />
-                                        <TextBlock Text="{Binding ToggleDetail}" FontSize="12" Style="{StaticResource T2}" Margin="0,1,0,0" Typography.NumeralAlignment="Tabular" />
+                                        <TextBlock Text="{Binding ToggleDetail}" FontSize="12" Margin="0,1,0,0" Typography.NumeralAlignment="Tabular">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource T2}">
+                                                    <Style.Triggers>
+                                                        <Trigger Property="Text" Value="">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
@@ -698,13 +708,13 @@
                                 <Button Style="{StaticResource Tile}" Click="TestStrategies_Click" IsEnabled="{Binding FullTestEnabled}" ToolTip="Тест стратегий (Ctrl+T)">
                                     <StackPanel><TextBlock Text="&#xEC4A;" Style="{StaticResource TileGlyph}" /><TextBlock Text="Тест" HorizontalAlignment="Center" /></StackPanel>
                                 </Button>
-                                <Button Style="{StaticResource Tile}" Click="Lists_Click" ToolTip="Какие сайты идут через обход">
+                                <Button Style="{StaticResource Tile}" Click="Lists_Click" ToolTip="Какие сайты идут через обход (Ctrl+L)">
                                     <StackPanel><TextBlock Text="&#xE8FD;" Style="{StaticResource TileGlyph}" /><TextBlock Text="Списки" HorizontalAlignment="Center" /></StackPanel>
                                 </Button>
-                                <Button Style="{StaticResource Tile}" Click="Diagnostics_Click" ToolTip="Проверить сеть и службы">
+                                <Button Style="{StaticResource Tile}" Click="Diagnostics_Click" ToolTip="Проверить сеть и службы (Ctrl+D)">
                                     <StackPanel><TextBlock Text="&#xE9D9;" Style="{StaticResource TileGlyph}" /><TextBlock Text="Диагностика" HorizontalAlignment="Center" /></StackPanel>
                                 </Button>
-                                <Button Style="{StaticResource Tile}" Click="UpdateLists_Click" IsEnabled="{Binding CanUpdateLists}" ToolTip="Обновить списки">
+                                <Button Style="{StaticResource Tile}" Click="UpdateLists_Click" IsEnabled="{Binding CanUpdateLists}" ToolTip="Обновить списки (Ctrl+U)">
                                     <StackPanel><TextBlock Text="&#xE72C;" Style="{StaticResource TileGlyph}" /><TextBlock Text="Обновить" HorizontalAlignment="Center" /></StackPanel>
                                 </Button>
                             </UniformGrid>
@@ -960,12 +970,6 @@
                                     <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding LoginEnabled}" Click="ToggleLogin_Click" />
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding LoginLabel}" FontSize="13" Margin="0,0,12,0" VerticalAlignment="Center" />
                                     <TextBlock Text="Запускать при входе" FontSize="14" VerticalAlignment="Center" />
-                                </DockPanel>
-                            </Border>
-                            <Border Style="{StaticResource SetCard}">
-                                <DockPanel>
-                                    <Button x:Name="AppearanceRow" DockPanel.Dock="Right" Style="{StaticResource Combo}" MinWidth="150" Click="AppearanceRow_Click" Content="{Binding AppearanceTitle}" />
-                                    <TextBlock Text="Оформление" FontSize="14" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Border>
                             <Button Style="{StaticResource Tile}" Height="44" Margin="0" Click="InstallUpdate_Click" IsEnabled="{Binding UpdateRowEnabled}" Visibility="{Binding ShowUpdateRow, Converter={StaticResource Vis}}" Foreground="{DynamicResource T1Brush}" FontSize="13">

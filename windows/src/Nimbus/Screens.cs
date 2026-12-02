@@ -37,7 +37,7 @@ internal static class Screens
             m.LastProbe = DateTime.Now.AddSeconds(-4);
             m.EngineStarted = started;
             m.NetworkInterface = "Wi-Fi";
-            m.NetworkAddress = "192.168.1.24";
+            m.NetworkAddress = "203.0.113.24";
             m.VpnNote = "WireGuard · не трогаем";
             m.LeaveAlone = "203.0.113.7, 203.0.113.0/24";
         }
@@ -54,7 +54,7 @@ internal static class Screens
                 m.FailingSince = DateTime.Today.AddHours(10).AddMinutes(41);
                 m.LastProbe = DateTime.Now.AddSeconds(-2);
             });
-            Shoot(dir, $"{theme}-03-main-off", strategies, m => { m.NetworkInterface = "Wi-Fi"; m.NetworkAddress = "192.168.1.24"; });
+            Shoot(dir, $"{theme}-03-main-off", strategies, m => { m.NetworkInterface = "Wi-Fi"; m.NetworkAddress = "203.0.113.24"; });
             Shoot(dir, $"{theme}-03b-main-connecting", strategies, m =>
             {
                 m.Busy = true;
@@ -83,7 +83,7 @@ internal static class Screens
                 On(m);
                 m.Page = HudPage.Logs;
                 m.LogLines = LogParser.Parse(
-                    "2026-11-26 17:40:01 started\n2026-11-26 17:40:02 — запуск: general (SIMPLE FAKE), пресет none —\n2026-11-26 17:40:02 windivert initialized. capture is started.\n2026-11-26 17:41:10 warning: retransmission to 162.159.130.234\n2026-11-26 17:42:33 error: connect timeout googlevideo.com",
+                    "2026-11-26 17:40:01 started\n2026-11-26 17:40:02 — запуск: general (SIMPLE FAKE), пресет none —\n2026-11-26 17:40:02 windivert initialized. capture is started.\n2026-11-26 17:41:10 warning: retransmission to 203.0.113.80\n2026-11-26 17:42:33 error: connect timeout googlevideo.com",
                     "engine");
             });
             Shoot(dir, $"{theme}-07-lists", strategies, m =>
@@ -112,7 +112,7 @@ internal static class Screens
                 m.Diagnostics = new[]
                 {
                     new DiagnosticViewRow("OK", "winws", "работает копия Nimbus", false),
-                    new DiagnosticViewRow("OK", "DNS", "discord.com → 162.159.130.234", true),
+                    new DiagnosticViewRow("OK", "DNS", "discord.com → 203.0.113.80", true),
                     new DiagnosticViewRow("OK", "VPN", "WireGuard: трафик туннеля Nimbus не трогает", true),
                     new DiagnosticViewRow("FAIL", "TCP timestamps", "выключены", true),
                 };
@@ -137,8 +137,8 @@ internal static class Screens
     }
 
     /// <summary>
-    /// tray-dark.png / tray-light.png: every tray icon of one taskbar theme (still states, the «Челнок» frames, the
-    /// shimmer frames) at 16, 20, 24 and 32 px on the taskbar colour, plus the 32 px row at ×2 to see the dots.
+    /// tray-dark.png / tray-light.png: every tray icon of one taskbar theme (still states and the «Челнок» frames)
+    /// at 16, 20, 24 and 32 px on the taskbar colour, plus the 32 px row at ×2 to see the dots.
     /// </summary>
     private static void TraySheet(string dir, bool light)
     {

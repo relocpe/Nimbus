@@ -38,7 +38,7 @@ struct RenderHUD {
             m.lastProbe = Date().addingTimeInterval(-12)
             m.engineStarted = Date().addingTimeInterval(-8076)
             m.networkInterface = "en0"
-            m.networkAddress = "192.168.1.24"
+            m.networkAddress = "203.0.113.24"
             m.vpnNote = "туннель utun4 · не трогаем"
             m.leaveAlone = "203.0.113.7, 203.0.113.0/24"
             m.appVersion = "1.7.1"
@@ -47,7 +47,7 @@ struct RenderHUD {
         let logText = """
         11:24:01 запуск utunws · стратегия general (ALT3)
         11:31:44 WARN VPN interface utun3 appeared (WireGuard)
-        12:03:12 ERROR desync: fake rejected by 142.250.74.110:443
+        12:03:12 ERROR desync: fake rejected by 203.0.113.90:443
         12:14:31 discord.com:443 tls ok · 41 ms
         """
         let engineText = """

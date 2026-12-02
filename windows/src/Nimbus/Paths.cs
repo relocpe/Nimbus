@@ -28,7 +28,7 @@ internal static class Paths
     public static string SelectedStrategy => Path.Combine(DataRoot, "selected-strategy");
     public static string IpsetMode => Path.Combine(DataRoot, "ipset-mode");
     public static string GameFilterMode => Path.Combine(DataRoot, "game-filter-mode");
-    /// <summary>«Оформление» ("system", "light" or "dark"); absent means "system", see <see cref="Nimbus.Core.Appearance"/>. 1.7.x kept a panel theme id here.</summary>
+    /// <summary>1.7.x kept a panel theme id here; deleted at start (<see cref="Nimbus.Core.LegacyPanelTheme"/>).</summary>
     public static string PanelTheme => Path.Combine(DataRoot, "panel-theme");
     public static string VpnAutoPause => Path.Combine(DataRoot, "vpn-autopause");
     /// <summary>"Не трогать адреса": the user's own list of addresses and networks to leave alone.</summary>

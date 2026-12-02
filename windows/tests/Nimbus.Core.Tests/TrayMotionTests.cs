@@ -7,18 +7,23 @@ public class TrayAnimatorTests
     private static TimeSpan Ms(double ms) => TimeSpan.FromMilliseconds(ms);
 
     [Fact]
-    public void OnShimmersTwentyFramesOverThreeSeconds()
+    public void OnIsOneStillIconWithoutTimer()
     {
         var a = new TrayAnimator();
-        Assert.Equal(new TrayFrame(MarkState.On, 0), a.Set(MarkState.On, Ms(1000)));
-        Assert.Equal(TrayAnimator.ShimmerFrameTime, a.Interval);
-        Assert.Equal(Ms(150), TrayAnimator.ShimmerFrameTime);
-        Assert.Equal(Ms(3000), TrayAnimator.ShimmerCycle);
-        Assert.Equal(0, a.Tick(Ms(1149)).Frame);
-        Assert.Equal(1, a.Tick(Ms(1150)).Frame);
-        Assert.Equal(19, a.Tick(Ms(1000 + 2999)).Frame);
-        Assert.Equal(0, a.Tick(Ms(4000)).Frame);
-        Assert.Equal(3, a.Set(MarkState.On, Ms(4450)).Frame); // a repeated «on» keeps the loop
+        Assert.Equal(TrayFrame.Still(MarkState.On), a.Set(MarkState.On, Ms(1000)));
+        Assert.Null(a.Interval);
+        Assert.Equal(TrayFrame.Still(MarkState.On), a.Tick(Ms(4000)));
+        Assert.Equal(TrayFrame.Still(MarkState.On), a.Set(MarkState.On, Ms(4450)));
+        Assert.Null(a.Interval);
+    }
+
+    [Fact]
+    public void ChelnokIsTwelveFramesOfAHundredMs()
+    {
+        Assert.Equal(12, TrayIcons.ConnectingFrames);
+        Assert.Equal(Ms(100), ConnectingClock.FrameTime);
+        Assert.Equal(Ms(1200), ConnectingClock.Cycle);
+        Assert.Equal(Ms(20_000), ConnectingClock.Cap);
     }
 
     [Theory]
@@ -35,16 +40,15 @@ public class TrayAnimatorTests
     }
 
     [Fact]
-    public void ConnectingRunsTheChelnokThenShimmersFromFrameZero()
+    public void ConnectingPlaysTheChelnokOutThenStandsStill()
     {
         var a = new TrayAnimator();
         Assert.Equal(new TrayFrame(MarkState.Checking, 0), a.Set(MarkState.Checking, Ms(0)));
         Assert.Equal(ConnectingClock.FrameTime, a.Interval);
-        Assert.Equal(new TrayFrame(MarkState.Checking, 5), a.Set(MarkState.On, Ms(600))); // 240 ms left: play out
+        Assert.Equal(new TrayFrame(MarkState.Checking, 9), a.Set(MarkState.On, Ms(950))); // 250 ms left: play out
         Assert.Equal(ConnectingClock.FrameTime, a.Interval);
-        Assert.Equal(new TrayFrame(MarkState.On, 0), a.Tick(Ms(840)));
-        Assert.Equal(TrayAnimator.ShimmerFrameTime, a.Interval);
-        Assert.Equal(1, a.Tick(Ms(990)).Frame);
+        Assert.Equal(TrayFrame.Still(MarkState.On), a.Tick(Ms(1200)));
+        Assert.Null(a.Interval);
     }
 
     [Fact]
@@ -52,24 +56,21 @@ public class TrayAnimatorTests
     {
         var a = new TrayAnimator();
         a.Set(MarkState.Checking, Ms(0));
-        a.Set(MarkState.On, Ms(600));
-        Assert.Equal(TrayFrame.Still(MarkState.Problem), a.Set(MarkState.Problem, Ms(610)));
+        a.Set(MarkState.On, Ms(950));
+        Assert.Equal(TrayFrame.Still(MarkState.Problem), a.Set(MarkState.Problem, Ms(960)));
         Assert.Null(a.Interval);
     }
 
     [Fact]
-    public void PauseStopsTheShimmerOnTheStillOnIcon()
+    public void PauseDuringThePlayOutEndsOnTheStillOnIcon()
     {
         var a = new TrayAnimator();
-        a.Set(MarkState.On, Ms(0));
-        a.Tick(Ms(900));
-        Assert.Equal(TrayFrame.Still(MarkState.On), a.SetPaused(true, Ms(950)));
+        a.Set(MarkState.Checking, Ms(0));
+        a.Set(MarkState.On, Ms(950));
+        Assert.Equal(TrayFrame.Still(MarkState.On), a.SetPaused(true, Ms(1000)));
         Assert.Null(a.Interval);
-        Assert.Equal(TrayFrame.Still(MarkState.On), a.Tick(Ms(2000)));
-        Assert.Equal(TrayFrame.Still(MarkState.On), a.Set(MarkState.On, Ms(2100)));
+        Assert.Equal(TrayFrame.Still(MarkState.On), a.SetPaused(false, Ms(5000)));
         Assert.Null(a.Interval);
-        Assert.Equal(new TrayFrame(MarkState.On, 0), a.SetPaused(false, Ms(5000)));
-        Assert.Equal(TrayAnimator.ShimmerFrameTime, a.Interval);
     }
 
     [Fact]
@@ -171,8 +172,8 @@ public class IconReleaseTests
     {
         var loaded = new List<Counted>();
         var set = new IconSet<Counted>(TrayIcons.All(false), _ => { var c = new Counted(); loaded.Add(c); return c; });
-        Assert.Equal(4 + TrayIcons.ConnectingFrames + TrayIcons.ShimmerFrames, set.Count);
-        for (var k = 0; k < 100; k++) _ = set[TrayIcons.ShimmerName(false, k % TrayIcons.ShimmerFrames)];
+        Assert.Equal(4 + TrayIcons.ConnectingFrames, set.Count);
+        for (var k = 0; k < 100; k++) _ = set[TrayIcons.FrameName(false, k % TrayIcons.ConnectingFrames)];
         Assert.Equal(set.Count, loaded.Count); // frames only swap references
         set.Dispose();
         set.Dispose();
@@ -302,5 +303,29 @@ public class DotMarkTests
         Assert.True(Count(MarkState.Checking, DotKind.Accent) is > 0 and < 10); // a short red segment
         Assert.Equal(56, Count(MarkState.Checking, DotKind.Ink)); // stems only
         Assert.Equal(DotMark.Columns * DotMark.Rows, Count(MarkState.On, DotKind.Ink) + Count(MarkState.On, DotKind.Grid));
+    }
+
+    [Fact]
+    public void TheConnectingSegmentTravelsOutAndBack()
+    {
+        Assert.Equal(0, DotMark.SegmentStart(0), 6);
+        Assert.Equal(1 - DotMark.SegmentLength, DotMark.SegmentStart(0.5), 6);
+        Assert.Equal(0, DotMark.SegmentStart(1), 6);
+        var seen = new HashSet<string>();
+        for (var k = 0; k <= 20; k++)
+        {
+            var cells = DotMark.Checking(DotMark.SegmentStart(k / 20.0));
+            var accent = 0;
+            var key = "";
+            for (var j = 0; j < DotMark.Rows; j++)
+                for (var i = 0; i < DotMark.Columns; i++)
+                {
+                    if (cells[i, j] == DotKind.Accent) { accent++; key += $"{i},{j};"; }
+                    if (i < 2 || i > 9) Assert.Equal(DotKind.Ink, cells[i, j]); // stems stay
+                }
+            Assert.InRange(accent, 1, 9);
+            seen.Add(key);
+        }
+        Assert.True(seen.Count >= 5); // it really moves
     }
 }

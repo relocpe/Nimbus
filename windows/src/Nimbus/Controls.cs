@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
+using System.Windows.Threading;
 using Nimbus.Core;
 
 namespace Nimbus;
@@ -211,32 +213,58 @@ internal sealed class MarkView : FrameworkElement
 
 /// <summary>
 /// The big dotted N of r12 «Сигнал» (<see cref="DotMark"/>): 12×14 cells at <see cref="Pitch"/>, the dot is
-/// <see cref="Pitch"/> − 1 wide. Redrawn only when the state or the theme changes.
+/// <see cref="Pitch"/> − 1 wide. Redrawn when the state or the theme changes, and at 20 fps only while the red
+/// connecting segment travels.
 /// </summary>
 internal sealed class DotMarkView : FrameworkElement
 {
     public static readonly DependencyProperty StateProperty = DependencyProperty.Register(
         nameof(State), typeof(MarkState), typeof(DotMarkView),
-        new FrameworkPropertyMetadata(MarkState.Off, FrameworkPropertyMetadataOptions.AffectsRender));
+        new FrameworkPropertyMetadata(MarkState.Off, FrameworkPropertyMetadataOptions.AffectsRender, (d, _) => ((DotMarkView)d).OnStateChanged()));
 
     public const double Pitch = 5;
+
+    /// <summary>The red segment only moves while connecting, at most 20 s, while shown, and never with Reduce Motion.</summary>
+    private static readonly TimeSpan Cap = TimeSpan.FromSeconds(20);
+
+    private readonly DispatcherTimer timer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(50) };
+    private readonly Stopwatch checking = new();
 
     public DotMarkView()
     {
         Width = DotMark.Columns * Pitch;
         Height = DotMark.Rows * Pitch;
         SnapsToDevicePixels = true;
-        Loaded += (_, _) => Theme.Changed += InvalidateVisual;
-        Unloaded += (_, _) => Theme.Changed -= InvalidateVisual;
+        timer.Tick += (_, _) => { if (!Moving) timer.Stop(); InvalidateVisual(); };
+        Loaded += (_, _) => { Theme.Changed += InvalidateVisual; Sync(); };
+        Unloaded += (_, _) => { Theme.Changed -= InvalidateVisual; timer.Stop(); };
+        IsVisibleChanged += (_, _) => Sync();
     }
 
     public MarkState State { get => (MarkState)GetValue(StateProperty); set => SetValue(StateProperty, value); }
+
+    private bool Moving => State == MarkState.Checking && IsVisible && !Theme.ReduceMotion && checking.Elapsed < Cap;
+
+    private void OnStateChanged()
+    {
+        if (State == MarkState.Checking) checking.Restart();
+        else checking.Reset();
+        Sync();
+    }
+
+    private void Sync()
+    {
+        if (Moving) { if (!timer.IsEnabled) timer.Start(); }
+        else timer.Stop();
+    }
 
     private Brush Res(string key) => TryFindResource(key) as Brush ?? Brushes.Gray;
 
     protected override void OnRender(DrawingContext dc)
     {
-        var cells = DotMark.Cells(State);
+        var cells = State == MarkState.Checking && Moving
+            ? DotMark.Checking(DotMark.SegmentStart(checking.Elapsed.TotalMilliseconds % DotMark.SegmentLoop.TotalMilliseconds / DotMark.SegmentLoop.TotalMilliseconds))
+            : DotMark.Cells(State);
         Brush ink = Res("T1Brush"), grid = Res("DotOffBrush"), accent = Res("AccentBrush");
         var ring = new Pen(Res("RingBrush"), 1.5);
         ring.Freeze();

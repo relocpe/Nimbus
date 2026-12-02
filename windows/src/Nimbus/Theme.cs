@@ -43,9 +43,6 @@ internal static class Theme
     /// <summary>Panel corner radius (Windows 11 flyout) in DIPs.</summary>
     public const double PanelRadius = 8;
 
-    /// <summary>The light/dark choice of «Оформление» (<see cref="Appearance"/>) against the system app theme.</summary>
-    public static bool LightFor(string? appearance) => Appearance.IsLight(appearance, AppsUseLightTheme);
-
     /// <summary>
     /// r12 A «Сигнал», Windows 11 variant (r12/src/tokens.js, A.win): monochrome greys and one brand red, amber for a
     /// failure. Fills the shared brush keys; swapping values in place re-skins every DynamicResource.
@@ -69,7 +66,9 @@ internal static class Theme
         Set(resources, "T2Brush", Hex(ink, light ? 0.68 : 0.70));
         Set(resources, "T3Brush", Hex(ink, light ? 0.60 : 0.58));
         Set(resources, "AccentBrush", light ? Hex(0xD3101E) : Hex(0xFF3B2F));
-        Set(resources, "OnAccentBrush", light ? Colors.White : Hex(0x111111));
+        // fills behind text (the red «Подобрать», primary buttons) use a deeper red: white text stays ≥ 5.4:1
+        Set(resources, "AccentFillBrush", light ? Hex(0xD3101E) : Hex(0xC42B1C));
+        Set(resources, "OnAccentBrush", Colors.White);
         Set(resources, "AccentSoftBrush", light ? Hex(0xD3101E, 0.10) : Hex(0xFF3B2F, 0.14));
         Set(resources, "AccentTextBrush", light ? Hex(0xD3101E) : Hex(0xFF3B2F));
         // a failure is amber ▲, not red: red is the brand («обход работает»)

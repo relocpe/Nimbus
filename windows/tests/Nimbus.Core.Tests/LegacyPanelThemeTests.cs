@@ -1,88 +1,48 @@
 using Nimbus.Core;
 using Xunit;
 
-public class AppearanceTests : IDisposable
+namespace Nimbus.Core.Tests;
+
+public class LegacyPanelThemeTests
 {
-    private readonly string dir = Path.Combine(Path.GetTempPath(), "nimbus-appearance-" + Guid.NewGuid().ToString("N"));
-    private string File_ => Path.Combine(dir, "panel-theme");
-
-    public void Dispose()
+    private static string TempFile()
     {
-        try { Directory.Delete(dir, true); } catch { }
-    }
-
-    [Fact]
-    public void MissingFileGivesSystemAndIsNotCreated()
-    {
-        Assert.Equal(Appearance.System, Appearance.Default);
-        Assert.Equal(Appearance.System, Appearance.Load(File_));
-        Assert.Equal(Appearance.System, Appearance.LoadAndMigrate(File_));
-        Assert.False(File.Exists(File_));
+        var dir = Path.Combine(Path.GetTempPath(), "nimbus-legacy-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        return Path.Combine(dir, "panel-theme");
     }
 
     [Theory]
-    [InlineData("raycast")]
+    [InlineData("raycast\n")]
     [InlineData("minimal-glow")]
     [InlineData("Raycast\r\n")]
+    [InlineData("system\n")]
+    [InlineData("dark")]
     [InlineData("")]
-    [InlineData("  \n")]
-    [InlineData("neon")]
-    public void OldThemesAndJunkMigrateToSystem(string stored)
+    public void OldThemeFileIsRemoved(string content)
     {
-        Directory.CreateDirectory(dir);
-        File.WriteAllText(File_, stored);
-        Assert.Equal(Appearance.System, Appearance.LoadAndMigrate(File_));
-        Assert.Equal("system\n", File.ReadAllText(File_));
-        Assert.False(File.Exists(File_ + ".tmp"));
-    }
-
-    [Theory]
-    [InlineData("system", Appearance.System)]
-    [InlineData("light", Appearance.Light)]
-    [InlineData(" Dark\r\n", Appearance.Dark)]
-    public void KnownValuesAreKeptAsTheyAre(string stored, string expected)
-    {
-        Directory.CreateDirectory(dir);
-        File.WriteAllText(File_, stored);
-        Assert.Equal(expected, Appearance.LoadAndMigrate(File_));
-        Assert.Equal(stored, File.ReadAllText(File_));
-    }
-
-    [Theory]
-    [InlineData(Appearance.System)]
-    [InlineData(Appearance.Light)]
-    [InlineData(Appearance.Dark)]
-    public void SavedChoiceIsLoadedBack(string id)
-    {
-        Appearance.Save(File_, id);
-        Assert.Equal(id, Appearance.Load(File_));
-        Assert.False(File.Exists(File_ + ".tmp"));
+        var path = TempFile();
+        File.WriteAllText(path, content);
+        Assert.True(LegacyPanelTheme.Remove(path));
+        Assert.False(File.Exists(path));
     }
 
     [Fact]
-    public void SavingAnUnknownValueStoresSystem()
+    public void MissingFileIsFine()
     {
-        Appearance.Save(File_, "raycast");
-        Assert.Equal(Appearance.System, Appearance.Load(File_));
-        Appearance.Save(File_, null);
-        Assert.Equal(Appearance.System, Appearance.Load(File_));
+        var path = TempFile();
+        Assert.False(LegacyPanelTheme.Remove(path));
+        Assert.False(LegacyPanelTheme.Remove(Path.Combine(path, "nested", "panel-theme")));
     }
 
     [Fact]
-    public void MenuIsSystemLightDarkWithoutOldThemes()
+    public void OtherStateFilesStay()
     {
-        Assert.Equal("Оформление", Appearance.MenuTitle);
-        Assert.Equal(new[] { "Как в системе", "Светлое", "Тёмное" }, Appearance.Items.Select(i => i.Title).ToArray());
-        Assert.DoesNotContain(Appearance.Items, i => i.Title.Contains("Raycast") || i.Title.Contains("Glow") || i.Title.Contains("скоро"));
-        Assert.Equal("Как в системе", Appearance.Title("minimal-glow"));
+        var path = TempFile();
+        var ipset = Path.Combine(Path.GetDirectoryName(path)!, "ipset-mode");
+        File.WriteAllText(path, "raycast");
+        File.WriteAllText(ipset, "loaded");
+        LegacyPanelTheme.Remove(path);
+        Assert.Equal("loaded", File.ReadAllText(ipset));
     }
-
-    [Theory]
-    [InlineData(Appearance.System, true, true)]
-    [InlineData(Appearance.System, false, false)]
-    [InlineData(Appearance.Light, false, true)]
-    [InlineData(Appearance.Dark, true, false)]
-    [InlineData("raycast", true, true)]
-    public void LightnessFollowsTheChoice(string id, bool systemLight, bool expected) =>
-        Assert.Equal(expected, Appearance.IsLight(id, systemLight));
 }
