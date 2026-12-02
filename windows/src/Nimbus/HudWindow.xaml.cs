@@ -333,7 +333,7 @@ internal partial class HudWindow : Window
         HudPage.Lists => ListsRows,
         HudPage.Editor => EditorRows,
         HudPage.Diagnostics => DiagnosticsRows,
-        _ => model.IsRaycast ? RaycastRows : MainRows,
+        _ => MainRows,
     };
 
     private void MorphToPage(HudPage page)
@@ -752,22 +752,14 @@ internal partial class HudWindow : Window
         ShowMenu((Button)sender, menu);
     }
 
-    private void ThemeRow_Click(object sender, RoutedEventArgs e)
+    private void AppearanceRow_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu();
-        foreach (var theme in PanelThemes.Items)
+        foreach (var option in Appearance.Items)
         {
-            var item = new MenuItem
-            {
-                Header = theme.Label,
-                IsChecked = theme.Enabled && model.ThemeId == theme.Id,
-                IsEnabled = theme.Enabled,
-            };
-            if (theme.Enabled)
-            {
-                var id = theme.Id;
-                item.Click += (_, _) => model.SelectTheme(id);
-            }
+            var item = new MenuItem { Header = option.Title, IsChecked = model.AppearanceId == option.Id };
+            var id = option.Id;
+            item.Click += (_, _) => model.SelectAppearance(id);
             menu.Items.Add(item);
         }
         ShowMenu((Button)sender, menu);
@@ -905,20 +897,6 @@ internal sealed class HealthBrushConverter : IValueConverter
             _ => "T3Brush",
         };
         return Application.Current.TryFindResource(key) ?? Brushes.Gray;
-    }
-
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
-}
-
-/// <summary>Phase or service health → the static glow effect of the current theme (none in Raycast, or when off).</summary>
-internal sealed class GlowEffectConverter : IValueConverter
-{
-    public object? Convert(object value, Type targetType, object parameter, CultureInfo culture)
-    {
-        var key = parameter as string == "phase"
-            ? value is MarkState.Problem ? "GlowWarn" : value is MarkState.On ? "GlowAccent" : null
-            : value is ServiceHealth.Bad ? "GlowWarn" : value is ServiceHealth.Ok ? "GlowAccent" : null;
-        return key is null ? null : Application.Current.TryFindResource(key);
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();

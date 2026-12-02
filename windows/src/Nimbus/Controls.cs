@@ -471,47 +471,10 @@ internal sealed class KeyCaps : StackPanel
     private void Build()
     {
         Children.Clear();
-        if (Theme.IsRaycast)
-        {
-            // Raycast on Windows prints the shortcut as plain text ("Ctrl+F"), not as key badges
-            var plain = new TextBlock { Text = string.Join("+", (Keys ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-            if (OnAccent) plain.Foreground = Brushes.White;
-            else plain.SetResourceReference(TextBlock.ForegroundProperty, "T3Brush");
-            Children.Add(plain);
-            return;
-        }
-        foreach (var key in (Keys ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var text = new TextBlock
-            {
-                Text = key,
-                FontSize = 11,
-                FontWeight = FontWeights.Medium,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            var cap = new Border
-            {
-                MinWidth = 18,
-                Height = 18,
-                Padding = new Thickness(key.Length > 1 ? 4 : 0, 0, key.Length > 1 ? 4 : 0, 0),
-                CornerRadius = new CornerRadius(4),
-                BorderThickness = new Thickness(OnAccent ? 0 : 1),
-                Margin = new Thickness(Children.Count == 0 ? 0 : 3, 0, 0, 0),
-                Child = text,
-            };
-            if (OnAccent)
-            {
-                cap.Background = new SolidColorBrush(Color.FromArgb(0x2E, 0xFF, 0xFF, 0xFF));
-                text.Foreground = Brushes.White;
-            }
-            else
-            {
-                cap.SetResourceReference(Border.BackgroundProperty, "KbdBrush");
-                cap.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
-                text.SetResourceReference(TextBlock.ForegroundProperty, "T2Brush");
-            }
-            Children.Add(cap);
-        }
+        // Windows 11 prints the shortcut as plain text ("Ctrl+K"), not as key badges
+        var plain = new TextBlock { Text = string.Join("+", (Keys ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+        if (OnAccent) plain.SetResourceReference(TextBlock.ForegroundProperty, "OnAccentBrush");
+        else plain.SetResourceReference(TextBlock.ForegroundProperty, "T3Brush");
+        Children.Add(plain);
     }
 }
