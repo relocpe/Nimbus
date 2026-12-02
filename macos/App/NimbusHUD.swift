@@ -1043,6 +1043,8 @@ struct Tag: View {
         Text(text)
             .font(.system(size: 10.5, weight: .medium))
             .foregroundStyle(accent ? NB.accent : NB.t2)
+            .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, 6)
             .padding(.vertical, 1)
             .background(accent ? NB.accentSoft : NB.sel, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
