@@ -195,7 +195,7 @@ final class HUDModel: ObservableObject {
     var requestClose: () -> Void = {}
 
     var ipsetTitle: String {
-        SegmentOption.presets.first { $0.id == ipsetMode }?.title ?? SegmentOption.presets[0].title
+        SegmentOption.presets.first { $0.id == ipsetMode }?.title ?? "Только списки"
     }
 
     var statusTitle: String { running ? "Включён" : "Выключен" }
@@ -1093,9 +1093,9 @@ struct SegmentOption: Identifiable {
     let title: String
 
     static let presets = [
-        SegmentOption(id: "none", title: "Только домены"),
         SegmentOption(id: "loaded", title: "Стандартные"),
         SegmentOption(id: "any", title: "Все"),
+        SegmentOption(id: "none", title: "Только списки"),
     ]
 }
 
