@@ -60,7 +60,6 @@ enum NB {
     static let panelHeight: CGFloat = 432
     static let radius: CGFloat = 16
     static let rowHeight: CGFloat = 32
-    static let headerHeight: CGFloat = 44
     static let footerHeight: CGFloat = 40
 
     static let body = Font.system(size: 13)

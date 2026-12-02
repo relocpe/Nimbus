@@ -953,44 +953,38 @@ struct ActionsFooterButton: View {
     }
 }
 
-/// "‹ Nimbus / Title" header used by every sub page.
+/// "← Title" header used by every sub page.
 struct SubHeader<Trailing: View>: View {
     @ObservedObject var model: HUDModel
     let title: String
     @ViewBuilder let trailing: () -> Trailing
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Button {
-                    withAnimation(Motion.smooth) { model.goBack() }
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(NB.t2)
-                            .frame(width: 16, height: 16)
-                        Text("Nimbus").foregroundStyle(NB.t3)
-                        Text("/").foregroundStyle(NB.t3)
-                    }
-                    .contentShape(Rectangle())
+        HStack(spacing: 8) {
+            Button {
+                withAnimation(Motion.smooth) { model.goBack() }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.left")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(NB.t1)
+                        .frame(width: 16, height: 16)
+                    Text(title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(NB.t1)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                 }
-                .buttonStyle(.plain)
-                .help("Назад (esc)")
-                Text(title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(NB.t1)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer(minLength: 8)
-                trailing()
+                .contentShape(Rectangle())
             }
-            .font(NB.body)
-            .padding(.leading, 14)
-            .padding(.trailing, 12)
-            .frame(height: NB.headerHeight - 1)
-            Hairline()
+            .buttonStyle(.plain)
+            .help("Назад (esc)")
+            Spacer(minLength: 8)
+            trailing()
         }
+        .frame(height: 24)
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
     }
 }
 
@@ -1162,40 +1156,6 @@ struct Segmented: View {
         .padding(2)
         .background(NB.kbd, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(NB.line, lineWidth: 1))
-    }
-}
-
-/// A row that opens a native menu: the visible chrome is ours, the hit target is an invisible Menu on top.
-struct MenuRow<Items: View>: View {
-    let icon: String
-    let title: String
-    let value: String
-    var enabled = true
-    @ViewBuilder let items: () -> Items
-
-    var body: some View {
-        RowChrome {
-            RowIcon(name: icon)
-            Text(title)
-            Spacer(minLength: 8)
-            Text(value)
-                .font(NB.body)
-                .foregroundStyle(NB.t2)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Image(systemName: "chevron.up.chevron.down")
-                .font(.system(size: 9.5, weight: .semibold))
-                .foregroundStyle(NB.t3)
-        }
-        .overlay {
-            Menu { items() } label: { Color.clear }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .opacity(0.02)
-                .padding(.horizontal, 6)
-                .disabled(!enabled)
-        }
-        .opacity(enabled ? 1 : 0.5)
     }
 }
 
@@ -1679,116 +1639,152 @@ struct StrategyMenu: View {
 struct SettingsPage: View {
     @ObservedObject var model: HUDModel
 
+    private var appearanceOptions: [SegmentOption] {
+        PanelAppearance.allCases.map { SegmentOption(id: $0.rawValue, title: $0.title) }
+    }
+
+    private var vpnLine: String {
+        if model.hasVpnWarning { return model.vpnWarning }
+        return model.vpnNote.isEmpty ? "VPN не обнаружен" : model.vpnNote
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            SubHeader(model: model, title: "Настройки")
-            PageScroll {
-                VStack(spacing: 0) {
-                    SectionLabel(title: "Обход")
-                    MenuRow(icon: "square.stack.3d.up", title: "Адреса обхода", value: model.ipsetTitle, enabled: !model.busy) {
-                        ForEach(SegmentOption.presets) { option in
-                            Button {
-                                model.selectIPSet(option.id)
-                            } label: {
-                                if model.ipsetMode == option.id {
-                                    Label(option.title, systemImage: "checkmark")
-                                } else {
-                                    Text(option.title)
-                                }
-                            }
-                        }
-                    }
-                    if model.ipsetMode == "any" {
-                        Text("Могут перестать открываться банки и Госуслуги")
-                            .font(.system(size: 11))
-                            .foregroundStyle(NB.t3)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.leading, 42)
-                            .padding(.trailing, 16)
-                            .padding(.bottom, 4)
-                    }
-                    SwitchRow(icon: "pause", title: "Автопауза при VPN", isOn: model.autoPauseVpn, action: model.toggleAutoPause)
-                    RowChrome {
-                        RowIcon(name: "point.3.connected.trianglepath.dotted", color: model.hasVpnWarning ? NB.warn : NB.t2)
-                        Text("VPN")
-                        Spacer(minLength: 8)
-                        Text(model.hasVpnWarning ? model.vpnWarning : (model.vpnNote.isEmpty ? "не обнаружен" : model.vpnNote))
-                            .foregroundStyle(model.hasVpnWarning ? NB.warn : NB.t2)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                    .help(model.hasVpnWarning ? model.vpnWarning : model.vpnNote)
-                    Text("Не трогать адреса")
-                        .font(NB.small)
-                        .foregroundStyle(NB.t2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
-                        .padding(.top, 6)
-                        .padding(.bottom, 4)
-                    PanelInput(placeholder: "IP или сеть через запятую", text: $model.leaveAlone, icon: "eye.slash", onSubmit: model.commitLeaveAlone)
-                        .help("Например 203.0.113.7, 203.0.113.0/24")
-                        .padding(.horizontal, 10)
-                        .padding(.bottom, 4)
-
-                    SectionLabel(title: "Приложение")
-                    SwitchRow(icon: "rectangle.portrait.and.arrow.right", title: "Открывать при входе", isOn: model.loginEnabled, action: model.toggleLogin)
-                    MenuRow(icon: "circle.lefthalf.filled", title: "Оформление", value: model.appearance.title) {
-                        ForEach(PanelAppearance.allCases, id: \.self) { option in
-                            Button {
-                                model.selectAppearance(option)
-                            } label: {
-                                if model.appearance == option {
-                                    Label(option.title, systemImage: "checkmark")
-                                } else {
-                                    Text(option.title)
-                                }
-                            }
-                        }
-                    }
-                    if model.canInstallUpdate || model.updating {
-                        ActionRow(icon: "arrow.down.to.line", title: model.updating ? "Установка…" : model.versionTitle,
-                                  enabled: model.canInstallUpdate && !model.updating, action: model.installUpdate) {
-                            if model.updating { ArcSpinner() } else { Tag(text: "новое", accent: true) }
-                        }
-                    } else {
-                        RowChrome {
-                            RowIcon(name: "info.circle")
-                            Text("Версия")
-                            Spacer(minLength: 8)
-                            Text(model.appVersion.isEmpty ? model.versionTitle : model.appVersion).foregroundStyle(NB.t2).monospacedDigit()
-                        }
-                    }
-                    ActionRow(icon: "arrow.up.right", title: "GitHub", action: model.openGitHub)
-                }
-                .padding(.bottom, 6)
+            SubHeader(model: model, title: "Настройки") {
+                if !model.appVersion.isEmpty { CapLabel("v" + model.appVersion, kerning: 1.1) }
             }
-            PanelFooter {
-                Button(action: model.quit) {
-                    Text("Выйти из Nimbus").font(NB.small).foregroundStyle(NB.t2).contentShape(Rectangle())
+            PageScroll {
+                VStack(alignment: .leading, spacing: 12) {
+                    CapLabel("Обход").padding(.top, 4).reveal(0)
+                    VStack(spacing: 0) {
+                        SettingsRow(stacked: true) {
+                            Text("Адреса обхода")
+                            ChipPicker(options: SegmentOption.presets, selection: model.ipsetMode, enabled: !model.busy, select: model.selectIPSet)
+                            if model.ipsetMode == "any" {
+                                Text("Могут перестать открываться банки и Госуслуги")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(NB.t2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        Hairline()
+                        SettingsRow {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Автопауза при VPN")
+                                Text(vpnLine)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(model.hasVpnWarning ? NB.warn : NB.t2)
+                                    .lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .help(vpnLine)
+                            Spacer(minLength: 8)
+                            NimbusSwitch(isOn: model.autoPauseVpn, action: model.toggleAutoPause)
+                        }
+                        Hairline()
+                        SettingsRow {
+                            Text("Не трогать").fixedSize()
+                            CapsuleField(placeholder: "IP или сеть через запятую", text: $model.leaveAlone, onSubmit: model.commitLeaveAlone)
+                                .help("Например 203.0.113.7, 203.0.113.0/24")
+                        }
+                    }
+                    .reveal(1)
+                    CapLabel("Приложение").padding(.top, 4).reveal(2)
+                    VStack(spacing: 0) {
+                        SettingsRow {
+                            Text("Открывать при входе")
+                            Spacer(minLength: 8)
+                            NimbusSwitch(isOn: model.loginEnabled, action: model.toggleLogin)
+                        }
+                        Hairline()
+                        SettingsRow(stacked: true) {
+                            Text("Оформление")
+                            ChipPicker(options: appearanceOptions, selection: model.appearance.rawValue) { id in
+                                if let option = PanelAppearance(rawValue: id) { model.selectAppearance(option) }
+                            }
+                        }
+                        if model.canInstallUpdate || model.updating {
+                            Hairline()
+                            Button(action: model.installUpdate) {
+                                SettingsRow {
+                                    Text(model.updating ? "Установка обновления…" : model.versionTitle).lineLimit(1)
+                                    Spacer(minLength: 8)
+                                    if model.updating { ArcSpinner() } else { Tag(text: "новое", accent: true) }
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!model.canInstallUpdate || model.updating)
+                        }
+                        Hairline()
+                        SettingsRow {
+                            Button(action: model.openGitHub) {
+                                HStack(spacing: 8) {
+                                    Text("GitHub")
+                                    Spacer(minLength: 8)
+                                    Image(systemName: "arrow.up.right").font(.system(size: 12, weight: .medium))
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            Spacer().frame(width: 16)
+                            Button(action: model.quit) {
+                                HStack(spacing: 6) {
+                                    Text("Выйти из Nimbus").foregroundStyle(NB.t2)
+                                    KeyHint(text: "⌘Q")
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .help("Выйти из Nimbus (⌘Q)")
+                        }
+                    }
+                    .reveal(3)
                 }
-                .buttonStyle(.plain)
-                .help("Выйти из Nimbus (⌘Q)")
-            } trailing: {
-                ActionsFooterButton(model: model)
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 16)
             }
         }
     }
 }
 
-struct SwitchRow: View {
-    let icon: String
-    let title: String
-    let isOn: Bool
-    let action: () -> Void
+/// Settings line: 44 pt or taller, 13 pt text; `stacked` puts the control under the title.
+struct SettingsRow<Content: View>: View {
+    var stacked = false
+    @ViewBuilder let content: () -> Content
 
     var body: some View {
-        Button(action: action) {
-            RowIcon(name: icon)
-            Text(title)
-            Spacer(minLength: 8)
-            NimbusSwitch(isOn: isOn, action: action)
+        Group {
+            if stacked {
+                VStack(alignment: .leading, spacing: 8) { content() }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: 12) { content() }
+            }
         }
-        .buttonStyle(RowButtonStyle())
+        .font(.system(size: 13))
+        .foregroundStyle(NB.t1)
+        .padding(.vertical, 6)
+        .frame(minHeight: 44)
+    }
+}
+
+/// 32 pt outlined capsule text field.
+struct CapsuleField: View {
+    let placeholder: String
+    @Binding var text: String
+    var onSubmit: () -> Void = {}
+
+    var body: some View {
+        TextField("", text: $text, prompt: Text(placeholder).foregroundColor(NB.t3))
+            .textFieldStyle(.plain)
+            .font(.system(size: 12))
+            .foregroundStyle(NB.t1)
+            .onSubmit(onSubmit)
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .overlay(Capsule().strokeBorder(NB.line, lineWidth: 1.5))
     }
 }
 
