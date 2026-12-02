@@ -325,7 +325,7 @@
         <!-- 32 px bordered input -->
         <Style x:Key="InputBox" TargetType="Border">
             <Setter Property="Height" Value="32" />
-            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="CornerRadius" Value="4" />
             <Setter Property="Padding" Value="10,0" />
             <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource Line2Brush}" />
@@ -477,15 +477,15 @@
             <Setter Property="CornerRadius" Value="8" />
         </Style>
         <Style x:Key="SetCard" TargetType="Border" BasedOn="{StaticResource WCard}">
-            <Setter Property="MinHeight" Value="56" />
-            <Setter Property="Padding" Value="16,10,12,10" />
-            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="MinHeight" Value="48" />
+            <Setter Property="Padding" Value="16,6,8,6" />
+            <Setter Property="Margin" Value="0,0,0,6" />
         </Style>
         <Style x:Key="GroupLabel" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource T2Brush}" />
-            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="Margin" Value="0,0,0,6" />
         </Style>
         <Style x:Key="ServiceValue" TargetType="TextBlock">
             <Setter Property="FontSize" Value="13" />
@@ -878,7 +878,7 @@
 
                     <!-- ===== Настройки: r12 A «Сигнал», Windows 11 (r12/png/A-win-dark-settings-on.png) ===== -->
                     <DockPanel x:Name="SettingsPage" Visibility="{Binding IsSettings, Converter={StaticResource Vis}}">
-                        <DockPanel DockPanel.Dock="Top" Height="56" Margin="16,8,16,0" LastChildFill="False">
+                        <DockPanel DockPanel.Dock="Top" Height="48" Margin="16,4,16,0" LastChildFill="False">
                             <Button DockPanel.Dock="Left" Style="{StaticResource Plain}" Click="Back_Click" ToolTip="Назад (Esc)" VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE72B;" FontFamily="{StaticResource IconFont}" FontSize="14" Width="16" VerticalAlignment="Center" />
@@ -899,7 +899,7 @@
                             </DockPanel>
                         </Border>
                         <ScrollViewer Style="{StaticResource PageScroll}">
-                        <StackPanel x:Name="SettingsRows" Margin="16,4,16,12">
+                        <StackPanel x:Name="SettingsRows" Margin="16,0,16,8">
                             <TextBlock Text="Обход" Style="{StaticResource GroupLabel}" />
                             <Border Style="{StaticResource SetCard}">
                                 <DockPanel>
@@ -943,18 +943,18 @@
                                 </DockPanel>
                             </Border>
                             <Border Style="{StaticResource SetCard}">
-                                <StackPanel>
-                                    <TextBlock Text="Не трогать адреса" FontSize="14" />
-                                    <Border Style="{StaticResource InputBox}" Margin="0,8,0,0">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Text="Не трогать" FontSize="14" VerticalAlignment="Center" Margin="0,0,12,0" ToolTip="Не трогать адреса: IP или сеть через запятую" />
+                                    <Border Style="{StaticResource InputBox}">
                                         <Grid>
                                             <TextBlock Text="IP или сеть через запятую" Style="{StaticResource Placeholder}" Visibility="{Binding Text, ElementName=LeaveAloneBox, Converter={StaticResource EmptyVis}}" />
                                             <TextBox x:Name="LeaveAloneBox" Style="{StaticResource Field}" Typography.NumeralAlignment="Tabular" FontSize="12.5" ToolTip="IP или сеть через запятую, например 203.0.113.7, 203.0.113.0/24" Text="{Binding LeaveAlone, UpdateSourceTrigger=LostFocus}" KeyDown="LeaveAlone_KeyDown" />
                                         </Grid>
                                     </Border>
-                                </StackPanel>
+                                </DockPanel>
                             </Border>
 
-                            <TextBlock Text="Приложение" Style="{StaticResource GroupLabel}" Margin="0,8,0,8" />
+                            <TextBlock Text="Приложение" Style="{StaticResource GroupLabel}" Margin="0,6,0,6" />
                             <Border Style="{StaticResource SetCard}">
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding LoginEnabled}" Click="ToggleLogin_Click" />
