@@ -447,6 +447,10 @@ internal sealed class HudModel : INotifyPropertyChanged
     public bool ShowUpdateRow => canInstallUpdate || updating;
     public string UpdateRowTitle => updating ? "Установка…" : versionTitle;
     public bool UpdateRowEnabled => canInstallUpdate && !updating;
+    /// <summary>Settings footer (r12): «Nimbus 1.7.1».</summary>
+    public string NimbusVersion => "Nimbus " + (appVersion.Length > 0 ? appVersion : Updater.CurrentVersion);
+    public string AutoPauseLabel => autoPauseVpn ? "Вкл." : "Откл.";
+    public string LoginLabel => loginEnabled ? "Вкл." : "Откл.";
     public string FooterVersion => canInstallUpdate ? "Доступно обновление" : versionTitle;
     public string LogsText => logs.Length == 0 ? "Логов пока нет" : logs;
     public bool HasLogs => logs.Length > 0;
@@ -512,7 +516,7 @@ internal sealed class HudModel : INotifyPropertyChanged
         nameof(Phase), nameof(SwitchOn), nameof(SwitchLabel), nameof(DiscordShape), nameof(YouTubeShape), nameof(DiscordText), nameof(YouTubeText), nameof(DiscordMeasured), nameof(YouTubeMeasured), nameof(FooterShape), nameof(SinceText), nameof(IsProblem), nameof(IsOff), nameof(HeroTitle), nameof(HeroSubtitle), nameof(ToggleDetail), nameof(StrategyHint), nameof(AutoTitle), nameof(DiscordMeter), nameof(YouTubeMeter), nameof(UptimeText),
         nameof(LatencySummary), nameof(ChartSamples), nameof(ProbeSince), nameof(LatencyMeta), nameof(DiscordBad), nameof(YouTubeBad), nameof(DiscordValue), nameof(YouTubeValue), nameof(DiscordOk), nameof(YouTubeOk),
         nameof(NetworkLabel), nameof(VpnLabel), nameof(FooterStatusText), nameof(FooterStatusBrush), nameof(FooterPulsing), nameof(ShowFindFooter),
-        nameof(FooterVersionLine), nameof(StrategyCountText), nameof(ListsCountText), nameof(DiagnosticsHaveFail), nameof(DiagnosticsHaveWarn),
+        nameof(FooterVersionLine), nameof(NimbusVersion), nameof(AutoPauseLabel), nameof(LoginLabel), nameof(StrategyCountText), nameof(ListsCountText), nameof(DiagnosticsHaveFail), nameof(DiagnosticsHaveWarn),
         nameof(VisibleLogRows), nameof(LogCountText), nameof(LogsEmpty), nameof(LogsEmptyText), nameof(ShowLogHint), nameof(ListsTotalText),
         nameof(UserEntriesCountText), nameof(EditorDirty), nameof(EditorHeader), nameof(CanSave), nameof(OkCountText), nameof(WarnCountText),
         nameof(FailCountText), nameof(DiagnosticsElapsedText), nameof(ShowSkeleton), nameof(NotDiagnosticsRunning), nameof(FilteredPalette), nameof(PaletteEmpty),
