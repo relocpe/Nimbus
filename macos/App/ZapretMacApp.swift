@@ -337,6 +337,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func updateStatusGlyph() {
+        if hudModel.phase != .problem {
+            hudModel.update(\.problemSince, nil)
+        } else if hudModel.problemSince == nil {
+            hudModel.problemSince = Date()
+        }
         let background = !hudModel.busy && !hudModel.testing && hudModel.switchIntent == nil
         statusMark?.set(hudModel.phase, debounceChecking: background)
         statusItem?.button?.toolTip = "Nimbus — " + hudModel.heroTitle.lowercased()
