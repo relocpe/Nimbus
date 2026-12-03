@@ -1,13 +1,12 @@
 using System;
 using System.Windows;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
 using Microsoft.Win32;
 using Nimbus.Core;
 
 namespace Nimbus;
 
-/// <summary>Panel colors: near-black hairline panel, three text levels, one indigo accent (mirror of NB in NimbusDesign.swift).</summary>
+/// <summary>Panel colors of r12 «Сигнал» and the system theme flags.</summary>
 internal static class Theme
 {
     public static bool AppsUseLightTheme => ReadDword("AppsUseLightTheme", 1) != 0;
@@ -35,107 +34,71 @@ internal static class Theme
     private static Color Hex(uint rgb, double alpha = 1) =>
         Color.FromArgb((byte)Math.Round(alpha * 255), (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 
-    /// <summary>Id of the theme the resources were last filled for, see <see cref="PanelThemes"/>.</summary>
-    public static string Current { get; private set; } = PanelThemes.Default;
-
     /// <summary>Raised after the resources were refilled, for controls that build their look in code.</summary>
     public static event Action? Changed;
 
-    public static bool IsRaycast => Current == PanelThemes.Raycast;
+    /// <summary>Whether the resources were last filled for the light variant.</summary>
+    public static bool IsLight { get; private set; }
 
-    public static double PanelRadius => PanelThemes.PanelRadius(Current);
+    /// <summary>Panel corner radius (Windows 11 flyout) in DIPs.</summary>
+    public const double PanelRadius = 8;
 
-    /// <summary>Fills the shared brush keys for the theme and the light/dark variant. Swapping values in place re-skins every DynamicResource.</summary>
-    public static void Apply(ResourceDictionary resources, bool? forceLight = null, string? themeId = null)
+    /// <summary>
+    /// r12 A «Сигнал», Windows 11 variant (r12/src/tokens.js, A.win): monochrome greys and one brand red, amber for a
+    /// failure. Fills the shared brush keys; swapping values in place re-skins every DynamicResource.
+    /// </summary>
+    public static void Apply(ResourceDictionary resources, bool light)
     {
-        var light = forceLight ?? AppsUseLightTheme;
-        Current = PanelThemes.Normalize(themeId ?? Current);
-        if (Current == PanelThemes.Raycast) ApplyRaycast(resources, light);
-        else ApplyMinimalGlow(resources, light);
-        resources["PanelCornerRadius"] = new CornerRadius(PanelRadius);
-        resources["IsRaycast"] = Current == PanelThemes.Raycast;
-        Changed?.Invoke();
-        resources["RowCornerRadius"] = new CornerRadius(PanelThemes.RowRadius(Current));
-        resources["IsLightTheme"] = light;
-    }
-
-    /// <summary>Minimal Glow (3-minimal-glow/main.html): flat graphite, one teal accent, hairlines.</summary>
-    private static void ApplyMinimalGlow(ResourceDictionary resources, bool light)
-    {
+        IsLight = light;
         uint ink = light ? 0x000000u : 0xFFFFFFu;
-        Set(resources, "PanelBrush", light ? Hex(0xFBFBFB, 0.96) : Hex(0x0E0E0F, 0.94));
-        // WPF has no behind-window blur for a layered window: the solid tone sits under the tinted panel
-        Set(resources, "PanelBaseBrush", light ? Hex(0xFBFBFB) : Hex(0x0E0E0F));
-        Set(resources, "SolidBrush", light ? Hex(0xFBFBFB) : Hex(0x0E0E0F));
-        Set(resources, "RaisedBrush", light ? Hex(0xF1F1F2) : Hex(0x171718));
-        Set(resources, "LineBrush", Hex(ink, light ? 0.10 : 0.09));
-        Set(resources, "Line2Brush", Hex(ink, light ? 0.14 : 0.14));
-        Set(resources, "HoverBrush", Hex(ink, light ? 0.035 : 0.045));
-        Set(resources, "SelBrush", light ? Hex(0xE4E4E6) : Hex(0x242426));
-        Set(resources, "KbdBrush", light ? Hex(0xEDEDEF) : Hex(0x1F1F21));
-        Set(resources, "T1Brush", light ? Hex(0x101012) : Hex(0xEDEDEE));
-        Set(resources, "T2Brush", light ? Hex(0x55555B) : Hex(0xA3A3A8));
-        Set(resources, "T3Brush", light ? Hex(0x62626A) : Hex(0x8C8C92));
-        Set(resources, "AccentBrush", light ? Hex(0x0A7C8C) : Hex(0x37C8D8));
-        Set(resources, "AccentSoftBrush", light ? Hex(0x0A7C8C, 0.12) : Hex(0x37C8D8, 0.14));
-        // accent text sits on accent-soft fills too («Подобрать» in a problem): darker teal keeps it at AA
-        Set(resources, "AccentTextBrush", light ? Hex(0x066A78) : Hex(0x9BE6F0));
-        // r10 contrast: light amber and red were 3.1 and 3.4 on the panel, now ≥ 5.4
-        Set(resources, "WarnBrush", light ? Hex(0x8A5300) : Hex(0xE2A33E));
-        Set(resources, "ErrBrush", light ? Hex(0xC42B1C) : Hex(0xFF453A));
-        Set(resources, "ErrSoftBrush", light ? Hex(0xC42B1C, 0.08) : Hex(0xFF453A, 0.10));
-        Set(resources, "ScrimBrush", light ? Hex(0xFBFBFB, 0.55) : Hex(0x040506, 0.55));
+        // «Сигнал» spec (signal-spec/tokens.json): solid hex, so contrast doesn't depend on what's underneath
+        var bg = light ? Hex(0xF5F5F3) : Hex(0x121212);
+        var card = light ? Hex(0xEBEBE9) : Hex(0x1E1E1E);
+        var border = light ? Hex(0xDEDEDB) : Hex(0x2C2C2C);
+        var control = light ? Hex(0x7A7A76) : Hex(0x767676);
+        Set(resources, "PanelBrush", bg);
+        Set(resources, "PanelBaseBrush", bg);
+        Set(resources, "SolidBrush", bg);
+        Set(resources, "CardBrush", card);
+        Set(resources, "RaisedBrush", card);
+        Set(resources, "BorderBrush", border);
+        Set(resources, "DividerBrush", light ? Hex(0xE0E0DD) : Hex(0x2A2A2A));
+        Set(resources, "ControlBrush", control);
+        // kept for focus rings and field outlines only; card and button strokes use BorderBrush
+        Set(resources, "LineBrush", border);
+        Set(resources, "Line2Brush", light ? Hex(0xE0E0DD) : Hex(0x2A2A2A));
+        Set(resources, "HoverBrush", light ? Hex(0xE3E3E1) : Hex(0x262626));
+        Set(resources, "SelBrush", border);
+        Set(resources, "KbdBrush", card);
+        Set(resources, "T1Brush", light ? Hex(0x0D0D0D) : Hex(0xF2F2F2));
+        Set(resources, "T2Brush", light ? Hex(0x52524F) : Hex(0xADADAD));
+        Set(resources, "T3Brush", light ? Hex(0x696965) : Hex(0x8F8F8F));
+        Set(resources, "AccentBrush", light ? Hex(0xD3101E) : Hex(0xFF3B2F));
+        // fills behind text (the red «Подобрать», primary buttons) use a deeper red: white text stays ≥ 5.4:1
+        Set(resources, "AccentFillBrush", light ? Hex(0xD3101E) : Hex(0xC42B1C));
+        Set(resources, "OnAccentBrush", Colors.White);
+        Set(resources, "AccentSoftBrush", light ? Hex(0xD3101E, 0.10) : Hex(0xFF3B2F, 0.14));
+        Set(resources, "AccentTextBrush", light ? Hex(0xD3101E) : Hex(0xFF3B2F));
+        // a failure is amber ▲, not red: red is the brand («обход работает»)
+        Set(resources, "WarnBrush", light ? Hex(0x8A5300) : Hex(0xFFB340));
+        Set(resources, "ErrBrush", light ? Hex(0xC42B1C) : Hex(0xFF6A5E));
+        Set(resources, "ErrSoftBrush", light ? Hex(0xC42B1C, 0.08) : Hex(0xFF6A5E, 0.10));
+        Set(resources, "ScrimBrush", light ? Hex(0xF5F5F3, 0.60) : Hex(0x121212, 0.60));
         Set(resources, "KnobBrush", Colors.White);
-        resources["ShadowOpacity"] = light ? 0.20 : 0.50;
-        // switch (r10): off = solid grey track (≥ 3:1 on the panel) with a white knob; on = accent track and a dark knob
-        Set(resources, "SwitchOffTrackBrush", light ? Hex(0x8E8E93) : Hex(0x65656B));
-        Set(resources, "SwitchOffRingBrush", light ? Hex(0x8E8E93) : Hex(0x65656B));
-        Set(resources, "SwitchOffKnobBrush", Colors.White);
-        Set(resources, "SwitchOnKnobBrush", light ? Colors.White : Hex(0x04161A));
-        // glow: static drop shadows on small elements only (status dot, switch, meter bars, active row edge)
-        resources["GlowAccent"] = Glow(light ? Hex(0x0A7C8C) : Hex(0x37C8D8), light ? 5 : 9, light ? 0.32 : 0.70, light ? 1 : 0);
-        resources["GlowWarn"] = Glow(light ? Hex(0x8A5300) : Hex(0xE2A33E), light ? 5 : 9, light ? 0.32 : 0.70, light ? 1 : 0);
-    }
-
-    /// <summary>Raycast, Windows variant (1-raycast-full/panel.html, .win): Fluent greys, system blue accent, 8 px corners.</summary>
-    private static void ApplyRaycast(ResourceDictionary resources, bool light)
-    {
-        Set(resources, "PanelBrush", light ? Hex(0xF9F9F9, 0.90) : Hex(0x2C2C2C, 0.92));
-        Set(resources, "PanelBaseBrush", light ? Hex(0xF3F3F3) : Hex(0x2C2C2C));
-        Set(resources, "SolidBrush", light ? Hex(0xF9F9F9) : Hex(0x2C2C2C));
-        Set(resources, "RaisedBrush", light ? Hex(0xFFFFFF) : Hex(0x323232));
-        Set(resources, "LineBrush", light ? Hex(0xE8E8E8) : Hex(0x393939));
-        Set(resources, "Line2Brush", light ? Hex(0xDCDCDC) : Hex(0x3D3D3D));
-        Set(resources, "HoverBrush", light ? Hex(0xF0F0F0) : Hex(0x353535));
-        Set(resources, "SelBrush", light ? Hex(0xE9E9E9) : Hex(0x3B3B3B));
-        Set(resources, "KbdBrush", light ? Hex(0xF0F0F0) : Hex(0x3E3E3E));
-        Set(resources, "T1Brush", light ? Hex(0x1A1A1A) : Hex(0xFFFFFF));
-        Set(resources, "T2Brush", light ? Hex(0x5D5D5D) : Hex(0xC5C5C5));
-        Set(resources, "T3Brush", light ? Hex(0x616161) : Hex(0xABABAB));
-        Set(resources, "AccentBrush", light ? Hex(0x005FB8) : Hex(0x60CDFF));
-        Set(resources, "AccentSoftBrush", light ? Hex(0xE3EEFA) : Hex(0x1D3546));
-        Set(resources, "AccentTextBrush", light ? Hex(0x003E92) : Hex(0x99E0FF));
-        Set(resources, "WarnBrush", light ? Hex(0x9D5D00) : Hex(0xFCE100));
-        Set(resources, "ErrBrush", light ? Hex(0xC42B1C) : Hex(0xFF99A4));
-        Set(resources, "ErrSoftBrush", light ? Hex(0xC42B1C, 0.08) : Hex(0xFF99A4, 0.12));
-        Set(resources, "ScrimBrush", light ? Hex(0xF9F9F9, 0.60) : Hex(0x1C1C1C, 0.60));
-        Set(resources, "KnobBrush", Colors.White);
-        resources["ShadowOpacity"] = light ? 0.14 : 0.45;
-        // WinUI toggle: off = outlined ring with a grey knob; on = accent track and a knob in the on-accent colour
+        // dotted N: the «off» mark is t1 at 30 %
+        Set(resources, "DotOffBrush", light ? Hex(0x0D0D0D, 0.30) : Hex(0xF2F2F2, 0.30));
+        Set(resources, "RingBrush", light ? Hex(0x696965) : Hex(0x8F8F8F));
+        resources["ShadowOpacity"] = light ? 0.18 : 0.45;
+        // Fluent toggle: off = 1 px control outline with a 12 px control knob; on = red track and a 14 px white knob
         Set(resources, "SwitchOffTrackBrush", Colors.Transparent);
-        Set(resources, "SwitchOffRingBrush", light ? Hex(0x7A7A7A) : Hex(0xA0A0A0));
-        Set(resources, "SwitchOffKnobBrush", light ? Hex(0x7A7A7A) : Hex(0xA0A0A0));
-        Set(resources, "SwitchOnKnobBrush", light ? Colors.White : Colors.Black);
-        // no glow in Raycast
-        resources["GlowAccent"] = null;
-        resources["GlowWarn"] = null;
-    }
-
-    private static DropShadowEffect Glow(Color color, double blur, double opacity, double depth)
-    {
-        var effect = new DropShadowEffect { Color = color, BlurRadius = blur, ShadowDepth = depth, Direction = 270, Opacity = opacity, RenderingBias = RenderingBias.Performance };
-        effect.Freeze();
-        return effect;
+        Set(resources, "SwitchOffRingBrush", control);
+        Set(resources, "SwitchOffKnobBrush", control);
+        Set(resources, "SwitchOnKnobBrush", Colors.White);
+        _ = ink;
+        resources["PanelCornerRadius"] = new CornerRadius(PanelRadius);
+        resources["RowCornerRadius"] = new CornerRadius(4);
+        resources["IsLightTheme"] = light;
+        Changed?.Invoke();
     }
 
     private static void Set(ResourceDictionary resources, string key, Color color)

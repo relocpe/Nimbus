@@ -22,8 +22,16 @@ internal partial class HudWindow : Window
 {
     private const double ShadowMargin = 18;
     private const double EdgeGap = 12;
-    /// <summary>One panel height on every page (r10, same as the Mac HUD); the middle of each page scrolls.</summary>
-    public const double PanelHeight = 440;
+    /// <summary>
+    /// The main page hugs its content up to <see cref="MaxPanelHeight"/> and scrolls under its header beyond that
+    /// (signal-spec §3); the other pages keep one steady height, as on the Mac.
+    /// </summary>
+    public const double PageHeight = 447, MaxPanelHeight = 520;
+    public const double PanelHeight = PageHeight;
+    /// <summary>Main header block above the scrolling rows: 16 top + 24 header + 12 gap.</summary>
+    private const double MainHeaderBlock = 16 + 24 + 12;
+    private double workLimit = double.PositiveInfinity;
+    private bool presented;
     private const double DefaultTaskbarThickness = 48;
     // fixed chrome of the Logs and Editor pages (header 43 + 1, footer 40, Logs filter row 32 + 16)
     private const double LogsChrome = 132, EditorChrome = 84, MinPageBody = 120;
@@ -39,9 +47,11 @@ internal partial class HudWindow : Window
     {
         this.model = model;
         InitializeComponent();
-        Height = PanelHeight + 2 * ShadowMargin;
-        Root.Height = PanelHeight;
+        Height = PageHeight + 2 * ShadowMargin;
+        Root.Height = PageHeight;
         FitPages();
+        Loaded += (_, _) => FitHeight();
+        MainRows.SizeChanged += (_, _) => Refit();
         AllowsTransparency = !Backdrop.UseComposition;
         if (!AllowsTransparency) SourceInitialized += (_, _) => Backdrop.Apply(this);
         DataContext = model;
@@ -146,6 +156,8 @@ internal partial class HudWindow : Window
     {
         hiding = false;
         var wasVisible = IsVisible;
+        presented = true;
+        if (!wasVisible) DotMarkView.OpenEpoch++;
         if (!wasVisible)
         {
             Root.Opacity = 0;
@@ -172,6 +184,7 @@ internal partial class HudWindow : Window
         StopAmbient();
         if (!IsVisible || hiding) return;
         hiding = true;
+        presented = false;
         hiddenAt = DateTime.UtcNow;
         ticker.Stop();
         model.PaletteOpen = false;
@@ -227,10 +240,8 @@ internal partial class HudWindow : Window
             bar?.Edge, bar?.AutoHide ?? false, bar?.Thickness ?? 0, (int)Math.Round(DefaultTaskbarThickness * scaleY));
         taskbarEdge = edge;
         Root.VerticalAlignment = edge == ScreenEdge.Top ? VerticalAlignment.Top : VerticalAlignment.Bottom;
-        var fit = Math.Max(200, Math.Min(PanelHeight + 2 * ShadowMargin, work.Height / scaleY - 2 * EdgeGap + 2 * ShadowMargin));
-        if (Math.Abs(Height - fit) > 0.5) Height = fit;
-        Root.Height = fit - 2 * ShadowMargin;
-        FitPages();
+        workLimit = work.Height / scaleY - 2 * EdgeGap;
+        FitHeight();
         var width = ActualWidth > 0 ? ActualWidth : Width;
         var height = Height;
         var inset = EdgeGap - ShadowMargin;
@@ -253,6 +264,31 @@ internal partial class HudWindow : Window
         var room = Root.Height - NoticeBanner.ActualHeight;
         LogsPane.Height = Math.Max(MinPageBody, room - LogsChrome);
         EditorRows.Height = Math.Max(MinPageBody, room - EditorChrome);
+    }
+
+    /// <summary>Panel height for the page shown now: the main page by its content (≤ 520), the others 447.</summary>
+    private double WantedHeight()
+    {
+        if (model.Page != HudPage.Main) return PageHeight;
+        MainRows.Measure(new Size(Root.Width > 0 ? Root.Width : 300, double.PositiveInfinity));
+        var banner = NoticeBanner.IsVisible ? NoticeBanner.ActualHeight : 0;
+        return Math.Min(MaxPanelHeight, MainHeaderBlock + MainRows.DesiredSize.Height + banner);
+    }
+
+    private void FitHeight()
+    {
+        var h = Math.Max(200 - 2 * ShadowMargin, Math.Min(WantedHeight(), workLimit));
+        if (Math.Abs(Root.Height - h) < 0.5 && Math.Abs(Height - (h + 2 * ShadowMargin)) < 0.5) return;
+        Height = h + 2 * ShadowMargin;
+        Root.Height = h;
+        FitPages();
+    }
+
+    /// <summary>After a page change or a content change: resize, and keep a shown panel pinned to the taskbar.</summary>
+    private void Refit()
+    {
+        if (presented && IsVisible) Reposition();
+        else FitHeight();
     }
 
     private static PixelRect ToPixelRect(System.Drawing.Rectangle r) => new(r.Left, r.Top, r.Right, r.Bottom);
@@ -333,11 +369,12 @@ internal partial class HudWindow : Window
         HudPage.Lists => ListsRows,
         HudPage.Editor => EditorRows,
         HudPage.Diagnostics => DiagnosticsRows,
-        _ => model.IsRaycast ? RaycastRows : MainRows,
+        _ => MainRows,
     };
 
     private void MorphToPage(HudPage page)
     {
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, Refit);
         var forward = Depth(page) >= Depth(shownPage);
         shownPage = page;
         if (page != HudPage.More && model.MoreQuery.Length > 0) model.MoreQuery = "";
@@ -752,27 +789,6 @@ internal partial class HudWindow : Window
         ShowMenu((Button)sender, menu);
     }
 
-    private void ThemeRow_Click(object sender, RoutedEventArgs e)
-    {
-        var menu = new ContextMenu();
-        foreach (var theme in PanelThemes.Items)
-        {
-            var item = new MenuItem
-            {
-                Header = theme.Label,
-                IsChecked = theme.Enabled && model.ThemeId == theme.Id,
-                IsEnabled = theme.Enabled,
-            };
-            if (theme.Enabled)
-            {
-                var id = theme.Id;
-                item.Click += (_, _) => model.SelectTheme(id);
-            }
-            menu.Items.Add(item);
-        }
-        ShowMenu((Button)sender, menu);
-    }
-
     // ---------------- buttons ----------------
 
     private void ToggleService_Click(object sender, RoutedEventArgs e) => model.PerformToggle();
@@ -905,20 +921,6 @@ internal sealed class HealthBrushConverter : IValueConverter
             _ => "T3Brush",
         };
         return Application.Current.TryFindResource(key) ?? Brushes.Gray;
-    }
-
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
-}
-
-/// <summary>Phase or service health → the static glow effect of the current theme (none in Raycast, or when off).</summary>
-internal sealed class GlowEffectConverter : IValueConverter
-{
-    public object? Convert(object value, Type targetType, object parameter, CultureInfo culture)
-    {
-        var key = parameter as string == "phase"
-            ? value is MarkState.Problem ? "GlowWarn" : value is MarkState.On ? "GlowAccent" : null
-            : value is ServiceHealth.Bad ? "GlowWarn" : value is ServiceHealth.Ok ? "GlowAccent" : null;
-        return key is null ? null : Application.Current.TryFindResource(key);
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();

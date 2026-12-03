@@ -2,7 +2,6 @@ import AppKit
 import SwiftUI
 
 // Nimbus design system: colors, motion and small controls.
-// Dark first, 1 px hairlines, 8 pt grid, one accent. Icon sources are in docs/brand.
 
 // MARK: - Tokens
 
@@ -25,46 +24,64 @@ extension NSColor {
 }
 
 enum NB {
-    private static func c(_ key: KeyPath<ThemePalette, ThemeColor>) -> Color {
-        let t = NimbusTheme.current.palette[keyPath: key]
-        return Color(nsColor: .nimbus(
+    private static func c(_ t: ThemeColor) -> Color {
+        Color(nsColor: .nimbus(
             light: NSColor(hex: t.light, alpha: t.lightAlpha),
             dark: NSColor(hex: t.dark, alpha: t.darkAlpha)
         ))
     }
 
-    static var panel: Color { c(\.panel) }
-    static var solid: Color { c(\.solid) }
-    static var raised: Color { c(\.raised) }
-    static var line: Color { c(\.line) }
-    static var line2: Color { c(\.line2) }
-    static var edge: Color { c(\.edge) }
-    static var hover: Color { c(\.hover) }
-    static var sel: Color { c(\.sel) }
-    static var kbd: Color { c(\.kbd) }
-    static var t1: Color { c(\.t1) }
-    static var t2: Color { c(\.t2) }
-    static var t3: Color { c(\.t3) }
-    static var accent: Color { c(\.accent) }
-    static var accentSoft: Color { c(\.accentSoft) }
-    static var warn: Color { c(\.warn) }
-    static var err: Color { c(\.err) }
-    static var switchOff: Color { c(\.switchOff) }
-    static var scrim: Color { c(\.scrim) }
+    static let panel = c(SignalTokens.bg)
+    static let solid = c(SignalTokens.solid)
+    static let card = c(SignalTokens.card)
+    static let border = c(SignalTokens.border)
+    static let divider = c(SignalTokens.divider)
+    static let control = c(SignalTokens.control)
+    /// 1 px strokes on buttons and fields (solid, never translucent).
+    static let line = border
+    static let line2 = divider
+    static let edge = border
+    static let hover = c(SignalTokens.cardHover)
+    static let sel = c(SignalTokens.sel)
+    static let t1 = c(SignalTokens.t1)
+    static let t2 = c(SignalTokens.t2)
+    static let t3 = c(SignalTokens.t3)
+    static let accent = c(SignalTokens.accent)
+    static let accentFill = c(SignalTokens.accentFill)
+    static let onAccent = c(SignalTokens.onAccent)
+    static let accentSoft = c(SignalTokens.accentSoft)
+    static let warn = c(SignalTokens.warn)
+    static let err = c(SignalTokens.accent)
+    static let dotOff = c(SignalTokens.dotOff)
+    static let ring = t3
+    static let scrim = c(SignalTokens.scrim)
     static let shadow = Color.black.opacity(0.35)
 
-    static let width: CGFloat = 360
-    static let panelHeight: CGFloat = 440
-    static var radius: CGFloat { NimbusTheme.current.palette.radius }
+    static let width: CGFloat = 300
+    /// The panel hugs its content up to this height, then scrolls inside (the header stays).
+    static let maxPanelHeight: CGFloat = 520
+    /// Pages other than the main one (lists, logs, settings…) keep one steady height.
+    static let pageHeight: CGFloat = 447
+    static let padding: CGFloat = 16
+    static let column: CGFloat = 268
+    static let radius: CGFloat = 14
+    static let cardRadius: CGFloat = 12
+    static let controlRadius: CGFloat = 8
+    static let cardPadding: CGFloat = 14
     static let rowHeight: CGFloat = 32
-    static let headerHeight: CGFloat = 44
     static let footerHeight: CGFloat = 40
 
+    // Type scale (spec §2): five sizes, SF Pro, no tracking except the overline.
+    static let display = Font.system(size: 20, weight: .semibold)
+    static let title = Font.system(size: 15, weight: .semibold)
     static let body = Font.system(size: 13)
-    static let bodyMedium = Font.system(size: 13, weight: .medium)
-    static let label = Font.system(size: 12, weight: .medium)
-    static let small = Font.system(size: 12)
-    static let hero = Font.system(size: 18, weight: .semibold)
+    static let bodyStrong = Font.system(size: 13, weight: .semibold)
+    static let label = Font.system(size: 13, weight: .medium)
+    static let caption = Font.system(size: 12)
+    static let overline = Font.system(size: 11, weight: .semibold)
+    static let keyHint = Font.system(size: 12, weight: .medium)
+    /// Older name for caption, kept for the secondary pages.
+    static let small = caption
     static func mono(_ size: CGFloat = 12, weight: Font.Weight = .regular) -> Font {
         .system(size: size, weight: weight, design: .monospaced)
     }
@@ -170,29 +187,10 @@ extension AnyTransition {
     }
 }
 
-/// Text that cross-fades with a small vertical shift whenever its value changes.
-struct SwapText: View {
-    let text: String
-    var font: Font = NB.body
-    var color: Color = NB.t1
-
-    var body: some View {
-        ZStack(alignment: .leading) {
-            Text(text)
-                .font(font)
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .id(text)
-                .transition(.textSwap)
-        }
-        .animation(Motion.snappy, value: text)
-    }
-}
-
 /// Digits roll individually (SwiftUI numeric text transition).
 struct RollingText: View {
     let text: String
-    var font: Font = .system(size: 12.5)
+    var font: Font = NB.body
     var color: Color = NB.t1
 
     var body: some View {
@@ -211,36 +209,26 @@ struct RollingText: View {
 enum StatusMarkImage {
     private static let images: [String: NSImage] = {
         var loaded: [String: NSImage] = [:]
-        for name in MarkFrame.allAssetNames {
-            loaded[name] = load(name)
+        for frame in MarkFrame.all {
+            loaded[frame.assetName] = load(frame.assetName, template: true)
         }
         return loaded
     }()
-
-    static func image(for state: MarkState) -> NSImage {
-        image(for: .still(state))
-    }
 
     static func image(for frame: MarkFrame) -> NSImage {
         images[frame.assetName]!
     }
 
-    private static func load(_ name: String) -> NSImage {
+    private static func load(_ name: String, template: Bool) -> NSImage {
         let size = NSSize(width: 18, height: 18)
-        let image: NSImage
-        if let url = locate(name, "pdf"), let loaded = NSImage(contentsOf: url) {
-            image = loaded
-        } else {
-            image = NSImage(size: size)
-            for file in [name, name + "@2x"] {
-                if let url = locate(file, "png"), let data = try? Data(contentsOf: url), let rep = NSBitmapImageRep(data: data) {
-                    rep.size = size
-                    image.addRepresentation(rep)
-                }
+        let image = NSImage(size: size)
+        for file in [name, name + "@2x"] {
+            if let url = locate(file, "png"), let data = try? Data(contentsOf: url), let rep = NSBitmapImageRep(data: data) {
+                rep.size = size
+                image.addRepresentation(rep)
             }
         }
-        image.size = size
-        image.isTemplate = true
+        image.isTemplate = template
         image.accessibilityDescription = "Nimbus"
         return image
     }
@@ -282,57 +270,75 @@ final class StatusMarkController {
     private static let checkingDebounce: TimeInterval = 0.25
 
     private weak var button: NSStatusBarButton?
-    private var state: MarkState?
+    private var player = MarkPlayer()
+    private var pauses = MarkPauses()
+    private let motionOverride: Bool?
     private var shown: MarkFrame?
-    private var checkingStarted: TimeInterval?
     private var timer: DispatchSourceTimer?
-    private var finishAt: TimeInterval?
     private var debounceWork: DispatchWorkItem?
-    private var observers: [NSObjectProtocol] = []
-    private var screenAsleep = false
-    private var systemAsleep = false
-    private var sessionInactive = false
+    private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+    private var windowObservation: NSKeyValueObservation?
 
-    private var paused: Bool { screenAsleep || systemAsleep || sessionInactive }
-
-    init(button: NSStatusBarButton) {
+    init(button: NSStatusBarButton, motionOverride: Bool? = nil) {
         self.button = button
+        self.motionOverride = motionOverride
         button.imagePosition = .imageOnly
-        let center = NSWorkspace.shared.notificationCenter
-        observe(center, NSWorkspace.screensDidSleepNotification) { $0.screenAsleep = true }
-        observe(center, NSWorkspace.screensDidWakeNotification) { $0.screenAsleep = false }
-        observe(center, NSWorkspace.willSleepNotification) { $0.systemAsleep = true }
-        observe(center, NSWorkspace.didWakeNotification) { $0.systemAsleep = false }
-        observe(center, NSWorkspace.sessionDidResignActiveNotification) { $0.sessionInactive = true }
-        observe(center, NSWorkspace.sessionDidBecomeActiveNotification) { $0.sessionInactive = false }
-        observe(center, NSWorkspace.accessibilityDisplayOptionsDidChangeNotification) { _ in }
-        set(.off)
+        let workspace = NSWorkspace.shared.notificationCenter
+        observe(workspace, NSWorkspace.screensDidSleepNotification) { $0.screenAsleep = true }
+        observe(workspace, NSWorkspace.screensDidWakeNotification) { $0.screenAsleep = false }
+        observe(workspace, NSWorkspace.willSleepNotification) { $0.systemAsleep = true }
+        observe(workspace, NSWorkspace.didWakeNotification) { $0.systemAsleep = false }
+        observe(workspace, NSWorkspace.sessionDidResignActiveNotification) { $0.sessionInactive = true }
+        observe(workspace, NSWorkspace.sessionDidBecomeActiveNotification) { $0.sessionInactive = false }
+        observe(workspace, NSWorkspace.accessibilityDisplayOptionsDidChangeNotification) { _ in }
+        let distributed = DistributedNotificationCenter.default()
+        observe(distributed, Notification.Name("com.apple.screenIsLocked")) { $0.screenLocked = true }
+        observe(distributed, Notification.Name("com.apple.screenIsUnlocked")) { $0.screenLocked = false }
+        pauses.lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        observe(NotificationCenter.default, Notification.Name.NSProcessInfoPowerStateDidChange) {
+            $0.lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
+        observe(NotificationCenter.default, NSWindow.didChangeOcclusionStateNotification) { [weak button] pauses in
+            guard let window = button?.window else { return }
+            pauses.occluded = !window.occlusionState.contains(.visible)
+        }
+        windowObservation = button.observe(\.window, options: [.new]) { [weak self] button, _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.pauses.occluded = button.window.map { !$0.occlusionState.contains(.visible) } ?? false
+                self.sync()
+            }
+        }
+        sync()
     }
 
     deinit {
         timer?.cancel()
-        for token in observers {
-            NSWorkspace.shared.notificationCenter.removeObserver(token)
+        for (center, token) in observers {
+            center.removeObserver(token)
         }
     }
 
-    private func observe(_ center: NotificationCenter, _ name: Notification.Name, _ change: @escaping (StatusMarkController) -> Void) {
-        observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+    private func observe(_ center: NotificationCenter, _ name: Notification.Name, _ change: @escaping (inout MarkPauses) -> Void) {
+        let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
-            change(self)
+            change(&self.pauses)
             self.sync()
-        })
+        }
+        observers.append((center, token))
     }
 
     /// With `debounceChecking`, a switch into `checking` only shows if it is still current after 250 ms.
     func set(_ next: MarkState, debounceChecking: Bool = false) {
-        if next != .checking || next == state { cancelDebounce() }
-        guard next != state else { return }
+        if next != .checking || next == player.state { cancelDebounce() }
+        guard next != player.state else { return }
         if next == .checking, debounceChecking {
             if debounceWork == nil {
                 let work = DispatchWorkItem { [weak self] in
-                    self?.debounceWork = nil
-                    self?.apply(.checking)
+                    guard let self else { return }
+                    self.debounceWork = nil
+                    self.player.set(.checking, now: MotionClock.now())
+                    self.sync()
                 }
                 debounceWork = work
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.checkingDebounce, execute: work)
@@ -340,14 +346,15 @@ final class StatusMarkController {
             return
         }
         cancelDebounce()
-        apply(next)
+        player.set(next, now: MotionClock.now())
+        sync()
     }
 
     /// Starts a new 20 s limit. For explicit user actions only.
     func userRestartedChecking() {
         cancelDebounce()
-        checkingStarted = MotionClock.now()
-        if state == .checking { sync() }
+        player.restartChecking(now: MotionClock.now())
+        sync()
     }
 
     private func cancelDebounce() {
@@ -355,93 +362,47 @@ final class StatusMarkController {
         debounceWork = nil
     }
 
-    private func apply(_ next: MarkState) {
-        let previous = state
-        state = next
-        if next == .checking {
-            checkingStarted = MotionClock.now()
-        } else if previous == .checking {
-            if next == .on, timer != nil, let delay = ConnectingMotion.finishDelay(elapsed: elapsed(), reduceMotion: MotionSettings.reduceMotion) {
-                finishAt = MotionClock.now() + delay
-                return
-            }
-            checkingStarted = nil
-        }
-        sync()
-    }
-
-    private func elapsed() -> TimeInterval {
-        checkingStarted.map { MotionClock.now() - $0 } ?? 0
-    }
-
-    private func currentFrame() -> MarkFrame {
-        ConnectingMotion.frame(for: state ?? .off, elapsed: elapsed(), reduceMotion: MotionSettings.reduceMotion, paused: paused)
-    }
-
     private func sync() {
-        if finishAt != nil {
-            finishAt = nil
-            if state != .checking { checkingStarted = nil }
-        }
-        let frame = currentFrame()
-        show(frame)
-        if case .connecting = frame {
-            if timer == nil { startTimer() }
+        var next = pauses
+        next.reduceMotion = motionOverride.map { !$0 } ?? MotionSettings.reduceMotion
+        let now = MotionClock.now()
+        player.setPauses(next, now: now)
+        render(now: now)
+    }
+
+    private func render(now: TimeInterval) {
+        show(player.frame(at: now))
+        if let wait = player.nextTick(at: now) {
+            schedule(after: wait)
         } else {
             stopTimer()
         }
     }
 
-    private func tick() {
-        if let end = finishAt {
-            let now = MotionClock.now()
-            if now >= end - 0.001 {
-                sync()
-            } else {
-                show(.connecting(ConnectingMotion.index(at: elapsed())))
-            }
-            return
-        }
-        let frame = currentFrame()
-        show(frame)
-        if case .connecting = frame { return }
-        stopTimer()
-    }
-
     private func show(_ frame: MarkFrame) {
-        guard frame != shown else { return }
+        if shown == frame { return }
         shown = frame
         button?.image = StatusMarkImage.image(for: frame)
     }
 
-    private func startTimer() {
-        let source = DispatchSource.makeTimerSource(queue: .main)
-        source.schedule(deadline: .now() + ConnectingMotion.interval, repeating: ConnectingMotion.interval, leeway: .milliseconds(10))
-        source.setEventHandler { [weak self] in self?.tick() }
-        timer = source
-        source.resume()
+    private func schedule(after wait: TimeInterval) {
+        let source: DispatchSourceTimer
+        if let timer {
+            source = timer
+        } else {
+            source = DispatchSource.makeTimerSource(queue: .main)
+            source.setEventHandler { [weak self] in self?.render(now: MotionClock.now()) }
+            timer = source
+            source.resume()
+        }
+        source.schedule(deadline: .now() + wait + 0.002, repeating: .never, leeway: .milliseconds(12))
     }
 
     private func stopTimer() {
         timer?.cancel()
         timer = nil
     }
-}
 
-struct MarkView: View {
-    let state: MarkState
-    var size: CGFloat = 16
-    var color: Color = NB.t1
-
-    var body: some View {
-        Image(nsImage: StatusMarkImage.image(for: state))
-            .resizable()
-            .interpolation(.high)
-            .renderingMode(.template)
-            .foregroundStyle(color)
-            .frame(width: size, height: size)
-            .accessibilityLabel("Nimbus")
-    }
 }
 
 // MARK: - Controls
@@ -453,17 +414,7 @@ struct Keycap: View {
     init(keys: [String]) { self.keys = keys }
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
-                Text(key)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(NB.t2)
-                    .frame(minWidth: 18, minHeight: 18)
-                    .padding(.horizontal, key.count > 1 ? 4 : 0)
-                    .background(NB.kbd, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(NB.line, lineWidth: 1))
-            }
-        }
+        KeyHint(text: keys.joined())
     }
 }
 
@@ -481,66 +432,30 @@ struct PageScroll<Content: View>: View {
 
 struct Hairline: View {
     var body: some View {
-        Rectangle().fill(NB.line).frame(height: 1)
+        DottedRule()
     }
 }
 
-struct StatusDot: View {
-    let color: Color
-    var pulsing = false
-    @Environment(\.panelActive) private var panelActive
-
-    private var pulse: Bool { pulsing && panelActive && !Motion.reduce }
-
-    var body: some View {
-        if pulse {
-            PulsingDot(color: color)
-        } else {
-            Circle()
-                .fill(color)
-                .frame(width: 6, height: 6)
-                .animation(Motion.snappy, value: color)
-        }
-    }
-}
-
-private struct PulsingDot: View {
-    let color: Color
-    @State private var dim = false
-
-    var body: some View {
-        Circle()
-            .fill(color)
-            .frame(width: 6, height: 6)
-            .opacity(dim ? 0.35 : 1)
-            .animation(Motion.snappy, value: color)
-            .onAppear {
-                withAnimation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true)) { dim = true }
-            }
-    }
-}
-
-/// Track + knob switch with a critically damped glide; the knob stretches while pressed.
 struct NimbusSwitch: View {
     let isOn: Bool
-    var large = false
     var enabled = true
     let action: () -> Void
 
     var body: some View {
-        let w: CGFloat = large ? 38 : 30
-        let h: CGFloat = large ? 22 : 18
-        let knob: CGFloat = h - 4
         Button(action: action) {
             ZStack(alignment: isOn ? .trailing : .leading) {
-                Capsule().fill(isOn ? NB.accent : NB.switchOff)
-                Circle()
-                    .fill(Color.white)
-                    .shadow(color: .black.opacity(0.3), radius: 1, y: 1)
-                    .frame(width: knob, height: knob)
-                    .padding(2)
+                if isOn {
+                    Capsule().fill(NB.accent)
+                    Circle().fill(Color.white)
+                        .shadow(color: .black.opacity(0.25), radius: 1, y: 1)
+                        .frame(width: 18, height: 18).padding(2)
+                } else {
+                    Capsule().fill(NB.card).overlay(Capsule().strokeBorder(NB.control, lineWidth: 1))
+                    Circle().fill(Color.white).overlay(Circle().strokeBorder(NB.control, lineWidth: 1))
+                        .frame(width: 18, height: 18).padding(2)
+                }
             }
-            .frame(width: w, height: h)
+            .frame(width: 38, height: 22)
             .animation(Motion.snappy, value: isOn)
             .contentShape(Capsule())
         }
@@ -549,6 +464,242 @@ struct NimbusSwitch: View {
         .opacity(enabled ? 1 : 0.5)
         .accessibilityAddTraits(.isToggle)
         .accessibilityValue(isOn ? "включено" : "выключено")
+    }
+}
+
+/// Overline: 11 pt semibold caps, +0.06 em.
+struct CapLabel: View {
+    let text: String
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    var body: some View {
+        Text(text.uppercased())
+            .font(NB.overline)
+            .tracking(0.66)
+            .foregroundStyle(NB.t2)
+            .lineLimit(1)
+    }
+}
+
+/// macOS shortcut hint (⌘↩, ⌘F): 12 pt medium, t3.
+struct KeyHint: View {
+    let text: String
+    var color: Color = NB.t3
+
+    var body: some View {
+        Text(text).font(NB.keyHint).foregroundStyle(color).lineLimit(1).fixedSize()
+    }
+}
+
+/// «Подобрать»: 28 high, at least 88 wide, never truncated. Normal = bg + 1 px border; failure = red fill.
+struct PickButton: View {
+    let title: String
+    var hint = ""
+    var accent = false
+    var enabled = true
+    let action: () -> Void
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: NB.controlRadius, style: .continuous)
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Text(title).font(NB.bodyStrong).lineLimit(1).fixedSize()
+                if !hint.isEmpty {
+                    Text(hint).font(NB.keyHint).opacity(0.7).lineLimit(1).fixedSize()
+                }
+            }
+            .foregroundStyle(accent ? NB.onAccent : NB.t1)
+            .padding(.horizontal, 12)
+            .frame(minWidth: 88)
+            .frame(height: 28)
+            .background {
+                if accent {
+                    shape.fill(NB.accentFill)
+                } else {
+                    shape.fill(NB.panel).overlay(shape.strokeBorder(NB.border, lineWidth: 1))
+                }
+            }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.45)
+    }
+}
+
+struct ChipPicker: View {
+    let options: [SegmentOption]
+    let selection: String
+    var enabled = true
+    var compact = false
+    let select: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(options) { option in
+                let on = option.id == selection
+                Button {
+                    select(option.id)
+                } label: {
+                    Text(option.title)
+                        .font(NB.caption.weight(.medium))
+                        .foregroundStyle(on ? NB.solid : NB.t1)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, compact ? 8 : 10)
+                        .frame(height: compact ? 24 : 28)
+                        .background {
+                            if on {
+                                Capsule().fill(NB.t1)
+                            } else {
+                                Capsule().strokeBorder(NB.border, lineWidth: 1)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.5)
+        .animation(Motion.snappy, value: selection)
+    }
+}
+
+/// Service state glyph in a 16 pt box: dot 8, spinner 10, triangle 11×10, ring 9.
+struct StateShape: View {
+    let health: ServiceHealth
+
+    var body: some View {
+        Group {
+            switch health {
+            case .ok:
+                Circle().fill(NB.t1).frame(width: 8, height: 8)
+            case .bad:
+                Triangle().fill(NB.warn).frame(width: 11, height: 10)
+            case .checking, .unknown:
+                ServiceSpinner()
+            case .off:
+                Circle().strokeBorder(NB.t3, lineWidth: 1.5).frame(width: 9, height: 9)
+            }
+        }
+        .frame(width: 16, height: 16)
+    }
+}
+
+/// 10 pt arc that turns while a probe runs (only while the panel is open; still under Reduce Motion).
+struct ServiceSpinner: View {
+    @Environment(\.panelActive) private var panelActive
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: Motion.reduce || !panelActive)) { t in
+            let angle = Motion.reduce ? 0 : (t.date.timeIntervalSinceReferenceDate * 360).truncatingRemainder(dividingBy: 360)
+            Circle().trim(from: 0, to: 0.75)
+                .stroke(NB.t2, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                .frame(width: 10, height: 10)
+                .rotationEffect(.degrees(angle - 90))
+        }
+    }
+}
+
+struct Triangle: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// 1 px solid divider (the dotted rule is gone).
+struct DottedRule: View {
+    var vertical = false
+
+    var body: some View {
+        NB.divider
+            .frame(width: vertical ? 1 : nil, height: vertical ? nil : 1)
+    }
+}
+
+/// The panel's dot N, 36×42 (pitch 3, dot 2). It plays the red segment once when the panel opens
+/// (`openEpoch`) and then stays a still picture, so nothing keeps redrawing in the panel. Reduce Motion skips it.
+struct DotMarkView: View {
+    let state: MarkState
+    var openEpoch = 0
+    var pitch: CGFloat = 3
+    var dot: CGFloat = 2
+    @Environment(\.panelActive) private var panelActive
+    @State private var sweepFrom: Date?
+
+    /// The epoch whose sweep already played, so coming back from another page doesn't replay it.
+    private static var playedEpoch = -1
+
+    var body: some View {
+        ZStack {
+            if let from = sweepFrom {
+                TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in
+                    let t = context.date.timeIntervalSince(from)
+                    if let start = DotMark.sweepStart(at: t, state: state) {
+                        DotMarkCanvas(cells: DotMark.sweepCells(for: state, start: start), pitch: pitch, dot: dot)
+                    } else {
+                        DotMarkCanvas(cells: DotMark.cells(for: state), pitch: pitch, dot: dot)
+                            .task { sweepFrom = nil }
+                    }
+                }
+            } else {
+                DotMarkCanvas(cells: DotMark.cells(for: state), pitch: pitch, dot: dot)
+                    .id(state)
+                    .transition(.opacity)
+            }
+        }
+        .frame(width: CGFloat(DotMark.columns) * pitch, height: CGFloat(DotMark.rows) * pitch)
+        .animation(.easeOut(duration: 0.14), value: state)
+        .onAppear(perform: playIfOpened)
+        .onChange(of: openEpoch) { _, _ in playIfOpened() }
+        .onChange(of: state) { _, _ in sweepFrom = nil }
+        .accessibilityHidden(true)
+    }
+
+    private func playIfOpened() {
+        guard Self.playedEpoch != openEpoch else { return }
+        Self.playedEpoch = openEpoch
+        guard panelActive, !Motion.reduce, DotMark.playsSweep(state) else { return }
+        sweepFrom = Date()
+    }
+}
+
+private struct DotMarkCanvas: View {
+    let cells: [DotKind]
+    let pitch: CGFloat
+    let dot: CGFloat
+
+    var body: some View {
+        Canvas { context, _ in
+            for (index, kind) in cells.enumerated() {
+                let cx = CGFloat(index % DotMark.columns) * pitch + pitch / 2
+                let cy = CGFloat(index / DotMark.columns) * pitch + pitch / 2
+                let r = dot / 2
+                let circle = Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: 2 * r, height: 2 * r))
+                switch kind {
+                case .background, .gap:
+                    // grid dots are noise at this size
+                    if pitch >= 4 { context.fill(Path(ellipseIn: CGRect(x: cx - 0.75, y: cy - 0.75, width: 1.5, height: 1.5)), with: .color(NB.dotOff)) }
+                case .ring:
+                    context.fill(circle, with: .color(NB.dotOff))
+                case .ink:
+                    context.fill(circle, with: .color(NB.t1))
+                case .accent:
+                    context.fill(circle, with: .color(NB.accent))
+                }
+            }
+        }
     }
 }
 
@@ -575,10 +726,10 @@ struct RowChrome<Content: View>: View {
             .frame(height: NB.rowHeight)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(pressed ? NB.sel : (selected || hovering ? NB.hover : Color.clear))
             )
-            .padding(.horizontal, 6)
+            .padding(.horizontal, -10)
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
             .animation(.easeOut(duration: 0.08), value: hovering)
@@ -591,13 +742,12 @@ struct SectionLabel: View {
 
     var body: some View {
         HStack {
-            Text(title).font(NB.label).foregroundStyle(NB.t2)
+            CapLabel(title)
             Spacer(minLength: 8)
             if !trailing.isEmpty {
-                Text(trailing).font(.system(size: 11)).foregroundStyle(NB.t3).monospacedDigit().lineLimit(1)
+                Text(trailing).font(NB.caption).foregroundStyle(NB.t3).monospacedDigit().lineLimit(1)
             }
         }
-        .padding(.horizontal, 16)
         .frame(height: 30, alignment: .bottom)
         .padding(.bottom, 4)
     }
@@ -609,7 +759,7 @@ struct RowIcon: View {
 
     var body: some View {
         Image(systemName: name)
-            .font(.system(size: 12.5, weight: .regular))
+            .font(.system(size: 13, weight: .regular))
             .foregroundStyle(color)
             .frame(width: 16, height: 16)
     }
@@ -670,7 +820,7 @@ struct ArcSpinner: View {
         TimelineView(.animation(minimumInterval: 1.0 / 60, paused: Motion.reduce || !panelActive)) { t in
             let angle = Motion.reduce ? 0 : (t.date.timeIntervalSinceReferenceDate * 480).truncatingRemainder(dividingBy: 360)
             ZStack {
-                Circle().stroke(NB.line2, lineWidth: 1.5)
+                Circle().stroke(NB.divider, lineWidth: 1.5)
                 Circle().trim(from: 0, to: 0.25).stroke(NB.t2, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                     .rotationEffect(.degrees(angle))
             }

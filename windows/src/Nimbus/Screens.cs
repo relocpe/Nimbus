@@ -37,7 +37,7 @@ internal static class Screens
             m.LastProbe = DateTime.Now.AddSeconds(-4);
             m.EngineStarted = started;
             m.NetworkInterface = "Wi-Fi";
-            m.NetworkAddress = "192.168.1.24";
+            m.NetworkAddress = "203.0.113.24";
             m.VpnNote = "WireGuard · не трогаем";
             m.LeaveAlone = "203.0.113.7, 203.0.113.0/24";
         }
@@ -51,8 +51,17 @@ internal static class Screens
                 On(m);
                 m.YouTube = ServiceHealth.Bad;
                 m.YouTubeMs = null;
+                m.FailingSince = DateTime.Today.AddHours(10).AddMinutes(41);
+                m.LastProbe = DateTime.Now.AddSeconds(-2);
             });
-            Shoot(dir, $"{theme}-03-main-off", strategies, m => { m.NetworkInterface = "Wi-Fi"; m.NetworkAddress = "192.168.1.24"; });
+            Shoot(dir, $"{theme}-03-main-off", strategies, m => { m.NetworkInterface = "Wi-Fi"; m.NetworkAddress = "203.0.113.24"; });
+            Shoot(dir, $"{theme}-03b-main-connecting", strategies, m =>
+            {
+                m.Busy = true;
+                m.SwitchIntent = true;
+                m.Discord = ServiceHealth.Checking;
+                m.YouTube = ServiceHealth.Checking;
+            });
             Shoot(dir, $"{theme}-04-main-testing", strategies, m =>
             {
                 On(m);
@@ -74,7 +83,7 @@ internal static class Screens
                 On(m);
                 m.Page = HudPage.Logs;
                 m.LogLines = LogParser.Parse(
-                    "2026-11-26 17:40:01 started\n2026-11-26 17:40:02 — запуск: general (SIMPLE FAKE), пресет none —\n2026-11-26 17:40:02 windivert initialized. capture is started.\n2026-11-26 17:41:10 warning: retransmission to 162.159.130.234\n2026-11-26 17:42:33 error: connect timeout googlevideo.com",
+                    "2026-11-26 17:40:01 started\n2026-11-26 17:40:02 — запуск: general (SIMPLE FAKE), пресет none —\n2026-11-26 17:40:02 windivert initialized. capture is started.\n2026-11-26 17:41:10 warning: retransmission to 203.0.113.80\n2026-11-26 17:42:33 error: connect timeout googlevideo.com",
                     "engine");
             });
             Shoot(dir, $"{theme}-07-lists", strategies, m =>
@@ -103,7 +112,7 @@ internal static class Screens
                 m.Diagnostics = new[]
                 {
                     new DiagnosticViewRow("OK", "winws", "работает копия Nimbus", false),
-                    new DiagnosticViewRow("OK", "DNS", "discord.com → 162.159.130.234", true),
+                    new DiagnosticViewRow("OK", "DNS", "discord.com → 203.0.113.80", true),
                     new DiagnosticViewRow("OK", "VPN", "WireGuard: трафик туннеля Nimbus не трогает", true),
                     new DiagnosticViewRow("FAIL", "TCP timestamps", "выключены", true),
                 };
@@ -123,18 +132,50 @@ internal static class Screens
             Shoot(dir, $"{theme}-12-settings", strategies, m => { On(m); m.Page = HudPage.Settings; });
             Shoot(dir, $"{theme}-13-settings-any", strategies, m => { On(m); m.IpsetMode = IpsetModes.Any; m.AutoPauseVpn = true; m.Page = HudPage.Settings; });
         }
-        // the Raycast theme: main page in its three states and settings
-        foreach (var light in new[] { false, true })
-        {
-            Theme.Apply(app.Resources, light, PanelThemes.Raycast);
-            var theme = (light ? "light" : "dark") + "-raycast";
-            void Raycast(HudModel m) => m.ThemeId = PanelThemes.Raycast;
-            Shoot(dir, $"{theme}-01-main", strategies, m => { Raycast(m); On(m); });
-            Shoot(dir, $"{theme}-02-main-problem", strategies, m => { Raycast(m); On(m); m.YouTube = ServiceHealth.Bad; m.YouTubeMs = null; });
-            Shoot(dir, $"{theme}-03-main-off", strategies, Raycast);
-            Shoot(dir, $"{theme}-12-settings", strategies, m => { Raycast(m); On(m); m.Page = HudPage.Settings; });
-        }
+        foreach (var light in new[] { false, true }) TraySheet(dir, light);
         return 0;
+    }
+
+    /// <summary>
+    /// tray-dark.png / tray-light.png: every tray icon of one taskbar theme (still states and the «Челнок» frames)
+    /// at 16, 20, 24 and 32 px on the taskbar colour, plus the 32 px row at ×2 to see the dots.
+    /// </summary>
+    private static void TraySheet(string dir, bool light)
+    {
+        var names = TrayIcons.All(light).ToList();
+        int[] sizes = { 16, 20, 24, 32 };
+        const int cell = 72, zoom = 2;
+        var width = names.Count * cell;
+        var height = sizes.Length * 40 + 32 * zoom + 16;
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.DrawRectangle(new SolidColorBrush(light ? Color.FromRgb(0xEE, 0xEE, 0xEE) : Color.FromRgb(0x1C, 0x1C, 0x1C)), null, new Rect(0, 0, width, height));
+            for (var i = 0; i < names.Count; i++)
+            {
+                var decoder = new IconBitmapDecoder(new MemoryStream(Payload.Read(names[i])), BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                for (var k = 0; k < sizes.Length; k++)
+                {
+                    var frame = decoder.Frames.First(f => f.PixelWidth == sizes[k]);
+                    dc.DrawImage(frame, new Rect(i * cell + (cell - sizes[k]) / 2, k * 40 + (40 - sizes[k]) / 2, sizes[k], sizes[k]));
+                }
+                var big = decoder.Frames.First(f => f.PixelWidth == 32);
+                var group = new DrawingGroup();
+                RenderOptions.SetBitmapScalingMode(group, BitmapScalingMode.NearestNeighbor);
+                group.Children.Add(new ImageDrawing(big, new Rect(0, 0, 32, 32)));
+                dc.PushTransform(new TranslateTransform(i * cell + (cell - 32 * zoom) / 2.0, sizes.Length * 40 + 8));
+                dc.PushTransform(new ScaleTransform(zoom, zoom));
+                dc.DrawDrawing(group);
+                dc.Pop();
+                dc.Pop();
+            }
+        }
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var file = File.Create(Path.Combine(dir, $"tray-{(light ? "light" : "dark")}.png"));
+        encoder.Save(file);
     }
 
     private static void Shoot(string dir, string name, System.Collections.Generic.IReadOnlyList<Strategy> strategies, Action<HudModel> setup)
@@ -143,6 +184,13 @@ internal static class Screens
         setup(model);
         var window = new HudWindow(model) { Left = -20000, Top = -20000, ShowActivated = false };
         window.Show();
+        window.UpdateLayout();
+        // let the template storyboards (switch knobs) reach their final frame before the capture
+        var settle = new System.Windows.Threading.DispatcherFrame();
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+        timer.Tick += (_, _) => { timer.Stop(); settle.Continue = false; };
+        timer.Start();
+        System.Windows.Threading.Dispatcher.PushFrame(settle);
         window.UpdateLayout();
         var root = (FrameworkElement)window.Content;
         const double scale = 2;

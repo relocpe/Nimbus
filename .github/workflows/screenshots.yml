@@ -23,7 +23,7 @@ jobs:
           xcrun swiftc -O -parse-as-library -sdk "$SDK" -target "$(uname -m)-apple-macos14.0" \
             -framework AppKit -framework SwiftUI -framework QuartzCore \
             macos/App/NimbusTheme.swift macos/App/StatusMark.swift macos/App/NimbusDesign.swift macos/App/NimbusHUD.swift macos/App/NimbusSupport.swift macos/App/VpnDetect.swift macos/Screenshots/RenderHUD.swift -o render-hud
-          cp macos/Resources/nimbus-menubar-*.pdf macos/Resources/nimbus-connecting-*.png .
+          cp macos/Resources/nimbus-menubar-*.png .
           # the Intel VMs report a Metal device without an architecture and RenderBox aborts loading its
           # shader archive; these switches make SwiftUI draw on the CPU there
           if [ "$(uname -m)" = x86_64 ]; then export RB_USE_BINARY_ARCHIVE=0 RB_DISABLE_GPU=1; fi
