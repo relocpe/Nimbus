@@ -44,7 +44,7 @@ internal sealed class AppController
         Wire();
         Theme.Watch(() => Application.Current.Dispatcher.BeginInvoke(() =>
         {
-            Theme.Apply(Application.Current.Resources, null, SelectedTheme);
+            Theme.Apply(Application.Current.Resources, Theme.AppsUseLightTheme);
             hud.RefreshThemeBrushes();
             tray.RebuildForTheme();
         }));
@@ -85,7 +85,6 @@ internal sealed class AppController
         model.SelectStrategy = SelectStrategy;
         model.SelectIpset = SelectIpset;
         model.SelectGameFilter = SelectGameFilter;
-        model.SelectTheme = SelectTheme;
         model.ToggleLogin = ToggleLogin;
         model.TestStrategies = TestStrategies;
         model.ApplyBest = () =>
@@ -132,17 +131,6 @@ internal sealed class AppController
 
     private string SelectedIpset => IpsetModes.Normalize(State.Read(Paths.IpsetMode));
 
-    private string SelectedTheme => PanelThemes.Load(Paths.PanelTheme);
-
-    private void SelectTheme(string id)
-    {
-        id = PanelThemes.Normalize(id);
-        try { PanelThemes.Save(Paths.PanelTheme, id); }
-        catch (Exception ex) { Log.Write("theme not saved: " + ex.Message); }
-        model.ThemeId = id;
-        Theme.Apply(Application.Current.Resources, null, id);
-        hud.RefreshThemeBrushes();
-    }
 
     private string SelectedGameFilter => GameFilterModes.Normalize(State.Read(Paths.GameFilterMode));
 
@@ -182,7 +170,6 @@ internal sealed class AppController
         model.StrategyName = strategies.FirstOrDefault(s => s.Id == selected)?.Name ?? selected;
         model.IpsetMode = SelectedIpset;
         model.GameFilterMode = SelectedGameFilter;
-        model.ThemeId = SelectedTheme;
         if (testing || hud.IsVisible) ProbeServices(force: false, running);
         model.ApplyBestEnabled = !testing && !busy && model.TestRows.Any(r => r.IsBest);
         if (testing)

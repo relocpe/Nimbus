@@ -72,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lastServiceProbe = Date.distantPast
     private var lastLayoutKey = ""
     private var statusMark: StatusMarkController?
+    private let markOverride = MarkOverride(environment: ProcessInfo.processInfo.environment)
     private var engineWasRunning = false
     private var noticeTimer: Timer?
     private var loginChecked = false
@@ -93,6 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        LegacyPanelSettings.clean()
         do {
             try initializeUserData()
             strategies = try loadStrategies()
@@ -160,7 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func buildStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
-            statusMark = StatusMarkController(button: button)
+            statusMark = StatusMarkController(button: button, motionOverride: markOverride.motion)
             button.toolTip = "Nimbus"
             button.target = self
             button.action = #selector(toggleHUD)
@@ -219,7 +221,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if running != engineWasRunning || (running && hudModel.engineStarted == nil) {
             engineWasRunning = running
             hudModel.update(\.engineStarted, running ? (EngineClock.engineStartDate() ?? Date()) : nil)
-            if !running, !hudModel.latencySamples.isEmpty { hudModel.latencySamples = [] }
         }
         hudModel.update(\.testing, testing)
         hudModel.update(\.cancellingTest, cancellingTest)
@@ -327,18 +328,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.hudModel.update(\.youtube, ok ? .ok : .bad)
             self.hudModel.update(\.youtubeMs, ok ? ms : nil)
             self.hudModel.update(\.lastProbe, Date())
-            // the history chart follows the slower, video side of the bypass
-            var samples = self.hudModel.latencySamples
-            samples.append(ok ? Double(ms) : .nan)
-            if samples.count > 40 { samples.removeFirst(samples.count - 40) }
-            self.hudModel.latencySamples = samples
             self.updateStatusGlyph()
         }
     }
 
     private func updateStatusGlyph() {
+        if hudModel.phase != .problem {
+            hudModel.update(\.problemSince, nil)
+        } else if hudModel.problemSince == nil {
+            hudModel.problemSince = Date()
+        }
         let background = !hudModel.busy && !hudModel.testing && hudModel.switchIntent == nil
-        statusMark?.set(hudModel.phase, debounceChecking: background)
+        statusMark?.set(markOverride.state ?? hudModel.phase, debounceChecking: background && markOverride.state == nil)
         statusItem?.button?.toolTip = "Nimbus — " + hudModel.heroTitle.lowercased()
     }
 
@@ -401,11 +402,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func selectStrategy(id: String, automatic: Bool = false) {
+    private func selectStrategy(id: String) {
         do {
             try writeState(id, to: dataRoot.appendingPathComponent("selected-strategy"))
             refreshHUD()
-            hudModel.strategyAutomatic = automatic
             if isRunning() { statusMark?.userRestartedChecking() }
             applyIfRunning()
         } catch {
@@ -504,7 +504,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showError("Не нашёл стратегию \(name)")
             return
         }
-        selectStrategy(id: id, automatic: true)
+        selectStrategy(id: id)
         showNotice("Стратегия: \(name)")
     }
 
@@ -809,7 +809,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if self.hudModel.testIsSmart {
                 let apply = (try? String(contentsOf: self.dataRoot.appendingPathComponent("strategy-test-apply"), encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 if !apply.isEmpty, self.strategies.contains(where: { $0.id == apply }) {
-                    self.selectStrategy(id: apply, automatic: true)
+                    self.selectStrategy(id: apply)
                     let name = self.strategies.first(where: { $0.id == apply })?.name ?? apply
                     self.showNotice("Стратегия: \(name)")
                 }

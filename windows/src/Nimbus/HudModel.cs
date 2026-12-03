@@ -92,7 +92,7 @@ internal sealed class HudModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 
     private bool running, busy, testing, cancellingTest, updating, loginEnabled, canInstallUpdate, testEnabled = true, applyBestEnabled, noticeError, autoPauseVpn, updatingLists, testIsSmart;
-    private string strategyName = "—", selectedStrategyId = "", ipsetMode = "none", gameFilterMode = "off", themeId = PanelThemes.Default, versionTitle = "Версия", testTitle = "Тест стратегий";
+    private string strategyName = "—", selectedStrategyId = "", ipsetMode = "none", gameFilterMode = "off", versionTitle = "Версия", testTitle = "Тест стратегий";
     private string testProgress = "", testBest = "", logs = "", editorName = "", editorTitle = "", editorText = "", notice = "", vpnWarning = "", vpnNote = "", leaveAlone = "", listInput = "", extraHost = "", diagnosticText = "";
     private HudPage page = HudPage.Main;
     private HudPage settingsReturn = HudPage.Main;
@@ -124,13 +124,8 @@ internal sealed class HudModel : INotifyPropertyChanged
     public string SelectedStrategyId { get => selectedStrategyId; set => Set(ref selectedStrategyId, value); }
     public string IpsetMode { get => ipsetMode; set { if (Set(ref ipsetMode, value)) Raise(nameof(IpsetTitle), nameof(IpsetHint), nameof(HasIpsetHint)); } }
     public string GameFilterMode { get => gameFilterMode; set { if (Set(ref gameFilterMode, value)) Raise(nameof(GameFilterTitle)); } }
-    public string ThemeId { get => themeId; set { if (Set(ref themeId, value)) Raise(nameof(ThemeTitle), nameof(IsRaycast), nameof(IsGlow)); } }
-    /// <summary>Raycast swaps the main page for the list layout; Minimal Glow keeps the original one.</summary>
-    public bool IsRaycast => themeId == PanelThemes.Raycast;
-    public bool IsGlow => !IsRaycast;
     /// <summary>The theme resources were replaced: re-run the converters that hand out theme brushes and effects.</summary>
     public void ThemeApplied() => Raise(nameof(Phase), nameof(Discord), nameof(YouTube));
-    public string ThemeTitle => PanelThemes.Title(themeId);
     public bool LoginEnabled { get => loginEnabled; set => Set(ref loginEnabled, value); }
     public string VersionTitle { get => versionTitle; set { if (Set(ref versionTitle, value)) Raise(nameof(UpdateRowTitle), nameof(FooterVersion)); } }
     public bool CanInstallUpdate { get => canInstallUpdate; set { if (Set(ref canInstallUpdate, value)) Raise(nameof(ShowUpdateRow), nameof(UpdateRowEnabled), nameof(FooterVersion)); } }
@@ -149,8 +144,17 @@ internal sealed class HudModel : INotifyPropertyChanged
     public IReadOnlyList<TestRow> TestRows { get => testRows; set { if (Set(ref testRows, value)) Raise(nameof(HasTestRows), nameof(HasTestPanel), nameof(ApplyBestTitle)); } }
     public string TestBest { get => testBest; set { if (Set(ref testBest, value)) Raise(nameof(HasTestBest), nameof(HasTestPanel)); } }
     public bool ApplyBestEnabled { get => applyBestEnabled; set => Set(ref applyBestEnabled, value); }
-    public ServiceHealth Discord { get => discord; set => Set(ref discord, value); }
-    public ServiceHealth YouTube { get => youtube; set => Set(ref youtube, value); }
+    public ServiceHealth Discord { get => discord; set { if (Set(ref discord, value)) TrackFailure(); } }
+    public ServiceHealth YouTube { get => youtube; set { if (Set(ref youtube, value)) TrackFailure(); } }
+
+    /// <summary>When a service stopped answering (for «С 10:41 · Discord работает»); null while both answer.</summary>
+    public DateTime? FailingSince { get; set; }
+
+    private void TrackFailure()
+    {
+        if (discord != ServiceHealth.Bad && youtube != ServiceHealth.Bad) FailingSince = null;
+        else FailingSince ??= DateTime.Now;
+    }
     public string Logs { get => logs; set { if (Set(ref logs, value)) Raise(nameof(LogsText), nameof(HasLogs)); } }
     public IReadOnlyList<ListRow> Lists { get => lists; set => Set(ref lists, value); }
     public string EditorName { get => editorName; set => Set(ref editorName, value); }
@@ -201,24 +205,62 @@ internal sealed class HudModel : INotifyPropertyChanged
     public bool IsProblem => Phase == MarkState.Problem;
     public bool IsOff => Phase == MarkState.Off;
     private string[] FailingServices => new[] { discord == ServiceHealth.Bad ? "Discord" : null, youtube == ServiceHealth.Bad ? "YouTube" : null }.OfType<string>().ToArray();
+    // r12 «Сигнал» texts (r12/src/panel.html, A_win_main)
     public string HeroTitle => Phase switch
     {
         MarkState.Off => "Обход выключен",
-        MarkState.Checking => testing ? (testIsSmart ? "Подбор стратегии…" : "Тест стратегий…") : running ? "Проверка сервисов…" : "Подключение…",
-        MarkState.On => "Обход включён",
-        _ => FailingServices.Length == 1 ? $"{FailingServices[0]} недоступен" : "Сервисы недоступны",
+        MarkState.Checking => testing ? (testIsSmart ? "Подбор стратегии" : "Тест стратегий") : running ? "Проверка сервисов" : "Обход запускается",
+        MarkState.On => "Обход работает",
+        _ => FailingServices.Length == 1 ? $"{FailingServices[0]} не отвечает" : "Сервисы не отвечают",
     };
     public string HeroSubtitle => Phase switch
     {
         MarkState.Off => "Discord и YouTube могут не открываться",
         MarkState.Checking => testing && testProgress.Length > 0 ? testProgress : "Проверяем Discord и YouTube",
-        MarkState.On => "Сайты Discord и YouTube отвечают",
-        _ => $"{(youtube == ServiceHealth.Bad ? "youtube.com" : "discord.com")} не отвечает",
+        MarkState.On => "Discord и YouTube открываются",
+        _ => FailureDetail,
+    };
+    private string FailureDetail
+    {
+        get
+        {
+            var since = FailingSince is { } at ? $"С {at:HH:mm}" : "";
+            var working = discord == ServiceHealth.Ok ? "Discord работает" : youtube == ServiceHealth.Ok ? "YouTube работает" : "";
+            var parts = new[] { since, working }.Where(x => x.Length > 0).ToArray();
+            return parts.Length > 0 ? string.Join(" · ", parts) : "Проверьте сеть или подберите стратегию";
+        }
+    }
+    /// <summary>State shape of a service row and the footer: ok ●, bad ▲, chk ◌, off ○.</summary>
+    public string DiscordShape => ServiceShape(discord);
+    public string YouTubeShape => ServiceShape(youtube);
+    public string DiscordText => ServiceText(discord, discordMs);
+    public string YouTubeText => ServiceText(youtube, youTubeMs);
+    public bool DiscordMeasured => running && discord == ServiceHealth.Ok && discordMs != null;
+    public bool YouTubeMeasured => running && youtube == ServiceHealth.Ok && youTubeMs != null;
+    /// <summary>Header: hidden when off, «ждём первую проверку» before the first probe, «проверяем» during one.</summary>
+    public string SinceText => Phase == MarkState.Off ? ""
+        : !running || lastProbe is null ? "ждём первую проверку"
+        : discord == ServiceHealth.Checking || youtube == ServiceHealth.Checking ? "проверяем"
+        : EngineClock.Since(DateTime.Now - lastProbe.Value);
+    private string ServiceShape(ServiceHealth health) => !running ? (Phase == MarkState.Checking ? "chk" : "off") : health switch
+    {
+        ServiceHealth.Ok => "ok",
+        ServiceHealth.Bad => "bad",
+        ServiceHealth.Off => "off",
+        _ => "chk",
+    };
+    private string ServiceText(ServiceHealth health, int? ms) => !running ? (Phase == MarkState.Checking ? "проверка" : "не измеряется") : health switch
+    {
+        ServiceHealth.Ok => ms is { } v ? v.ToString(System.Globalization.CultureInfo.InvariantCulture) + " мс" : "есть ответ",
+        ServiceHealth.Bad => "нет ответа",
+        ServiceHealth.Off => "не измеряется",
+        _ => "проверка",
     };
     /// <summary>Under the switch: uptime, not the state again (the hero already says it).</summary>
+    /// <summary>Uptime while running; empty (the line collapses) when off or starting: the hero already says so.</summary>
     public string ToggleDetail => running
         ? engineStarted is { } start ? EngineClock.Uptime(DateTime.Now - start) : "Работает"
-        : Phase == MarkState.Checking ? "Подключение…" : "Не запущен";
+        : Phase == MarkState.Checking ? "Запускается…" : "";
     public string StrategyHint => strategyAutomatic ? "Подобрана автоматически" : "Текущая стратегия";
     public string AutoTitle => testing && testIsSmart ? "Стоп" : "Подобрать";
     public double DiscordMeter => Meter(discord, discordMs);
@@ -290,7 +332,7 @@ internal sealed class HudModel : INotifyPropertyChanged
     };
 
     /// <summary>Called once a second so the uptime and "checked N s ago" labels tick.</summary>
-    public void Tick() => Raise(nameof(UptimeText), nameof(ProbeSince), nameof(LatencyMeta), nameof(ToggleDetail));
+    public void Tick() => Raise(nameof(UptimeText), nameof(ProbeSince), nameof(LatencyMeta), nameof(ToggleDetail), nameof(SinceText));
 
     public void PerformToggle()
     {
@@ -401,6 +443,10 @@ internal sealed class HudModel : INotifyPropertyChanged
     public bool ShowUpdateRow => canInstallUpdate || updating;
     public string UpdateRowTitle => updating ? "Установка…" : versionTitle;
     public bool UpdateRowEnabled => canInstallUpdate && !updating;
+    /// <summary>Settings footer (r12): «Nimbus 1.7.1».</summary>
+    public string NimbusVersion => "Nimbus " + (appVersion.Length > 0 ? appVersion : Updater.CurrentVersion);
+    public string AutoPauseLabel => autoPauseVpn ? "Вкл." : "Откл.";
+    public string LoginLabel => loginEnabled ? "Вкл." : "Откл.";
     public string FooterVersion => canInstallUpdate ? "Доступно обновление" : versionTitle;
     public string LogsText => logs.Length == 0 ? "Логов пока нет" : logs;
     public bool HasLogs => logs.Length > 0;
@@ -419,7 +465,6 @@ internal sealed class HudModel : INotifyPropertyChanged
     public Action<string> SelectStrategy = _ => { };
     public Action<string> SelectIpset = _ => { };
     public Action<string> SelectGameFilter = _ => { };
-    public Action<string> SelectTheme = _ => { };
     public Action ToggleLogin = () => { };
     public Action TestStrategies = () => { };
     public Action ApplyBest = () => { };
@@ -463,10 +508,10 @@ internal sealed class HudModel : INotifyPropertyChanged
 
     private static readonly string[] Derived =
     {
-        nameof(Phase), nameof(SwitchOn), nameof(IsProblem), nameof(IsOff), nameof(HeroTitle), nameof(HeroSubtitle), nameof(ToggleDetail), nameof(StrategyHint), nameof(AutoTitle), nameof(DiscordMeter), nameof(YouTubeMeter), nameof(UptimeText),
+        nameof(Phase), nameof(SwitchOn), nameof(DiscordShape), nameof(YouTubeShape), nameof(DiscordText), nameof(YouTubeText), nameof(DiscordMeasured), nameof(YouTubeMeasured), nameof(SinceText), nameof(IsProblem), nameof(IsOff), nameof(HeroTitle), nameof(HeroSubtitle), nameof(ToggleDetail), nameof(StrategyHint), nameof(AutoTitle), nameof(DiscordMeter), nameof(YouTubeMeter), nameof(UptimeText),
         nameof(LatencySummary), nameof(ChartSamples), nameof(ProbeSince), nameof(LatencyMeta), nameof(DiscordBad), nameof(YouTubeBad), nameof(DiscordValue), nameof(YouTubeValue), nameof(DiscordOk), nameof(YouTubeOk),
         nameof(NetworkLabel), nameof(VpnLabel), nameof(FooterStatusText), nameof(FooterStatusBrush), nameof(FooterPulsing), nameof(ShowFindFooter),
-        nameof(FooterVersionLine), nameof(StrategyCountText), nameof(ListsCountText), nameof(DiagnosticsHaveFail), nameof(DiagnosticsHaveWarn),
+        nameof(FooterVersionLine), nameof(NimbusVersion), nameof(AutoPauseLabel), nameof(LoginLabel), nameof(StrategyCountText), nameof(ListsCountText), nameof(DiagnosticsHaveFail), nameof(DiagnosticsHaveWarn),
         nameof(VisibleLogRows), nameof(LogCountText), nameof(LogsEmpty), nameof(LogsEmptyText), nameof(ShowLogHint), nameof(ListsTotalText),
         nameof(UserEntriesCountText), nameof(EditorDirty), nameof(EditorHeader), nameof(CanSave), nameof(OkCountText), nameof(WarnCountText),
         nameof(FailCountText), nameof(DiagnosticsElapsedText), nameof(ShowSkeleton), nameof(NotDiagnosticsRunning), nameof(FilteredPalette), nameof(PaletteEmpty),

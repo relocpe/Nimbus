@@ -8,14 +8,6 @@ import SwiftUI
 
 enum ServiceHealth {
     case off, unknown, checking, ok, bad
-
-    var color: Color {
-        switch self {
-        case .ok: return NB.accent
-        case .bad: return NB.warn
-        default: return NB.t3
-        }
-    }
 }
 
 enum HUDPage: String {
@@ -93,7 +85,6 @@ final class HUDModel: ObservableObject {
     @Published var strategies: [Strategy] = []
     @Published var ipsetMode = "none"
     @Published var loginEnabled = false
-    @Published var theme = NimbusTheme.current
     @Published var versionTitle = "Версия"
     @Published var appVersion = ""
     @Published var canInstallUpdate = false
@@ -111,8 +102,8 @@ final class HUDModel: ObservableObject {
     @Published var youtube: ServiceHealth = .unknown
     @Published var discordMs: Int?
     @Published var youtubeMs: Int?
-    @Published var latencySamples: [Double] = []
     @Published var lastProbe: Date?
+    @Published var problemSince: Date?
     @Published var engineStarted: Date?
     @Published var networkInterface = ""
     @Published var networkAddress = ""
@@ -147,10 +138,8 @@ final class HUDModel: ObservableObject {
     @Published var testIsSmart = false
     @Published var switchIntent: Bool?
     /// True after «Авто» or a test result picked the strategy. A manual choice clears it.
-    @Published var strategyAutomatic = false
     /// Where Esc returns from Settings: the gear opens it from the main page, the row from «Ещё».
     var settingsReturn: HUDPage = .main
-    @Published var moreQuery = ""
     @Published var paletteOpen = false
     @Published var paletteQuery = ""
     @Published var paletteIndex = 0
@@ -194,11 +183,6 @@ final class HUDModel: ObservableObject {
     var removeUserEntry: (UserEntry) -> Void = { _ in }
     var requestClose: () -> Void = {}
 
-    var ipsetTitle: String {
-        SegmentOption.presets.first { $0.id == ipsetMode }?.title ?? "Только списки"
-    }
-
-    var statusTitle: String { running ? "Включён" : "Выключен" }
     var hasTestPanel: Bool { testing || !testRows.isEmpty || !testBest.isEmpty }
     var hasVpnWarning: Bool { !vpnWarning.isEmpty }
     var testFraction: Double { StrategyOrdering.progressFraction(testProgress) }
@@ -241,18 +225,26 @@ final class HUDModel: ObservableObject {
         return out
     }
 
+    /// One line, never pre-split: the hero column is 220 pt and every title fits it at 20 pt.
     var heroTitle: String {
         switch phase {
         case .off: return "Обход выключен"
         case .checking:
-            if testing { return testIsSmart ? "Подбор стратегии…" : "Тест стратегий…" }
-            return running ? "Проверка сервисов…" : "Подключение…"
-        case .on: return "Обход включён"
+            if testing { return testIsSmart ? "Подбор стратегии" : "Тест стратегий" }
+            return running ? "Проверка сервисов" : "Обход запускается"
+        case .on: return "Обход работает"
         case .problem:
             let bad = failingServices
-            return bad.count == 1 ? "\(bad[0]) недоступен" : "Сервисы недоступны"
+            return bad.count == 1 ? bad[0] + " не отвечает" : "Сервисы не отвечают"
         }
     }
+
+    private static let clock: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ru_RU")
+        f.dateFormat = "HH:mm"
+        return f
+    }()
 
     var heroSubtitle: String {
         switch phase {
@@ -260,45 +252,30 @@ final class HUDModel: ObservableObject {
         case .checking:
             if testing, !testProgress.isEmpty { return testProgress }
             return "Проверяем Discord и YouTube"
-        case .on: return "Сайты Discord и YouTube отвечают"
+        case .on: return "Discord и YouTube открываются"
         case .problem:
-            let host = youtube == .bad ? "youtube.com" : "discord.com"
-            return "\(host) не отвечает"
+            var parts: [String] = []
+            if let problemSince { parts.append("С " + Self.clock.string(from: problemSince)) }
+            if discord == .ok { parts.append("Discord работает") }
+            if youtube == .ok { parts.append("YouTube работает") }
+            return parts.isEmpty ? "Discord и YouTube не отвечают" : parts.joined(separator: " · ")
         }
     }
 
-    var toggleDetail: String? {
-        if phase == .checking, !running { return "Подключение…" }
-        if testing { return "Идёт проверка…" }
-        return running ? nil : "Не запущен"
+    /// Header status: hidden when off, «ждём первую проверку» before the first probe, «проверяем» during one.
+    var probePlaceholder: String? {
+        if phase == .off { return "" }
+        if !running || lastProbe == nil { return "ждём первую проверку" }
+        if discord == .checking || youtube == .checking { return "проверяем" }
+        return nil
     }
-
-    var strategyHint: String {
-        strategyAutomatic ? "Подобрана автоматически" : "Текущая стратегия"
-    }
-
-    var pickTitle: String { testing && testIsSmart ? findTitle : "Подобрать стратегию" }
 
     var autoTitle: String { testing && testIsSmart ? "Стоп" : "Подобрать" }
 
-    func selectTheme(_ theme: NimbusTheme) {
-        guard theme != self.theme else { return }
-        NimbusTheme.select(theme)
-        self.theme = theme
-    }
 
     func openSettings() {
         settingsReturn = page == .more ? .more : .main
         page = .settings
-    }
-
-    var footerStatus: (text: String, color: Color, pulsing: Bool) {
-        switch phase {
-        case .off: return ("Не активен", NB.t3, false)
-        case .checking: return (testing ? "Идёт тест…" : "Проверка…", NB.t3, true)
-        case .on: return ("Все сервисы доступны", NB.accent, false)
-        case .problem: return (failingServices.map { "\($0): нет ответа" }.joined(separator: " · "), NB.warn, false)
-        }
     }
 
     var visibleLogLines: [LogLine] {
@@ -517,7 +494,7 @@ final class HUDController {
     private(set) var panelHeight: CGFloat = 0
     private var shrinkWork: DispatchWorkItem?
     /// Used before SwiftUI has reported a height.
-    static let provisionalHeight: CGFloat = NB.panelHeight
+    static let provisionalHeight: CGFloat = NB.maxPanelHeight
 
     init(model: HUDModel) {
         self.model = model
@@ -758,8 +735,6 @@ struct NimbusHUDView: View {
 
     var body: some View {
         panel
-            .id(model.theme)
-            .frame(height: NB.panelHeight)
             .background(
                 GeometryReader { geo in
                     Color.clear.preference(key: PanelHeightKey.self, value: geo.size.height)
@@ -792,7 +767,9 @@ struct NimbusHUDView: View {
             .id(model.openEpoch)
             .animation(Motion.smooth, value: model.page)
         }
-        .frame(width: NB.width, height: NB.panelHeight)
+        .frame(width: NB.width)
+        .frame(height: model.page == .main ? nil : NB.pageHeight)
+        .fixedSize(horizontal: false, vertical: model.page == .main)
         .overlay {
             if model.paletteOpen {
                 NB.scrim
@@ -831,9 +808,9 @@ struct NimbusHUDView: View {
     private var pageContent: some View {
         switch model.page {
         case .main:
-            if model.theme == .raycast { RaycastMainPage(model: model) } else { MainPage(model: model) }
+            MainPage(model: model)
         case .more:
-            if model.theme == .raycast { MorePage(model: model) } else { GlowMorePage(model: model) }
+            MorePage(model: model)
         case .settings: SettingsPage(model: model)
         case .logs: LogsPage(model: model)
         case .lists: ListsPage(model: model)
@@ -877,14 +854,12 @@ struct PanelFooter<Leading: View, Trailing: View>: View {
                     .lineLimit(1)
                     .layoutPriority(-1)
                 Spacer(minLength: 8)
-                HStack(spacing: 10) { trailing() }
+                HStack(spacing: 12) { trailing() }
                     .fixedSize()
             }
-            .padding(.leading, 14)
-            .padding(.trailing, 10)
-            .frame(height: NB.footerHeight - 1)
-            .background(NB.raised)
+            .frame(height: NB.footerHeight - 1.5)
         }
+        .padding(.horizontal, 16)
     }
 }
 
@@ -899,7 +874,7 @@ struct FooterAction: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Text(title)
-                    .font(primary ? .system(size: 12, weight: .medium) : NB.small)
+                    .font(primary ? NB.keyHint : NB.small)
                     .foregroundStyle(primary ? NB.t1 : NB.t2)
                     .lineLimit(1)
                     .fixedSize()
@@ -915,7 +890,7 @@ struct FooterAction: View {
 
 struct FooterSeparator: View {
     var body: some View {
-        Rectangle().fill(NB.line2).frame(width: 1, height: 16)
+        DottedRule(vertical: true).frame(height: 16)
     }
 }
 
@@ -927,44 +902,37 @@ struct ActionsFooterButton: View {
     }
 }
 
-/// "‹ Nimbus / Title" header used by every sub page.
 struct SubHeader<Trailing: View>: View {
     @ObservedObject var model: HUDModel
     let title: String
     @ViewBuilder let trailing: () -> Trailing
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Button {
-                    withAnimation(Motion.smooth) { model.goBack() }
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(NB.t2)
-                            .frame(width: 16, height: 16)
-                        Text("Nimbus").foregroundStyle(NB.t3)
-                        Text("/").foregroundStyle(NB.t3)
-                    }
-                    .contentShape(Rectangle())
+        HStack(spacing: 8) {
+            Button {
+                withAnimation(Motion.smooth) { model.goBack() }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.left")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(NB.t1)
+                        .frame(width: 16, height: 16)
+                    Text(title)
+                        .font(NB.title)
+                        .foregroundStyle(NB.t1)
+                        .lineLimit(1)
+                        .fixedSize()
                 }
-                .buttonStyle(.plain)
-                .help("Назад (esc)")
-                Text(title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(NB.t1)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer(minLength: 8)
-                trailing()
+                .contentShape(Rectangle())
             }
-            .font(NB.body)
-            .padding(.leading, 14)
-            .padding(.trailing, 12)
-            .frame(height: NB.headerHeight - 1)
-            Hairline()
+            .buttonStyle(.plain)
+            .help("Назад (esc)")
+            Spacer(minLength: 6)
+            trailing()
         }
+        .frame(height: 24)
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
     }
 }
 
@@ -980,7 +948,7 @@ struct NoticeBanner: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 10) {
-                RowIcon(name: model.noticeError ? "exclamationmark.triangle" : "checkmark", color: model.noticeError ? NB.err : NB.accent)
+                RowIcon(name: model.noticeError ? "exclamationmark.triangle" : "checkmark", color: model.noticeError ? NB.err : NB.t1)
                 Text(model.notice)
                     .font(NB.small)
                     .foregroundStyle(NB.t1)
@@ -994,9 +962,9 @@ struct NoticeBanner: View {
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(model.noticeError ? NB.err.opacity(0.08) : NB.accentSoft)
+            .background(model.noticeError ? NB.accentSoft : NB.card)
             Hairline()
         }
     }
@@ -1022,10 +990,9 @@ struct PanelInput<Trailing: View>: View {
                 .onSubmit(onSubmit)
             trailing()
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .frame(height: 32)
-        .background(NB.raised, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(NB.line2, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: NB.controlRadius, style: .continuous).strokeBorder(NB.border, lineWidth: 1))
     }
 }
 
@@ -1041,50 +1008,41 @@ struct Tag: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 10.5, weight: .medium))
-            .foregroundStyle(accent ? NB.accent : NB.t2)
+            .font(NB.keyHint)
+            .foregroundStyle(accent ? NB.t1 : NB.t2)
             .lineLimit(1)
             .fixedSize()
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 7)
             .padding(.vertical, 1)
-            .background(accent ? NB.accentSoft : NB.sel, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+            .background(accent ? NB.accentSoft : NB.sel, in: Capsule())
     }
 }
 
 struct PanelButton: View {
     let title: String
     var primary = false
-    var keys: [String] = []
-    var height: CGFloat = 26
+    var height: CGFloat = 28
     var enabled = true
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                Text(title)
-                    .font(.system(size: 12, weight: .medium))
-                    .lineLimit(1)
-                    .fixedSize()
-                if !keys.isEmpty {
+            Text(title)
+                .font(NB.caption.weight(.semibold))
+                .lineLimit(1)
+                .fixedSize()
+                .foregroundStyle(primary ? NB.onAccent : NB.t1)
+                .padding(.horizontal, 10)
+                .frame(height: height)
+                .background {
+                    let shape = RoundedRectangle(cornerRadius: NB.controlRadius, style: .continuous)
                     if primary {
-                        ForEach(keys, id: \.self) { key in
-                            Text(key)
-                                .font(.system(size: 11, weight: .medium))
-                                .frame(minWidth: 18, minHeight: 18)
-                                .background(Color.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                        }
+                        shape.fill(NB.accentFill)
                     } else {
-                        Keycap(keys: keys)
+                        shape.fill(NB.panel).overlay(shape.strokeBorder(NB.border, lineWidth: 1))
                     }
                 }
-            }
-            .foregroundStyle(primary ? Color.white : NB.t1)
-            .padding(.horizontal, 10)
-            .frame(height: height)
-            .background(primary ? NB.accent : NB.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(primary ? Color.clear : NB.line2, lineWidth: 1))
-            .contentShape(Rectangle())
+                .contentShape(RoundedRectangle(cornerRadius: NB.controlRadius, style: .continuous))
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -1101,76 +1059,6 @@ struct SegmentOption: Identifiable {
         SegmentOption(id: "any", title: "Все"),
         SegmentOption(id: "none", title: "Только списки"),
     ]
-}
-
-struct Segmented: View {
-    let options: [SegmentOption]
-    @Binding var selection: String
-    @Namespace private var ns
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(options) { option in
-                let on = option.id == selection
-                Button {
-                    withAnimation(Motion.snappy) { selection = option.id }
-                } label: {
-                    Text(option.title)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(on ? NB.t1 : NB.t2)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
-                        .background {
-                            if on {
-                                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .fill(NB.sel)
-                                    .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(NB.line, lineWidth: 1))
-                                    .matchedGeometryEffect(id: "seg", in: ns)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(2)
-        .background(NB.kbd, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(NB.line, lineWidth: 1))
-    }
-}
-
-/// A row that opens a native menu: the visible chrome is ours, the hit target is an invisible Menu on top.
-struct MenuRow<Items: View>: View {
-    let icon: String
-    let title: String
-    let value: String
-    var enabled = true
-    @ViewBuilder let items: () -> Items
-
-    var body: some View {
-        RowChrome {
-            RowIcon(name: icon)
-            Text(title)
-            Spacer(minLength: 8)
-            Text(value)
-                .font(NB.body)
-                .foregroundStyle(NB.t2)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Image(systemName: "chevron.up.chevron.down")
-                .font(.system(size: 9.5, weight: .semibold))
-                .foregroundStyle(NB.t3)
-        }
-        .overlay {
-            Menu { items() } label: { Color.clear }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .opacity(0.02)
-                .padding(.horizontal, 6)
-                .disabled(!enabled)
-        }
-        .opacity(enabled ? 1 : 0.5)
-    }
 }
 
 /// Plain clickable row: icon, title, trailing accessory.
@@ -1206,7 +1094,7 @@ extension ActionRow where Trailing == EmptyView {
 struct MetaText: View {
     let text: String
     var body: some View {
-        Text(text).font(.system(size: 11.5)).foregroundStyle(NB.t3).monospacedDigit().lineLimit(1)
+        Text(text).font(NB.caption).foregroundStyle(NB.t3).monospacedDigit().lineLimit(1)
     }
 }
 
@@ -1228,8 +1116,8 @@ struct RunningText: View {
 
     private func text(now: Date) -> some View {
         Text(started.map { "Работает " + EngineClock.words(now.timeIntervalSince($0)) } ?? "Работает")
-            .font(.system(size: 12))
-            .foregroundStyle(NB.t3)
+            .font(NB.caption)
+            .foregroundStyle(NB.t2)
             .monospacedDigit()
             .lineLimit(1)
     }
@@ -1237,12 +1125,11 @@ struct RunningText: View {
 
 struct SinceText: View {
     let date: Date?
-    let checking: Bool
-    var running = true
+    let placeholder: String?
     @Environment(\.panelActive) private var panelActive
 
     var body: some View {
-        if panelActive && running && !checking && date != nil {
+        if panelActive && placeholder == nil && date != nil {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 text(now: context.date)
             }
@@ -1253,15 +1140,15 @@ struct SinceText: View {
 
     private func text(now: Date) -> some View {
         Text(label(now: now))
-            .font(.system(size: 11))
+            .font(NB.caption)
             .foregroundStyle(NB.t3)
             .monospacedDigit()
             .lineLimit(1)
+            .truncationMode(.tail)
     }
 
     private func label(now: Date) -> String {
-        if !running { return "не измеряется" }
-        if checking { return "проверка…" }
+        if let placeholder { return placeholder }
         guard let date else { return "" }
         let s = max(0, Int(now.timeIntervalSince(date)))
         if s < 60 { return "проверено \(s) с назад" }
@@ -1271,465 +1158,334 @@ struct SinceText: View {
 
 struct MainPage: View {
     @ObservedObject var model: HUDModel
+    @State private var contentHeight: CGFloat = 0
+
+    /// Header 16 + 24 + 12 sits above the scrolling part; the rest hugs its content up to the 520 pt cap.
+    private static let headerBlock: CGFloat = 16 + 24 + 12
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            PageScroll {
+                .padding(.horizontal, NB.padding)
+                .padding(.top, NB.padding)
+                .padding(.bottom, 12)
+                .reveal(0)
+            ScrollView(.vertical) {
                 VStack(spacing: 0) {
-                    status.reveal(0)
-                    Hairline()
-                    toggle.reveal(1)
-                    Hairline()
-                    HStack(spacing: 8) {
-                        Text("Задержка").font(NB.label).foregroundStyle(NB.t2)
-                        Spacer(minLength: 8)
-                        SinceText(date: model.lastProbe, checking: model.discord == .checking || model.youtube == .checking, running: model.running)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    .padding(.bottom, 2)
-                    .reveal(2)
-                    LatencyMeter(name: "Discord", health: model.discord, ms: model.discordMs).reveal(3)
-                    LatencyMeter(name: "YouTube", health: model.youtube, ms: model.youtubeMs).reveal(4)
-                    if model.testing {
-                        ActionRow(icon: "flask", title: model.testProgress.isEmpty ? "Идёт тест" : model.testProgress, iconColor: NB.accent, action: { model.page = .more }) {
-                            ArcSpinner()
-                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(NB.t3)
-                        }
-                        .transition(.textSwap)
-                    }
-                    strategy.reveal(5)
+                    hero.reveal(1)
+                    toggle.padding(.top, 16).reveal(2)
+                    services.padding(.top, 8).reveal(3)
+                    strategy.padding(.top, 8).reveal(4)
+                    actions.padding(.top, 12).reveal(5)
                 }
-                .padding(.bottom, 8)
-                .animation(Motion.smooth, value: model.testing)
+                .frame(width: NB.column)
+                .padding(.horizontal, NB.padding)
+                .padding(.bottom, NB.padding)
+                .background(GeometryReader { geo in
+                    Color.clear.preference(key: MainContentHeightKey.self, value: geo.size.height)
+                })
             }
-            footer
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(contentHeight > NB.maxPanelHeight - Self.headerBlock ? .automatic : .never)
+            .frame(height: contentHeight > 0 ? min(contentHeight, NB.maxPanelHeight - Self.headerBlock) : nil)
+            .onPreferenceChange(MainContentHeightKey.self) { contentHeight = $0 }
         }
     }
 
     private var header: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                MarkView(state: model.phase, size: 16, color: NB.t1)
-                    .frame(width: 28, height: 28)
-                    .background(NB.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(NB.line, lineWidth: 1))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Nimbus").font(.system(size: 13, weight: .semibold))
-                    Text("Обход для Discord и YouTube")
-                        .font(.system(size: 11))
-                        .foregroundStyle(NB.t3)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                Button {
-                    withAnimation(Motion.smooth) { model.openSettings() }
-                } label: {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(NB.t2)
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Настройки (⌘,)")
-            }
-            .padding(.leading, 12)
-            .padding(.trailing, 8)
-            .frame(height: 56)
-            Hairline()
-        }
-    }
-
-    private var statusColor: Color {
-        switch model.phase {
-        case .on: return NB.accent
-        case .problem: return NB.warn
-        default: return NB.t3
-        }
-    }
-
-    private var status: some View {
-        HStack(alignment: .center, spacing: 12) {
-            GlowDot(color: statusColor, pulsing: model.phase == .checking)
-            VStack(alignment: .leading, spacing: 3) {
-                SwapText(text: model.heroTitle, font: NB.hero, color: NB.t1)
-                    .frame(height: 24, alignment: .leading)
-                SwapText(text: model.heroSubtitle, font: .system(size: 12), color: model.phase == .off ? NB.t3 : NB.t2)
-            }
+        HStack(spacing: 4) {
+            CapLabel("Nimbus")
             Spacer(minLength: 8)
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 18)
-        .padding(.bottom, 16)
-    }
-
-    private var toggle: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Включить обход").font(NB.bodyMedium)
-                if let detail = model.toggleDetail {
-                    Text(detail).font(.system(size: 12)).foregroundStyle(NB.t3)
-                } else {
-                    RunningText(started: model.engineStarted)
-                }
-            }
-            Spacer(minLength: 8)
-            NimbusSwitch(isOn: model.switchOn, large: true, enabled: !model.busy, action: model.performToggle)
-                .help(model.running ? "Выключить (⌘⏎)" : "Включить (⌘⏎)")
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-    }
-
-    private var strategy: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Стратегия")
-                .font(NB.label)
-                .foregroundStyle(NB.t2)
-                .padding(.horizontal, 16)
-                .frame(height: 22, alignment: .bottom)
-                .padding(.bottom, 6)
-            HStack(spacing: 10) {
-                RoundedRectangle(cornerRadius: 1, style: .continuous)
-                    .fill(NB.accent)
-                    .frame(width: 2)
-                    .padding(.vertical, 2)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(model.strategyName)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(NB.t1)
-                            .lineLimit(1)
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(NB.t3)
-                    }
-                    Text(model.strategyHint)
-                        .font(.system(size: 12))
-                        .foregroundStyle(NB.t3)
-                        .lineLimit(1)
-                }
-                .overlay { StrategyMenu(model: model) }
-                Spacer(minLength: 8)
-                Button(action: model.findAndApply) {
-                    Text(model.autoTitle)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(NB.t1)
-                        .padding(.horizontal, 10)
-                        .frame(height: 26)
-                        .background(model.phase == .problem ? NB.accentSoft : NB.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(model.phase == .problem ? Color.clear : NB.line2, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .disabled(!model.findEnabled)
-                .help("Подобрать стратегию (⌘F)")
-            }
-            .padding(.leading, 12)
-            .padding(.trailing, 10)
-            .padding(.vertical, 10)
-            .background(NB.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(NB.line2, lineWidth: 1))
-            .padding(.horizontal, 10)
-        }
-        .padding(.top, 6)
-    }
-
-    private var footer: some View {
-        PanelFooter {
-            Button {
+            SinceText(date: model.lastProbe, placeholder: model.probePlaceholder)
+                .frame(maxWidth: 150, alignment: .trailing)
+                .padding(.trailing, 4)
+            HeaderIcon(symbol: "ellipsis", help: "Ещё (⌘E)", label: "Ещё") {
                 withAnimation(Motion.smooth) { model.page = .more }
-            } label: {
-                HStack(spacing: 6) {
-                    Text("Ещё").font(NB.bodyMedium).foregroundStyle(NB.t1)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(NB.t3)
-                }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .help("Ещё (⌘E)")
-        } trailing: {
-            ActionsFooterButton(model: model)
-        }
-    }
-}
-
-struct RaycastMainPage: View {
-    @ObservedObject var model: HUDModel
-
-    var body: some View {
-        VStack(spacing: 0) {
-            header
-            PageScroll {
-                VStack(spacing: 0) {
-                    hero.reveal(0)
-                    Hairline()
-                    InlineLatency(name: "Discord", health: model.discord, ms: model.discordMs).reveal(1)
-                    Hairline()
-                    InlineLatency(name: "YouTube", health: model.youtube, ms: model.youtubeMs).reveal(2)
-                    Hairline()
-                    strategy.reveal(3)
-                    Hairline()
-                    if model.testing {
-                        ActionRow(icon: "flask", title: model.testProgress.isEmpty ? "Идёт тест" : model.testProgress, iconColor: NB.accent, action: { model.page = .more }) {
-                            ArcSpinner()
-                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(NB.t3)
-                        }
-                        .transition(.textSwap)
-                    }
-                    VStack(spacing: 0) {
-                        ActionRow(icon: "bolt", title: model.pickTitle, enabled: model.findEnabled, selected: true, action: model.findAndApply)
-                        ActionRow(icon: "ellipsis", title: "Ещё", action: { withAnimation(Motion.smooth) { model.page = .more } })
-                        ActionRow(icon: "gearshape", title: "Настройки", action: { withAnimation(Motion.smooth) { model.openSettings() } })
-                    }
-                    .padding(.vertical, 6)
-                    .reveal(4)
-                }
-                .animation(Motion.smooth, value: model.testing)
-            }
-            PanelFooter {
-                SinceText(date: model.lastProbe, checking: model.discord == .checking || model.youtube == .checking, running: model.running)
-            } trailing: {
-                ActionsFooterButton(model: model)
+            HeaderIcon(symbol: "gearshape", help: "Настройки (⌘,)", label: "Настройки") {
+                withAnimation(Motion.smooth) { model.openSettings() }
             }
         }
+        .frame(height: 24)
     }
 
-    private var header: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                MarkView(state: model.phase, size: 14, color: NB.t1)
-                    .frame(width: 24, height: 24)
-                    .background(NB.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(NB.line, lineWidth: 1))
-                Text("Nimbus").font(.system(size: 13, weight: .semibold))
-                if !model.appVersion.isEmpty {
-                    Text(model.appVersion).font(.system(size: 12)).foregroundStyle(NB.t3).monospacedDigit()
-                }
-                Spacer(minLength: 8)
-                Button {
-                    withAnimation(Motion.smooth) { model.openSettings() }
-                } label: {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(NB.t2)
-                        .frame(width: 24, height: 24)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Настройки (⌘,)")
-            }
-            .padding(.horizontal, 14)
-            .frame(height: NB.headerHeight - 1)
-            Hairline()
-        }
-    }
+    private var heroKey: String { model.heroTitle + "|" + model.heroSubtitle }
 
     private var hero: some View {
         HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                SwapText(text: model.heroTitle, font: .system(size: 17, weight: .semibold), color: NB.t1)
-                    .frame(height: 22, alignment: .leading)
-                SwapText(text: model.heroSubtitle, font: .system(size: 12), color: NB.t2)
+            DotMarkView(state: model.phase, openEpoch: model.openEpoch)
+            ZStack(alignment: .leading) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(model.heroTitle)
+                        .font(NB.display)
+                        .foregroundStyle(NB.t1)
+                        .lineLimit(1)
+                        .frame(height: 26, alignment: .leading)
+                        .help(model.heroTitle)
+                    Text(model.heroSubtitle)
+                        .font(NB.body)
+                        .foregroundStyle(NB.t2)
+                        .lineLimit(2)
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .help(model.heroSubtitle)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .id(heroKey)
+                .transition(.textSwap)
             }
-            Spacer(minLength: 8)
-            NimbusSwitch(isOn: model.switchOn, large: true, enabled: !model.busy, action: model.performToggle)
-                .help(model.running ? "Выключить (⌘⏎)" : "Включить (⌘⏎)")
+            .animation(Motion.snappy, value: heroKey)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 16)
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var toggle: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Обход").font(NB.title).foregroundStyle(NB.t1).lineLimit(1).frame(height: 20)
+                if model.running {
+                    RunningText(started: model.engineStarted)
+                } else if model.phase == .checking {
+                    Text("Запускается…").font(NB.caption).foregroundStyle(NB.t2).lineLimit(1)
+                }
+            }
+            .frame(minWidth: 120, alignment: .leading)
+            Spacer(minLength: 0)
+            KeyHint(text: "⌘↩")
+            NimbusSwitch(isOn: model.switchOn, enabled: !model.busy, action: model.performToggle)
+                .help(model.running ? "Выключить (⌘↩)" : "Включить (⌘↩)")
+        }
+        .padding(.horizontal, NB.cardPadding)
+        .frame(height: 56)
+        .background(NB.card, in: RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous))
+    }
+
+    private var services: some View {
+        VStack(spacing: 0) {
+            ServiceRow(name: "Discord", health: model.discord, ms: model.discordMs)
+            NB.divider.frame(height: 1).padding(.leading, 26).padding(.trailing, -NB.cardPadding)
+            ServiceRow(name: "YouTube", health: model.youtube, ms: model.youtubeMs)
+        }
+        .padding(.horizontal, NB.cardPadding)
+        .background(NB.card, in: RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous))
     }
 
     private var strategy: some View {
-        HStack(spacing: 12) {
-            Text("Стратегия").foregroundStyle(NB.t2).frame(width: 72, alignment: .leading)
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                Text("Стратегия").font(NB.caption).foregroundStyle(NB.t2)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(NB.t2)
+                    .frame(width: 12, height: 12)
+                Spacer(minLength: 8)
+            }
+            .frame(height: 28)
             Text(model.strategyName)
-                .font(.system(size: 13, weight: .medium))
+                .font(NB.title)
                 .foregroundStyle(NB.t1)
                 .lineLimit(1)
-            Image(systemName: "chevron.up.chevron.down")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(NB.t3)
-            Spacer(minLength: 8)
-            if model.strategyAutomatic { Tag(text: "подобрана авто", accent: true) }
+                .truncationMode(.middle)
+                .frame(maxWidth: 240, alignment: .leading)
+                .frame(height: 20)
+                .help(model.strategyName)
         }
-        .padding(.horizontal, 16)
-        .frame(height: 36)
-        .contentShape(Rectangle())
-        .overlay { StrategyMenu(model: model) }
+        .padding(.vertical, 12)
+        .padding(.horizontal, NB.cardPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(NB.card, in: RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous))
+        // the whole card except the button opens the strategy menu
+        .overlay { StrategyMenu(model: model).help("Выбрать стратегию") }
+        .overlay(alignment: .topTrailing) {
+            PickButton(title: model.autoTitle, hint: "⌘F", accent: model.phase == .problem, enabled: model.findEnabled, action: model.findAndApply)
+                .help("Подобрать стратегию (⌘F)")
+                .padding(.top, 12)
+                .padding(.trailing, NB.cardPadding)
+        }
+    }
+
+    private var actions: some View {
+        let columns = [GridItem(.fixed(130), spacing: 8), GridItem(.fixed(130), spacing: 8)]
+        return LazyVGrid(columns: columns, spacing: 8) {
+            ActionTile(icon: "flask", title: "Тест", help: "Тест стратегий (⌘T)") {
+                withAnimation(Motion.smooth) { model.page = .more }
+                if !model.testing, model.fullTestEnabled { model.testStrategies() }
+            }
+            ActionTile(icon: "list.bullet", title: "Списки", help: "Списки (⌘L)", action: model.openLists)
+            ActionTile(icon: "waveform.path.ecg", title: "Диагностика", help: "Диагностика (⌘D)", action: model.openDiagnostics)
+            ActionTile(icon: "arrow.triangle.2.circlepath", title: "Обновить", help: "Обновить списки (⌘U)",
+                       busy: model.updatingLists, enabled: model.canUpdateLists, action: model.updateLists)
+        }
+        .frame(width: NB.column)
     }
 }
 
-struct InlineLatency: View {
+struct MainContentHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+/// 24×24 header button with a 16 pt symbol, no frame.
+struct HeaderIcon: View {
+    let symbol: String
+    let help: String
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .regular))
+                .foregroundStyle(NB.t2)
+                .frame(width: 16, height: 16)
+                .frame(width: 24, height: 24)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(label)
+    }
+}
+
+/// One 40 pt row of the services card: glyph box 16, gap 10, name, value on the right.
+struct ServiceRow: View {
     let name: String
     let health: ServiceHealth
     let ms: Int?
 
-    private var fraction: CGFloat {
-        switch health {
-        case .ok:
-            guard let ms else { return 0 }
-            return CGFloat(min(1, max(0.06, Double(ms) / 300)))
-        default: return 0
-        }
-    }
-
-    private var label: String {
+    private var value: String {
         switch health {
         case .ok: return ms.map { "\($0) мс" } ?? "—"
         case .bad: return "нет ответа"
-        default: return "—"
+        case .off: return "не измеряется"
+        case .checking, .unknown: return "проверка"
         }
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            Text(name).foregroundStyle(NB.t2).frame(width: 72, alignment: .leading)
-            Capsule()
-                .fill(NB.line2)
-                .overlay(alignment: .leading) {
-                    Capsule()
-                        .fill(NB.accent)
-                        .scaleEffect(x: fraction, y: 1, anchor: .leading)
-                }
-                .frame(height: 3)
-            LatencyValue(health: health, label: label)
-                .frame(width: 96, alignment: .trailing)
+        HStack(spacing: 10) {
+            StateShape(health: health)
+            Text(name).font(NB.body).foregroundStyle(NB.t1).lineLimit(1)
+            Spacer(minLength: 8)
+            valueText
+                .monospacedDigit()
+                .lineLimit(1)
+                .fixedSize()
+                .contentTransition(Motion.reduce ? .opacity : .numericText())
+                .animation(Motion.smooth, value: value)
         }
-        .padding(.horizontal, 16)
-        .frame(height: 32)
-        .animation(Motion.smooth, value: fraction)
+        .frame(height: 40)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var valueText: some View {
+        switch health {
+        case .ok: Text(value).font(NB.bodyStrong).foregroundStyle(NB.t1)
+        case .bad: Text(value).font(NB.label).foregroundStyle(NB.warn)
+        case .off: Text(value).font(NB.body).foregroundStyle(NB.t3)
+        case .checking, .unknown: Text(value).font(NB.body).foregroundStyle(NB.t2)
+        }
     }
 }
 
-struct GlowMorePage: View {
+/// Action button, 130×36: 16 pt icon, 8 gap, 13/500 label; card fill, radius 8.
+struct ActionTile: View {
+    let icon: String
+    let title: String
+    var help = ""
+    var busy = false
+    var enabled = true
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Group {
+                    if busy {
+                        ArcSpinner()
+                    } else {
+                        Image(systemName: icon).font(.system(size: 14, weight: .regular))
+                    }
+                }
+                .frame(width: 16, height: 16)
+                Text(title).font(NB.label).lineLimit(1).fixedSize()
+            }
+            .foregroundStyle(NB.t1)
+            .padding(.horizontal, 10)
+            .frame(width: 130, height: 36)
+            .background(hovering ? NB.hover : NB.card, in: RoundedRectangle(cornerRadius: NB.controlRadius, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: NB.controlRadius, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .disabled(!enabled)
+        .opacity(enabled || busy ? 1 : 0.45)
+        .help(help)
+    }
+}
+
+// MARK: - Ещё
+
+struct MorePage: View {
     @ObservedObject var model: HUDModel
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            SubHeader(model: model, title: "Ещё")
             PageScroll {
                 VStack(spacing: 0) {
-                    Text("Ещё")
-                        .font(.system(size: 22, weight: .semibold))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 16)
+                    MoreRow(icon: "scope", title: model.findTitle, detail: "Подобрать стратегию сейчас",
+                            enabled: model.findEnabled, action: model.findAndApply)
                         .reveal(0)
                     Hairline()
-                    VStack(spacing: 0) {
-                        GlowRow(icon: "scope", title: model.findTitle, detail: "Подобрать стратегию сейчас",
-                                enabled: model.findEnabled, action: model.findAndApply)
-                            .reveal(1)
-                        Hairline()
-                        GlowRow(icon: "flask", title: model.testTitle, detail: "Сравнить по задержке",
-                                enabled: model.fullTestEnabled, action: model.testStrategies)
-                            .reveal(2)
-                        if model.hasTestPanel {
-                            TestPanel(model: model)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .transition(.textSwap)
-                        } else if !model.testing {
-                            PanelInput(placeholder: "Доп. домен для проверки", text: $model.extraHost, icon: "globe")
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                        }
-                        Hairline()
-                        GlowRow(icon: "list.bullet", title: "Списки", detail: "Какие сайты идут через обход", action: model.openLists)
-                            .reveal(3)
-                        Hairline()
-                        GlowRow(icon: "waveform.path.ecg", title: "Диагностика", detail: "Проверить сеть и службы", action: model.openDiagnostics)
-                            .reveal(4)
-                        Hairline()
-                        VStack(spacing: 0) {
-                            ActionRow(icon: "arrow.triangle.2.circlepath", title: model.updatingLists ? "Обновление списков…" : "Обновить списки",
-                                      enabled: model.canUpdateLists, action: model.updateLists) {
-                                if model.updatingLists { ArcSpinner() }
-                            }
-                            if model.running {
-                                ActionRow(icon: "power", title: "Перезапустить движок", enabled: !model.busy, action: model.restartService)
-                            }
-                            ActionRow(icon: "terminal", title: "Логи", action: model.openLogs)
-                            ActionRow(icon: "gearshape", title: "Настройки", action: { model.openSettings() })
-                        }
-                        .padding(.vertical, 6)
-                        .reveal(5)
+                    MoreRow(icon: "flask", title: model.testTitle, detail: "Сравнить по задержке",
+                            enabled: model.fullTestEnabled, action: model.testStrategies)
+                        .reveal(1)
+                    if model.hasTestPanel {
+                        TestPanel(model: model)
+                            .padding(.bottom, 8)
+                            .transition(.textSwap)
+                    } else if !model.testing {
+                        CapsuleField(placeholder: "Доп. домен для проверки", text: $model.extraHost)
+                            .padding(.bottom, 8)
                     }
-                    .animation(Motion.smooth, value: model.hasTestPanel)
+                    Hairline()
+                    MoreRow(icon: "list.bullet", title: "Списки", detail: "Какие сайты идут через обход", action: model.openLists)
+                        .reveal(2)
+                    Hairline()
+                    MoreRow(icon: "waveform.path.ecg", title: "Диагностика", detail: "Проверить сеть и службы", action: model.openDiagnostics)
+                        .reveal(3)
+                    Hairline()
+                    VStack(spacing: 0) {
+                        ActionRow(icon: "arrow.triangle.2.circlepath", title: model.updatingLists ? "Обновление списков…" : "Обновить списки",
+                                  enabled: model.canUpdateLists, action: model.updateLists) {
+                            if model.updatingLists { ArcSpinner() }
+                        }
+                        if model.running {
+                            ActionRow(icon: "power", title: "Перезапустить движок", enabled: !model.busy, action: model.restartService)
+                        }
+                        ActionRow(icon: "terminal", title: "Логи", action: model.openLogs)
+                        ActionRow(icon: "gearshape", title: "Настройки", action: { model.openSettings() })
+                    }
+                    .padding(.vertical, 6)
+                    .reveal(4)
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
+                .animation(Motion.smooth, value: model.hasTestPanel)
             }
-            footer
-        }
-    }
-
-    private var header: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                MarkView(state: model.phase, size: 16, color: NB.t1)
-                    .frame(width: 28, height: 28)
-                    .background(NB.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(NB.line, lineWidth: 1))
-                Text("Nimbus").font(.system(size: 13, weight: .semibold))
-                Text("Дополнительно").font(.system(size: 11)).foregroundStyle(NB.t3)
-                Spacer(minLength: 8)
-                Button {
-                    withAnimation(Motion.smooth) { model.goBack() }
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(NB.t2)
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Назад (esc)")
-            }
-            .padding(.leading, 12)
-            .padding(.trailing, 8)
-            .frame(height: 56)
-            Hairline()
-        }
-    }
-
-    private var footer: some View {
-        VStack(spacing: 0) {
-            Hairline()
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(model.strategyName)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(NB.t1)
-                        .lineLimit(1)
-                    Text(model.strategyHint)
-                        .font(.system(size: 12))
-                        .foregroundStyle(NB.t3)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                Text("Выбрать")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(NB.t1)
-                    .padding(.horizontal, 10)
-                    .frame(height: 26)
-                    .background(NB.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(NB.line2, lineWidth: 1))
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(NB.t3)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(NB.raised)
-            .overlay { StrategyMenu(model: model) }
         }
     }
 }
 
-struct GlowRow: View {
+struct MoreRow: View {
     let icon: String
     let title: String
     let detail: String
@@ -1742,21 +1498,19 @@ struct GlowRow: View {
             HStack(spacing: 14) {
                 Image(systemName: icon)
                     .font(.system(size: 14, weight: .regular))
-                    .foregroundStyle(NB.t2)
+                    .foregroundStyle(NB.t1)
                     .frame(width: 20, height: 20)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 14)).foregroundStyle(NB.t1).lineLimit(1)
-                    Text(detail).font(.system(size: 12)).foregroundStyle(NB.t3).lineLimit(1)
+                    Text(title).font(NB.label).foregroundStyle(NB.t1).lineLimit(1)
+                    Text(detail).font(NB.caption).foregroundStyle(NB.t2).lineLimit(1)
                 }
                 Spacer(minLength: 8)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 10)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(hovering ? NB.sel : Color.clear)
-            .overlay(alignment: .leading) {
-                Rectangle().fill(NB.accent).frame(width: 2).opacity(hovering ? 1 : 0)
-            }
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(hovering ? NB.hover : Color.clear))
+            .padding(.horizontal, -10)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1792,344 +1546,142 @@ struct StrategyMenu: View {
 }
 
 /// One service: the name, the latest sample, and a thin bar. 300 ms fills the track.
-struct LatencyMeter: View {
-    let name: String
-    let health: ServiceHealth
-    let ms: Int?
-
-    private var fraction: CGFloat {
-        switch health {
-        case .ok:
-            guard let ms else { return 0 }
-            return CGFloat(min(1, max(0.06, Double(ms) / 300)))
-        default: return 0
-        }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(name)
-                Spacer(minLength: 8)
-                LatencyValue(health: health, label: label)
-            }
-            Capsule()
-                .fill(NB.line2)
-                .overlay(alignment: .leading) {
-                    Capsule()
-                        .fill(NB.accent)
-                        .scaleEffect(x: fraction, y: 1, anchor: .leading)
-                }
-                .frame(height: 3)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 6)
-        .animation(Motion.smooth, value: fraction)
-    }
-
-    private var label: String {
-        switch health {
-        case .ok: return ms.map { "\($0) мс" } ?? "—"
-        case .bad: return "нет ответа"
-        default: return "—"
-        }
-    }
-}
-
-struct LatencyValue: View {
-    let health: ServiceHealth
-    let label: String
-
-    var body: some View {
-        HStack(spacing: 4) {
-            if health == .bad {
-                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10.5))
-            }
-            Text(label).monospacedDigit()
-        }
-        .font(.system(size: 12.5, weight: .medium))
-        .foregroundStyle(health == .bad ? NB.warn : NB.t1)
-        .lineLimit(1)
-    }
-}
-
-struct GlowDot: View {
-    let color: Color
-    var pulsing = false
-    @Environment(\.panelActive) private var panelActive
-    @State private var dim = false
-
-    private var active: Bool { pulsing && panelActive && !Motion.reduce }
-
-    var body: some View {
-        ZStack {
-            Circle().fill(color.opacity(active && dim ? 0.1 : 0.28)).frame(width: 18, height: 18)
-            Circle().fill(color).frame(width: 8, height: 8).opacity(active && dim ? 0.45 : 1)
-        }
-        .frame(width: 18, height: 18)
-        .onAppear { arm() }
-        .onChange(of: active) { _, _ in arm() }
-    }
-
-    private func arm() {
-        var reset = Transaction()
-        reset.disablesAnimations = true
-        withTransaction(reset) { dim = false }
-        guard active else { return }
-        withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { dim = true }
-    }
-}
-
 struct SettingsPage: View {
     @ObservedObject var model: HUDModel
 
+    private var vpnLine: String {
+        if model.hasVpnWarning { return model.vpnWarning }
+        return model.vpnNote.isEmpty ? "VPN не обнаружен" : model.vpnNote
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            SubHeader(model: model, title: "Настройки")
+            SubHeader(model: model, title: "Настройки") {
+                if !model.appVersion.isEmpty { CapLabel("v" + model.appVersion) }
+            }
             PageScroll {
-                VStack(spacing: 0) {
-                    SectionLabel(title: "Обход")
-                    MenuRow(icon: "square.stack.3d.up", title: "Адреса обхода", value: model.ipsetTitle, enabled: !model.busy) {
-                        ForEach(SegmentOption.presets) { option in
-                            Button {
-                                model.selectIPSet(option.id)
-                            } label: {
-                                if model.ipsetMode == option.id {
-                                    Label(option.title, systemImage: "checkmark")
-                                } else {
-                                    Text(option.title)
-                                }
+                VStack(alignment: .leading, spacing: 12) {
+                    CapLabel("Обход").padding(.top, 4).reveal(0)
+                    VStack(spacing: 0) {
+                        SettingsRow(stacked: true) {
+                            Text("Адреса обхода")
+                            ChipPicker(options: SegmentOption.presets, selection: model.ipsetMode, enabled: !model.busy, select: model.selectIPSet)
+                            if model.ipsetMode == "any" {
+                                Text("Могут перестать открываться банки и Госуслуги")
+                                    .font(NB.caption)
+                                    .foregroundStyle(NB.t2)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
-                    }
-                    if model.ipsetMode == "any" {
-                        Text("Могут перестать открываться банки и Госуслуги")
-                            .font(.system(size: 11))
-                            .foregroundStyle(NB.t3)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.leading, 42)
-                            .padding(.trailing, 16)
-                            .padding(.bottom, 4)
-                    }
-                    SwitchRow(icon: "pause", title: "Автопауза при VPN", isOn: model.autoPauseVpn, action: model.toggleAutoPause)
-                    RowChrome {
-                        RowIcon(name: "point.3.connected.trianglepath.dotted", color: model.hasVpnWarning ? NB.warn : NB.t2)
-                        Text("VPN")
-                        Spacer(minLength: 8)
-                        Text(model.hasVpnWarning ? model.vpnWarning : (model.vpnNote.isEmpty ? "не обнаружен" : model.vpnNote))
-                            .foregroundStyle(model.hasVpnWarning ? NB.warn : NB.t2)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                    .help(model.hasVpnWarning ? model.vpnWarning : model.vpnNote)
-                    Text("Не трогать адреса")
-                        .font(NB.small)
-                        .foregroundStyle(NB.t2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
-                        .padding(.top, 6)
-                        .padding(.bottom, 4)
-                    PanelInput(placeholder: "IP или сеть через запятую", text: $model.leaveAlone, icon: "eye.slash", onSubmit: model.commitLeaveAlone)
-                        .help("Например 203.0.113.7, 203.0.113.0/24")
-                        .padding(.horizontal, 10)
-                        .padding(.bottom, 4)
-
-                    SectionLabel(title: "Приложение")
-                    SwitchRow(icon: "rectangle.portrait.and.arrow.right", title: "Открывать при входе", isOn: model.loginEnabled, action: model.toggleLogin)
-                    MenuRow(icon: "paintpalette", title: "Тема", value: model.theme.title) {
-                        ForEach(NimbusTheme.allCases, id: \.self) { theme in
-                            Button {
-                                model.selectTheme(theme)
-                            } label: {
-                                if model.theme == theme {
-                                    Label(theme.title, systemImage: "checkmark")
-                                } else {
-                                    Text(theme.title)
-                                }
+                        Hairline()
+                        SettingsRow {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Автопауза при VPN")
+                                Text(vpnLine)
+                                    .font(NB.caption)
+                                    .foregroundStyle(model.hasVpnWarning ? NB.warn : NB.t2)
+                                    .lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
-                        }
-                    }
-                    if model.canInstallUpdate || model.updating {
-                        ActionRow(icon: "arrow.down.to.line", title: model.updating ? "Установка…" : model.versionTitle,
-                                  enabled: model.canInstallUpdate && !model.updating, action: model.installUpdate) {
-                            if model.updating { ArcSpinner() } else { Tag(text: "новое", accent: true) }
-                        }
-                    } else {
-                        RowChrome {
-                            RowIcon(name: "info.circle")
-                            Text("Версия")
+                            .help(vpnLine)
                             Spacer(minLength: 8)
-                            Text(model.appVersion.isEmpty ? model.versionTitle : model.appVersion).foregroundStyle(NB.t2).monospacedDigit()
+                            NimbusSwitch(isOn: model.autoPauseVpn, action: model.toggleAutoPause)
+                        }
+                        Hairline()
+                        SettingsRow {
+                            Text("Не трогать").fixedSize()
+                            CapsuleField(placeholder: "IP или сеть через запятую", text: $model.leaveAlone, onSubmit: model.commitLeaveAlone)
+                                .help("Например 203.0.113.7, 203.0.113.0/24")
                         }
                     }
-                    ActionRow(icon: "arrow.up.right", title: "GitHub", action: model.openGitHub)
+                    .reveal(1)
+                    CapLabel("Приложение").padding(.top, 4).reveal(2)
+                    VStack(spacing: 0) {
+                        SettingsRow {
+                            Text("Открывать при входе")
+                            Spacer(minLength: 8)
+                            NimbusSwitch(isOn: model.loginEnabled, action: model.toggleLogin)
+                        }
+                        if model.canInstallUpdate || model.updating {
+                            Hairline()
+                            Button(action: model.installUpdate) {
+                                SettingsRow {
+                                    Text(model.updating ? "Установка обновления…" : model.versionTitle).lineLimit(1)
+                                    Spacer(minLength: 8)
+                                    if model.updating { ArcSpinner() } else { Tag(text: "новое", accent: true) }
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!model.canInstallUpdate || model.updating)
+                        }
+                        Hairline()
+                        SettingsRow {
+                            Button(action: model.openGitHub) {
+                                HStack(spacing: 8) {
+                                    Text("GitHub")
+                                    Spacer(minLength: 8)
+                                    Image(systemName: "arrow.up.right").font(NB.keyHint)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            Spacer().frame(width: 16)
+                            Button(action: model.quit) {
+                                HStack(spacing: 6) {
+                                    Text("Выйти").foregroundStyle(NB.t2)
+                                    KeyHint(text: "⌘Q")
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .help("Выйти из Nimbus (⌘Q)")
+                        }
+                    }
+                    .reveal(3)
                 }
-                .padding(.bottom, 6)
-            }
-            PanelFooter {
-                Button(action: model.quit) {
-                    Text("Выйти из Nimbus").font(NB.small).foregroundStyle(NB.t2).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Выйти из Nimbus (⌘Q)")
-            } trailing: {
-                ActionsFooterButton(model: model)
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 16)
             }
         }
     }
 }
 
-// MARK: - Ещё
-
-struct MorePage: View {
-    @ObservedObject var model: HUDModel
-    @State private var built = 0
-
-    private func visible(_ title: String) -> Bool {
-        let q = model.moreQuery.trimmingCharacters(in: .whitespaces).lowercased()
-        return q.isEmpty || title.lowercased().contains(q)
-    }
+struct SettingsRow<Content: View>: View {
+    var stacked = false
+    @ViewBuilder let content: () -> Content
 
     var body: some View {
-        VStack(spacing: 0) {
-            SubHeader(model: model, title: "Ещё")
-            PageScroll {
-                VStack(spacing: 0) {
-                    PanelInput(placeholder: "Поиск действий…", text: $model.moreQuery)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    .reveal(0)
-
-                    if model.hasTestPanel {
-                        TestPanel(model: model)
-                            .padding(.horizontal, 10)
-                            .padding(.bottom, 4)
-                            .transition(.textSwap)
-                    }
-
-                    actions
-                    if built >= 1 { sections }
-                }
-                .padding(.bottom, 6)
-                .animation(Motion.smooth, value: model.moreQuery)
-                .animation(Motion.smooth, value: model.hasTestPanel)
-            }
-            PanelFooter {
-                Text(footerVersion).monospacedDigit()
-            } trailing: {
-                ActionsFooterButton(model: model)
+        Group {
+            if stacked {
+                VStack(alignment: .leading, spacing: 8) { content() }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: 12) { content() }
             }
         }
-        .onAppear { buildNext() }
-    }
-
-    /// The action list is still enough view building to hitch the transition if it lands in the
-    /// same turn as the click. The sections mount on the next run loop turn, while the page
-    /// being replaced is still on screen, so the panel doesn't change size on the way.
-    private func buildNext() {
-        DispatchQueue.main.async {
-            var instant = Transaction()
-            instant.disablesAnimations = true
-            withTransaction(instant) { built = 1 }
-        }
-    }
-
-    private var footerVersion: String {
-        let v = model.appVersion.isEmpty ? model.versionTitle : model.appVersion
-        return v
-    }
-
-    @ViewBuilder
-    private var actions: some View {
-        let showFind = visible(model.findTitle) || visible("подобрать")
-        let showTest = visible(model.testTitle) || visible("тест")
-        let showLists = visible("Обновить списки")
-        let showRestart = model.running && visible("Перезапустить движок")
-        if showFind || showTest || showLists || showRestart {
-            SectionLabel(title: "Действия").reveal(1)
-            if showFind {
-                ActionRow(icon: "bolt", title: model.findTitle,
-                          iconColor: model.testing && model.testIsSmart ? NB.warn : NB.t2,
-                          enabled: model.findEnabled, action: model.findAndApply)
-                .reveal(2)
-            }
-            if showTest {
-                ActionRow(icon: "flask", title: model.testTitle,
-                          iconColor: model.testing && !model.testIsSmart ? NB.warn : NB.t2,
-                          enabled: model.fullTestEnabled, action: model.testStrategies) {
-                    MetaText(text: "\(model.strategies.count) стратегий")
-                }
-                .reveal(3)
-                if !model.testing {
-                    PanelInput(placeholder: "Доп. домен для проверки", text: $model.extraHost, icon: "globe")
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .reveal(4)
-                }
-            }
-            if showLists {
-                ActionRow(icon: "arrow.triangle.2.circlepath", title: model.updatingLists ? "Обновление списков…" : "Обновить списки",
-                          enabled: model.canUpdateLists, action: model.updateLists) {
-                    if model.updatingLists { ArcSpinner() }
-                }
-                .reveal(5)
-            }
-            if showRestart {
-                ActionRow(icon: "power", title: "Перезапустить движок", enabled: !model.busy, action: model.restartService)
-                .reveal(6)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var sections: some View {
-        let showLists = visible("Списки")
-        let showDiag = visible("Диагностика")
-        let showLogs = visible("Логи")
-        if showLists || showDiag || showLogs {
-            SectionLabel(title: "Разделы").reveal(7)
-            if showLists {
-                ActionRow(icon: "list.bullet", title: "Списки", action: model.openLists) {
-                    if !model.lists.isEmpty { MetaText(text: "\(model.lists.count)") }
-                }
-                .reveal(8)
-            }
-            if showDiag {
-                ActionRow(icon: "waveform.path.ecg", title: "Диагностика", action: model.openDiagnostics) {
-                    if model.diagnostics.contains(where: \.isFail) {
-                        Circle().fill(NB.err).frame(width: 6, height: 6)
-                    } else if model.diagnostics.contains(where: \.isWarn) || model.hasVpnWarning {
-                        Circle().fill(NB.warn).frame(width: 6, height: 6)
-                    }
-                }
-                .reveal(9)
-            }
-            if showLogs {
-                ActionRow(icon: "terminal", title: "Логи", action: model.openLogs)
-                .reveal(10)
-            }
-            if visible("Настройки") || visible("адреса") || visible("автозапуск") {
-                ActionRow(icon: "gearshape", title: "Настройки", action: { model.openSettings() })
-                .reveal(11)
-            }
-        }
+        .font(NB.body)
+        .foregroundStyle(NB.t1)
+        .padding(.vertical, 6)
+        .frame(minHeight: 44)
     }
 }
 
-struct SwitchRow: View {
-    let icon: String
-    let title: String
-    let isOn: Bool
-    let action: () -> Void
+struct CapsuleField: View {
+    let placeholder: String
+    @Binding var text: String
+    var onSubmit: () -> Void = {}
 
     var body: some View {
-        Button(action: action) {
-            RowIcon(name: icon)
-            Text(title)
-            Spacer(minLength: 8)
-            NimbusSwitch(isOn: isOn, action: action)
-        }
-        .buttonStyle(RowButtonStyle())
+        TextField("", text: $text, prompt: Text(placeholder).foregroundColor(NB.t3))
+            .textFieldStyle(.plain)
+            .font(NB.caption)
+            .foregroundStyle(NB.t1)
+            .onSubmit(onSubmit)
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .overlay(RoundedRectangle(cornerRadius: NB.controlRadius, style: .continuous).strokeBorder(NB.border, lineWidth: 1))
     }
 }
 
@@ -2141,7 +1693,7 @@ struct TestPanel: View {
             if !model.testProgress.isEmpty {
                 HStack(spacing: 8) {
                     if model.testing { ArcSpinner() }
-                    RollingText(text: model.testProgress, font: .system(size: 11.5), color: NB.t2)
+                    RollingText(text: model.testProgress, font: NB.caption, color: NB.t2)
                     Spacer(minLength: 0)
                 }
             }
@@ -2165,11 +1717,11 @@ struct TestPanel: View {
                             } label: {
                                 HStack(spacing: 8) {
                                     Text(row.name)
-                                        .font(.system(size: 12))
+                                        .font(NB.caption)
                                         .foregroundStyle(row.isBest ? NB.t1 : NB.t2)
                                         .lineLimit(1)
                                     Spacer(minLength: 6)
-                                    RollingText(text: row.score, font: .system(size: 12, weight: row.isBest ? .semibold : .regular), color: row.isBest ? NB.accent : NB.t2)
+                                    RollingText(text: row.score, font: row.isBest ? NB.caption.weight(.semibold) : NB.caption, color: row.isBest ? NB.t1 : NB.t2)
                                     if row.isBest {
                                         Image(systemName: "star.fill").font(.system(size: 8)).foregroundStyle(NB.accent)
                                     }
@@ -2187,7 +1739,7 @@ struct TestPanel: View {
             }
             if !model.testBest.isEmpty {
                 Text(model.testBest)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(NB.keyHint)
                     .foregroundStyle(NB.t1)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -2196,10 +1748,9 @@ struct TestPanel: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(10)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(NB.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(NB.line, lineWidth: 1))
+        .background(NB.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 
@@ -2213,17 +1764,18 @@ struct LogsPage: View {
         let lines = model.visibleLogLines
         VStack(spacing: 0) {
             SubHeader(model: model, title: "Логи") {
-                Segmented(options: [
+                ChipPicker(options: [
                     SegmentOption(id: "all", title: "Все"),
                     SegmentOption(id: "nimbus", title: "Nimbus"),
                     SegmentOption(id: "engine", title: "Движок"),
-                ], selection: $model.logSource)
+                ], selection: model.logSource, compact: true) { model.logSource = $0 }
             }
             PanelInput(placeholder: "Фильтр", text: $model.logQuery, icon: "line.3.horizontal.decrease")
             .help("level:wrn+ оставит только предупреждения и ошибки")
             .focused($filterFocused)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
             .reveal(0)
             ScrollViewReader { proxy in
                 ScrollView {
@@ -2318,8 +1870,8 @@ struct ListsPage: View {
                         PanelButton(title: "Обход", primary: true, height: 32, enabled: model.canSubmitList, action: model.addBypass)
                         PanelButton(title: "Исключить", height: 32, enabled: model.canSubmitList, action: model.addExclude)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
+                    .padding(.top, 12)
+                    .padding(.bottom, 8)
                     .reveal(0)
 
                     if !model.userEntries.isEmpty {
@@ -2364,6 +1916,7 @@ struct ListsPage: View {
                         .reveal(3 + model.userEntries.count + index)
                     }
                 }
+                .padding(.horizontal, 16)
                 .padding(.bottom, 6)
                 .animation(Motion.smooth, value: model.userEntries)
             }
@@ -2437,8 +1990,8 @@ struct LineNumberedEditor: NSViewRepresentable {
         textView.isAutomaticSpellingCorrectionEnabled = false
         textView.isContinuousSpellCheckingEnabled = false
         textView.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
-        textView.textColor = NSColor.nimbus(light: NSColor(hex: 0x17181B), dark: NSColor(hex: 0xEDEEF0))
-        textView.insertionPointColor = NSColor.nimbus(light: NSColor(hex: 0x0C7F8C), dark: NSColor(hex: 0x2EE0F0))
+        textView.textColor = NSColor.nimbus(light: NSColor(hex: 0x0D0D0D), dark: NSColor(hex: 0xF4F4F4))
+        textView.insertionPointColor = NSColor.nimbus(light: NSColor(hex: 0xD3101E), dark: NSColor(hex: 0xFF3B2F))
         textView.textContainerInset = NSSize(width: 4, height: 8)
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = 20
@@ -2489,9 +2042,9 @@ struct LineNumberedEditor: NSViewRepresentable {
         func restyle(_ textView: NSTextView) {
             guard let storage = textView.textStorage else { return }
             let string = storage.string as NSString
-            let t1 = NSColor.nimbus(light: NSColor(hex: 0x17181B), dark: NSColor(hex: 0xEDEEF0))
-            let t2 = NSColor.nimbus(light: NSColor(hex: 0x686C74), dark: NSColor(hex: 0x8A8F98))
-            let t3 = NSColor.nimbus(light: NSColor(hex: 0x9A9DA4), dark: NSColor(hex: 0x5B5F67))
+            let t1 = NSColor.nimbus(light: NSColor(hex: 0x0D0D0D), dark: NSColor(hex: 0xF4F4F4))
+            let t2 = NSColor.nimbus(light: NSColor(hex: 0x4E4E4D), dark: NSColor(hex: 0xAFAFAF))
+            let t3 = NSColor.nimbus(light: NSColor(hex: 0x626261), dark: NSColor(hex: 0x949494))
             storage.beginEditing()
             storage.addAttribute(.foregroundColor, value: t1, range: NSRange(location: 0, length: string.length))
             string.enumerateSubstrings(in: NSRange(location: 0, length: string.length), options: [.byLines, .substringNotRequired]) { _, range, _, _ in
@@ -2532,8 +2085,8 @@ final class LineNumberRuler: NSRulerView {
         guard let textView, let layout = textView.layoutManager, let container = textView.textContainer else { return }
         let string = textView.string as NSString
         let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
-        let t2 = NSColor.nimbus(light: NSColor(hex: 0x686C74), dark: NSColor(hex: 0x8A8F98))
-        let t3 = NSColor.nimbus(light: NSColor(hex: 0x9A9DA4), dark: NSColor(hex: 0x5B5F67))
+        let t2 = NSColor.nimbus(light: NSColor(hex: 0x4E4E4D), dark: NSColor(hex: 0xAFAFAF))
+        let t3 = NSColor.nimbus(light: NSColor(hex: 0x626261), dark: NSColor(hex: 0x949494))
         let caretLocation = textView.selectedRange().location
         let visible = textView.visibleRect
         let glyphs = layout.glyphRange(forBoundingRect: visible, in: container)
@@ -2583,14 +2136,14 @@ struct DiagnosticsPage: View {
             PageScroll {
                 VStack(spacing: 0) {
                     HStack(spacing: 16) {
-                        counter(okCount, "в норме", NB.accent)
+                        counter(okCount, "в норме", NB.t1)
                         counter(warnCount, "внимание", NB.warn)
                         counter(failCount, "ошибка", NB.err)
                         Spacer(minLength: 8)
                         if model.diagnosticsRunning {
                             ArcSpinner()
                         } else if model.diagnosticsElapsed > 0 {
-                            RollingText(text: String(format: "%.1f с", model.diagnosticsElapsed).replacingOccurrences(of: ".", with: ","), font: .system(size: 11), color: NB.t3)
+                            RollingText(text: String(format: "%.1f с", model.diagnosticsElapsed).replacingOccurrences(of: ".", with: ","), font: NB.caption, color: NB.t3)
                         }
                     }
                     .padding(.horizontal, 16)
@@ -2633,7 +2186,7 @@ struct DiagnosticsPage: View {
     private func counter(_ value: Int, _ title: String, _ color: Color) -> some View {
         HStack(spacing: 6) {
             Circle().fill(color).frame(width: 6, height: 6)
-            RollingText(text: model.diagnosticsRunning && model.diagnostics.isEmpty ? "–" : "\(value)", font: .system(size: 12), color: NB.t1)
+            RollingText(text: model.diagnosticsRunning && model.diagnostics.isEmpty ? "–" : "\(value)", font: NB.caption, color: NB.t1)
             Text(title).font(NB.small).foregroundStyle(NB.t2).lineLimit(1)
         }
         .fixedSize()
@@ -2690,7 +2243,7 @@ struct DiagnosticRow: View {
     let epoch: Int
     @State private var resolved = false
 
-    private var color: Color { item.isFail ? NB.err : item.isWarn ? NB.warn : NB.accent }
+    private var color: Color { item.isFail ? NB.err : item.isWarn ? NB.warn : NB.t1 }
     private var icon: String { item.isFail ? "xmark.circle" : item.isWarn ? "exclamationmark.triangle" : "checkmark" }
 
     /// "Name: detail · hint" → (value on the right, optional second line)
@@ -2732,8 +2285,8 @@ struct DiagnosticRow: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
         .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(item.isFail || item.isWarn ? NB.raised : Color.clear)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(item.isFail || item.isWarn ? NB.card : Color.clear)
         )
         .padding(.horizontal, 6)
         .reveal(index + 1)
@@ -2785,7 +2338,7 @@ struct CommandBar: View {
                         ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                             if index == 0 || items[index - 1].group != item.group {
                                 Text(item.group)
-                                    .font(.system(size: 11.5, weight: .medium))
+                                    .font(NB.keyHint)
                                     .foregroundStyle(NB.t3)
                                     .padding(.horizontal, 12)
                                     .padding(.bottom, 5)
@@ -2820,9 +2373,9 @@ struct CommandBar: View {
         }
         .frame(width: 300)
         .background(NB.solid)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(NB.line2, lineWidth: 1))
-        .background(ShapeShadow(cornerRadius: 10, layers: [.init(opacity: 0.35, radius: 18, y: 12)]))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(NB.edge, lineWidth: 1))
+        .background(ShapeShadow(cornerRadius: 16, layers: [.init(opacity: 0.35, radius: 18, y: 12)]))
         .animation(Motion.snappy, value: model.paletteQuery)
         .onAppear { DispatchQueue.main.async { focused = true } }
     }
@@ -2840,7 +2393,7 @@ struct PaletteRow: View {
                 .lineLimit(1)
             Spacer(minLength: 8)
             if item.checked {
-                RowIcon(name: "checkmark", color: NB.accent)
+                RowIcon(name: "checkmark", color: NB.t1)
             } else if !item.keys.isEmpty {
                 Keycap(keys: item.keys)
             }
@@ -2849,7 +2402,7 @@ struct PaletteRow: View {
         .padding(.horizontal, 8)
         .frame(height: 30)
         .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous).fill(selected ? NB.sel : Color.clear)
+            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(selected ? NB.sel : Color.clear)
         )
         .padding(.horizontal, 4)
         .contentShape(Rectangle())

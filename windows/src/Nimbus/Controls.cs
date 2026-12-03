@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
+using System.Windows.Threading;
 using Nimbus.Core;
 
 namespace Nimbus;
@@ -209,6 +211,183 @@ internal sealed class MarkView : FrameworkElement
         MarkShape.Draw(dc, Math.Min(ActualWidth, ActualHeight), Fill, State);
 }
 
+/// <summary>
+/// The panel's dotted N (<see cref="DotMark"/>): 12×14 cells at pitch 3 with 2 px dots = 36×42 DIP, no grid dots at
+/// this size. It plays the red segment once when the panel opens (<see cref="OpenEpoch"/>) and then stays a still
+/// picture, so nothing keeps redrawing in the panel. Reduce Motion skips the sweep.
+/// </summary>
+internal sealed class DotMarkView : FrameworkElement
+{
+    public static readonly DependencyProperty StateProperty = DependencyProperty.Register(
+        nameof(State), typeof(MarkState), typeof(DotMarkView),
+        new FrameworkPropertyMetadata(MarkState.Off, FrameworkPropertyMetadataOptions.AffectsRender, (d, _) => ((DotMarkView)d).StopSweep()));
+
+    public const double Pitch = 3, Dot = 2;
+
+    /// <summary>Bumped by the window each time the panel is opened.</summary>
+    public static int OpenEpoch { get; set; }
+
+    private static int playedEpoch = -1;
+    private readonly DispatcherTimer timer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
+    private readonly Stopwatch sweep = new();
+
+    public DotMarkView()
+    {
+        Width = DotMark.Columns * Pitch;
+        Height = DotMark.Rows * Pitch;
+        SnapsToDevicePixels = true;
+        timer.Tick += (_, _) => { if (SweepStart is null) StopSweep(); InvalidateVisual(); };
+        Loaded += (_, _) => { Theme.Changed += InvalidateVisual; PlayIfOpened(); };
+        Unloaded += (_, _) => { Theme.Changed -= InvalidateVisual; StopSweep(); };
+        IsVisibleChanged += (_, _) => { if (IsVisible) PlayIfOpened(); else StopSweep(); };
+    }
+
+    public MarkState State { get => (MarkState)GetValue(StateProperty); set => SetValue(StateProperty, value); }
+
+    private double? SweepStart => sweep.IsRunning ? DotMark.SweepStart(sweep.Elapsed, State) : null;
+
+    private void PlayIfOpened()
+    {
+        if (!IsVisible || playedEpoch == OpenEpoch) return;
+        playedEpoch = OpenEpoch;
+        if (Theme.ReduceMotion || !DotMark.PlaysSweep(State)) return;
+        sweep.Restart();
+        timer.Start();
+    }
+
+    private void StopSweep()
+    {
+        timer.Stop();
+        sweep.Reset();
+        InvalidateVisual();
+    }
+
+    private Brush Res(string key) => TryFindResource(key) as Brush ?? Brushes.Gray;
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        var cells = SweepStart is { } start ? DotMark.Sweep(State, start) : DotMark.Cells(State);
+        Brush ink = Res("T1Brush"), off = Res("DotOffBrush"), accent = Res("AccentBrush");
+        const double r = Dot / 2;
+        for (var j = 0; j < DotMark.Rows; j++)
+        {
+            for (var i = 0; i < DotMark.Columns; i++)
+            {
+                var c = new Point(i * Pitch + Pitch / 2, j * Pitch + Pitch / 2);
+                switch (cells[i, j])
+                {
+                    case DotKind.Ink: dc.DrawEllipse(ink, null, c, r, r); break;
+                    case DotKind.Accent: dc.DrawEllipse(accent, null, c, r, r); break;
+                    case DotKind.Ring: dc.DrawEllipse(off, null, c, r, r); break; // off = t1 at 30 %
+                }
+            }
+        }
+    }
+}
+
+/// <summary>
+/// Service state glyph in a 16 box (signal-spec §5): ok dot 8, bad triangle 11×10 amber, chk a 10 arc that turns while
+/// shown (still under Reduce Motion), off ring 9 with a 1.5 stroke.
+/// </summary>
+internal sealed class StateShape : FrameworkElement
+{
+    public static readonly DependencyProperty KindProperty = DependencyProperty.Register(
+        nameof(Kind), typeof(string), typeof(StateShape),
+        new FrameworkPropertyMetadata("off", FrameworkPropertyMetadataOptions.AffectsRender, (d, _) => ((StateShape)d).SyncSpin()));
+
+    private readonly RotateTransform spin = new();
+
+    public StateShape()
+    {
+        Width = 16;
+        Height = 16;
+        VerticalAlignment = VerticalAlignment.Center;
+        RenderTransformOrigin = new Point(0.5, 0.5);
+        RenderTransform = spin;
+        Loaded += (_, _) => { Theme.Changed += InvalidateVisual; SyncSpin(); };
+        Unloaded += (_, _) => { Theme.Changed -= InvalidateVisual; spin.BeginAnimation(RotateTransform.AngleProperty, null); };
+        IsVisibleChanged += (_, _) => SyncSpin();
+    }
+
+    public string Kind { get => (string)GetValue(KindProperty); set => SetValue(KindProperty, value); }
+
+    private void SyncSpin()
+    {
+        if (Kind == "chk" && IsVisible && !Theme.ReduceMotion)
+            spin.BeginAnimation(RotateTransform.AngleProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 360, TimeSpan.FromSeconds(1)) { RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever });
+        else
+            spin.BeginAnimation(RotateTransform.AngleProperty, null);
+    }
+
+    private Brush Res(string key) => TryFindResource(key) as Brush ?? Brushes.Gray;
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        var c = new Point(ActualWidth / 2, ActualHeight / 2);
+        switch (Kind)
+        {
+            case "ok":
+                dc.DrawEllipse(Res("T1Brush"), null, c, 4, 4);
+                break;
+            case "bad":
+            {
+                var g = new StreamGeometry();
+                using (var ctx = g.Open())
+                {
+                    ctx.BeginFigure(new Point(c.X, c.Y - 5), true, true);
+                    ctx.LineTo(new Point(c.X + 5.5, c.Y + 5), false, false);
+                    ctx.LineTo(new Point(c.X - 5.5, c.Y + 5), false, false);
+                }
+                g.Freeze();
+                dc.DrawGeometry(Res("WarnBrush"), null, g);
+                break;
+            }
+            case "chk":
+            {
+                var pen = new Pen(Res("T2Brush"), 1.5) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+                const double r = 4.25;
+                var g = new StreamGeometry();
+                using (var ctx = g.Open())
+                {
+                    ctx.BeginFigure(new Point(c.X, c.Y - r), false, false);
+                    ctx.ArcTo(new Point(c.X - r, c.Y), new Size(r, r), 0, true, SweepDirection.Clockwise, true, false);
+                }
+                g.Freeze();
+                dc.DrawGeometry(null, pen, g);
+                break;
+            }
+            default:
+                dc.DrawEllipse(null, new Pen(Res("RingBrush"), 1.5), c, 3.75, 3.75);
+                break;
+        }
+    }
+}
+
+/// <summary>Holds a TextBlock and trims <see cref="FullText"/> in the middle to fit it, keeping the end («…ALT3)»).</summary>
+internal sealed class MiddleTrimBlock : Decorator
+{
+    public static readonly DependencyProperty FullTextProperty = DependencyProperty.Register(
+        nameof(FullText), typeof(string), typeof(MiddleTrimBlock),
+        new FrameworkPropertyMetadata("", FrameworkPropertyMetadataOptions.AffectsMeasure, (d, e) => ((MiddleTrimBlock)d).ToolTip = e.NewValue));
+
+    public string FullText { get => (string)GetValue(FullTextProperty); set => SetValue(FullTextProperty, value); }
+
+    protected override Size MeasureOverride(Size constraint)
+    {
+        if (Child is TextBlock block)
+        {
+            var max = Math.Min(constraint.Width, MaxWidth);
+            var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+            var face = new Typeface(block.FontFamily, block.FontStyle, block.FontWeight, block.FontStretch);
+            var text = FullText ?? "";
+            var fit = double.IsInfinity(max) ? text : MiddleTrim.Fit(text, max, t =>
+                new FormattedText(t, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, block.FontSize, block.Foreground, dpi).WidthIncludingTrailingWhitespace);
+            if (block.Text != fit) block.Text = fit;
+        }
+        return base.MeasureOverride(constraint);
+    }
+}
+
 /// <summary>40-bar latency history; bars grow in left → right, the newest bar is accented.</summary>
 internal sealed class LatencyChart : FrameworkElement
 {
@@ -269,8 +448,17 @@ internal sealed class SwapText : Grid
 
     public SwapText() => ClipToBounds = false;
 
+    /// <summary>Wrap onto more lines (the hero subtitle, capped by MaxHeight) instead of one trimmed line.</summary>
+    public bool Wrap { get; set; }
+
     // font family/size/weight/colour are inherited from the TextElement.* attached properties set on this panel
-    private static TextBlock Make(string text) => new() { Text = text, TextTrimming = TextTrimming.CharacterEllipsis };
+    private TextBlock Make(string text) => new()
+    {
+        Text = text,
+        TextTrimming = TextTrimming.CharacterEllipsis,
+        TextWrapping = Wrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
+        LineHeight = Wrap ? 18 : double.NaN,
+    };
 
     private void Swap(string? oldValue, string newValue)
     {
@@ -471,47 +659,10 @@ internal sealed class KeyCaps : StackPanel
     private void Build()
     {
         Children.Clear();
-        if (Theme.IsRaycast)
-        {
-            // Raycast on Windows prints the shortcut as plain text ("Ctrl+F"), not as key badges
-            var plain = new TextBlock { Text = string.Join("+", (Keys ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-            if (OnAccent) plain.Foreground = Brushes.White;
-            else plain.SetResourceReference(TextBlock.ForegroundProperty, "T3Brush");
-            Children.Add(plain);
-            return;
-        }
-        foreach (var key in (Keys ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var text = new TextBlock
-            {
-                Text = key,
-                FontSize = 11,
-                FontWeight = FontWeights.Medium,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            var cap = new Border
-            {
-                MinWidth = 18,
-                Height = 18,
-                Padding = new Thickness(key.Length > 1 ? 4 : 0, 0, key.Length > 1 ? 4 : 0, 0),
-                CornerRadius = new CornerRadius(4),
-                BorderThickness = new Thickness(OnAccent ? 0 : 1),
-                Margin = new Thickness(Children.Count == 0 ? 0 : 3, 0, 0, 0),
-                Child = text,
-            };
-            if (OnAccent)
-            {
-                cap.Background = new SolidColorBrush(Color.FromArgb(0x2E, 0xFF, 0xFF, 0xFF));
-                text.Foreground = Brushes.White;
-            }
-            else
-            {
-                cap.SetResourceReference(Border.BackgroundProperty, "KbdBrush");
-                cap.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
-                text.SetResourceReference(TextBlock.ForegroundProperty, "T2Brush");
-            }
-            Children.Add(cap);
-        }
+        // Windows 11 prints the shortcut as plain text ("Ctrl+K"), not as key badges
+        var plain = new TextBlock { Text = string.Join("+", (Keys ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+        if (OnAccent) plain.SetResourceReference(TextBlock.ForegroundProperty, "OnAccentBrush");
+        else plain.SetResourceReference(TextBlock.ForegroundProperty, "T3Brush");
+        Children.Add(plain);
     }
 }
