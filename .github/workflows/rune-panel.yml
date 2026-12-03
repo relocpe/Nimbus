@@ -1,0 +1,51 @@
+name: Rune panel (experiment)
+
+on:
+  push:
+    branches: [exp/rune-panel]
+    paths: ['experiments/rune-panel/**', '.github/workflows/rune-panel.yml']
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            scenes: on-light on-dark failure-light checking-dark off-dark
+          - os: windows-latest
+            scenes: win-on-light win-failure-dark on-dark
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: experiments/rune-panel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Release build
+        run: |
+          start=$(date +%s)
+          cargo build --release
+          echo "release build: $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+          ls -l target/release/ | grep -i nimbus-rune-panel | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Debug build and snapshots
+        continue-on-error: true
+        run: |
+          cargo build
+          mkdir -p shots
+          bin=target/debug/nimbus-rune-panel
+          for s in ${{ matrix.scenes }}; do
+            size=300x447; case $s in off-*) size=300x465;; esac
+            "$bin" --snap "shots/${{ runner.os }}-$s.png" --scene "$s" --scale 2 --size "$size" --settle || echo "snap $s failed"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rune-panel-${{ runner.os }}
+          path: |
+            experiments/rune-panel/shots/
+            experiments/rune-panel/target/release/nimbus-rune-panel
+            experiments/rune-panel/target/release/nimbus-rune-panel.exe
+          if-no-files-found: warn
