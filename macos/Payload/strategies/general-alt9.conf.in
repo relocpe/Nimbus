@@ -1,6 +1,7 @@
 --filter-udp=443
 --hostlist="@LISTS@/list-general.txt"
 --hostlist="@LISTS@/list-general-user.txt"
+--hostlist="@LISTS@/list-google.txt"
 --hostlist-exclude="@LISTS@/list-exclude.txt"
 --hostlist-exclude="@LISTS@/list-exclude-user.txt"
 --ipset-exclude="@LISTS@/ipset-exclude.txt"
