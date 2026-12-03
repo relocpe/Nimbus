@@ -209,7 +209,7 @@ internal sealed class HudModel : INotifyPropertyChanged
     public string HeroTitle => Phase switch
     {
         MarkState.Off => "Обход выключен",
-        MarkState.Checking => testing ? (testIsSmart ? "Подбор стратегии…" : "Тест стратегий…") : running ? "Проверка сервисов…" : "Подключаемся",
+        MarkState.Checking => testing ? (testIsSmart ? "Подбор стратегии" : "Тест стратегий") : running ? "Проверка сервисов" : "Обход запускается",
         MarkState.On => "Обход работает",
         _ => FailingServices.Length == 1 ? $"{FailingServices[0]} не отвечает" : "Сервисы не отвечают",
     };
@@ -230,8 +230,6 @@ internal sealed class HudModel : INotifyPropertyChanged
             return parts.Length > 0 ? string.Join(" · ", parts) : "Проверьте сеть или подберите стратегию";
         }
     }
-    /// <summary>Right of the switch: «Вкл.» / «Откл.» (Fluent toggle label).</summary>
-    public string SwitchLabel => SwitchOn ? "Вкл." : "Откл.";
     /// <summary>State shape of a service row and the footer: ok ●, bad ▲, chk ◌, off ○.</summary>
     public string DiscordShape => ServiceShape(discord);
     public string YouTubeShape => ServiceShape(youtube);
@@ -239,11 +237,11 @@ internal sealed class HudModel : INotifyPropertyChanged
     public string YouTubeText => ServiceText(youtube, youTubeMs);
     public bool DiscordMeasured => running && discord == ServiceHealth.Ok && discordMs != null;
     public bool YouTubeMeasured => running && youtube == ServiceHealth.Ok && youTubeMs != null;
-    public string FooterShape => Phase switch { MarkState.On => "ok", MarkState.Problem => "bad", MarkState.Checking => "chk", _ => "off" };
-    /// <summary>Footer: «проверено 4 с назад», «ждём первую проверку» or «не запущен».</summary>
-    public string SinceText => Phase == MarkState.Off ? "не запущен"
-        : running && lastProbe is { } at ? EngineClock.Since(DateTime.Now - at)
-        : "ждём первую проверку";
+    /// <summary>Header: hidden when off, «ждём первую проверку» before the first probe, «проверяем» during one.</summary>
+    public string SinceText => Phase == MarkState.Off ? ""
+        : !running || lastProbe is null ? "ждём первую проверку"
+        : discord == ServiceHealth.Checking || youtube == ServiceHealth.Checking ? "проверяем"
+        : EngineClock.Since(DateTime.Now - lastProbe.Value);
     private string ServiceShape(ServiceHealth health) => !running ? (Phase == MarkState.Checking ? "chk" : "off") : health switch
     {
         ServiceHealth.Ok => "ok",
@@ -251,18 +249,18 @@ internal sealed class HudModel : INotifyPropertyChanged
         ServiceHealth.Off => "off",
         _ => "chk",
     };
-    private string ServiceText(ServiceHealth health, int? ms) => !running ? (Phase == MarkState.Checking ? "проверка…" : "не измеряется") : health switch
+    private string ServiceText(ServiceHealth health, int? ms) => !running ? (Phase == MarkState.Checking ? "проверка" : "не измеряется") : health switch
     {
         ServiceHealth.Ok => ms is { } v ? v.ToString(System.Globalization.CultureInfo.InvariantCulture) + " мс" : "есть ответ",
         ServiceHealth.Bad => "нет ответа",
         ServiceHealth.Off => "не измеряется",
-        _ => "проверка…",
+        _ => "проверка",
     };
     /// <summary>Under the switch: uptime, not the state again (the hero already says it).</summary>
     /// <summary>Uptime while running; empty (the line collapses) when off or starting: the hero already says so.</summary>
     public string ToggleDetail => running
         ? engineStarted is { } start ? EngineClock.Uptime(DateTime.Now - start) : "Работает"
-        : "";
+        : Phase == MarkState.Checking ? "Запускается…" : "";
     public string StrategyHint => strategyAutomatic ? "Подобрана автоматически" : "Текущая стратегия";
     public string AutoTitle => testing && testIsSmart ? "Стоп" : "Подобрать";
     public double DiscordMeter => Meter(discord, discordMs);
@@ -510,7 +508,7 @@ internal sealed class HudModel : INotifyPropertyChanged
 
     private static readonly string[] Derived =
     {
-        nameof(Phase), nameof(SwitchOn), nameof(SwitchLabel), nameof(DiscordShape), nameof(YouTubeShape), nameof(DiscordText), nameof(YouTubeText), nameof(DiscordMeasured), nameof(YouTubeMeasured), nameof(FooterShape), nameof(SinceText), nameof(IsProblem), nameof(IsOff), nameof(HeroTitle), nameof(HeroSubtitle), nameof(ToggleDetail), nameof(StrategyHint), nameof(AutoTitle), nameof(DiscordMeter), nameof(YouTubeMeter), nameof(UptimeText),
+        nameof(Phase), nameof(SwitchOn), nameof(DiscordShape), nameof(YouTubeShape), nameof(DiscordText), nameof(YouTubeText), nameof(DiscordMeasured), nameof(YouTubeMeasured), nameof(SinceText), nameof(IsProblem), nameof(IsOff), nameof(HeroTitle), nameof(HeroSubtitle), nameof(ToggleDetail), nameof(StrategyHint), nameof(AutoTitle), nameof(DiscordMeter), nameof(YouTubeMeter), nameof(UptimeText),
         nameof(LatencySummary), nameof(ChartSamples), nameof(ProbeSince), nameof(LatencyMeta), nameof(DiscordBad), nameof(YouTubeBad), nameof(DiscordValue), nameof(YouTubeValue), nameof(DiscordOk), nameof(YouTubeOk),
         nameof(NetworkLabel), nameof(VpnLabel), nameof(FooterStatusText), nameof(FooterStatusBrush), nameof(FooterPulsing), nameof(ShowFindFooter),
         nameof(FooterVersionLine), nameof(NimbusVersion), nameof(AutoPauseLabel), nameof(LoginLabel), nameof(StrategyCountText), nameof(ListsCountText), nameof(DiagnosticsHaveFail), nameof(DiagnosticsHaveWarn),

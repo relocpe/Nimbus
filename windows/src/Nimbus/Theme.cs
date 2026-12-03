@@ -51,20 +51,28 @@ internal static class Theme
     {
         IsLight = light;
         uint ink = light ? 0x000000u : 0xFFFFFFu;
-        Set(resources, "PanelBrush", light ? Hex(0xF7F7F7, 0.94) : Hex(0x141414, 0.94));
-        // WPF has no behind-window blur for a layered window: the solid tone sits under the tinted panel
-        Set(resources, "PanelBaseBrush", light ? Hex(0xF7F7F7) : Hex(0x141414));
-        Set(resources, "SolidBrush", light ? Hex(0xF7F7F7) : Hex(0x141414));
-        Set(resources, "RaisedBrush", Hex(ink, light ? 0.05 : 0.06));
-        // card borders, the footer rule and the dotted list separator (≥ 3:1 as non-text)
-        Set(resources, "LineBrush", Hex(ink, light ? 0.44 : 0.42));
-        Set(resources, "Line2Brush", Hex(ink, light ? 0.12 : 0.14));
-        Set(resources, "HoverBrush", Hex(ink, light ? 0.05 : 0.06));
-        Set(resources, "SelBrush", Hex(ink, light ? 0.09 : 0.11));
-        Set(resources, "KbdBrush", Hex(ink, light ? 0.06 : 0.08));
-        Set(resources, "T1Brush", light ? Hex(0x0D0D0D) : Hex(0xF4F4F4));
-        Set(resources, "T2Brush", Hex(ink, light ? 0.68 : 0.70));
-        Set(resources, "T3Brush", Hex(ink, light ? 0.60 : 0.58));
+        // «Сигнал» spec (signal-spec/tokens.json): solid hex, so contrast doesn't depend on what's underneath
+        var bg = light ? Hex(0xF5F5F3) : Hex(0x121212);
+        var card = light ? Hex(0xEBEBE9) : Hex(0x1E1E1E);
+        var border = light ? Hex(0xDEDEDB) : Hex(0x2C2C2C);
+        var control = light ? Hex(0x7A7A76) : Hex(0x767676);
+        Set(resources, "PanelBrush", bg);
+        Set(resources, "PanelBaseBrush", bg);
+        Set(resources, "SolidBrush", bg);
+        Set(resources, "CardBrush", card);
+        Set(resources, "RaisedBrush", card);
+        Set(resources, "BorderBrush", border);
+        Set(resources, "DividerBrush", light ? Hex(0xE0E0DD) : Hex(0x2A2A2A));
+        Set(resources, "ControlBrush", control);
+        // kept for focus rings and field outlines only; card and button strokes use BorderBrush
+        Set(resources, "LineBrush", border);
+        Set(resources, "Line2Brush", light ? Hex(0xE0E0DD) : Hex(0x2A2A2A));
+        Set(resources, "HoverBrush", light ? Hex(0xE3E3E1) : Hex(0x262626));
+        Set(resources, "SelBrush", border);
+        Set(resources, "KbdBrush", card);
+        Set(resources, "T1Brush", light ? Hex(0x0D0D0D) : Hex(0xF2F2F2));
+        Set(resources, "T2Brush", light ? Hex(0x52524F) : Hex(0xADADAD));
+        Set(resources, "T3Brush", light ? Hex(0x696965) : Hex(0x8F8F8F));
         Set(resources, "AccentBrush", light ? Hex(0xD3101E) : Hex(0xFF3B2F));
         // fills behind text (the red «Подобрать», primary buttons) use a deeper red: white text stays ≥ 5.4:1
         Set(resources, "AccentFillBrush", light ? Hex(0xD3101E) : Hex(0xC42B1C));
@@ -75,17 +83,18 @@ internal static class Theme
         Set(resources, "WarnBrush", light ? Hex(0x8A5300) : Hex(0xFFB340));
         Set(resources, "ErrBrush", light ? Hex(0xC42B1C) : Hex(0xFF6A5E));
         Set(resources, "ErrSoftBrush", light ? Hex(0xC42B1C, 0.08) : Hex(0xFF6A5E, 0.10));
-        Set(resources, "ScrimBrush", light ? Hex(0xF7F7F7, 0.60) : Hex(0x141414, 0.60));
+        Set(resources, "ScrimBrush", light ? Hex(0xF5F5F3, 0.60) : Hex(0x121212, 0.60));
         Set(resources, "KnobBrush", Colors.White);
-        // dotted N: unlit grid dots and the outline of the «off» rings
-        Set(resources, "DotOffBrush", Hex(ink, light ? 0.12 : 0.14));
-        Set(resources, "RingBrush", Hex(ink, light ? 0.58 : 0.62));
+        // dotted N: the «off» mark is t1 at 30 %
+        Set(resources, "DotOffBrush", light ? Hex(0x0D0D0D, 0.30) : Hex(0xF2F2F2, 0.30));
+        Set(resources, "RingBrush", light ? Hex(0x696965) : Hex(0x8F8F8F));
         resources["ShadowOpacity"] = light ? 0.18 : 0.45;
-        // Fluent toggle: off = outlined track with a grey knob; on = red track and a white knob
+        // Fluent toggle: off = 1 px control outline with a 12 px control knob; on = red track and a 14 px white knob
         Set(resources, "SwitchOffTrackBrush", Colors.Transparent);
-        Set(resources, "SwitchOffRingBrush", Hex(ink, light ? 0.56 : 0.62));
-        Set(resources, "SwitchOffKnobBrush", Hex(ink, light ? 0.56 : 0.62));
+        Set(resources, "SwitchOffRingBrush", control);
+        Set(resources, "SwitchOffKnobBrush", control);
         Set(resources, "SwitchOnKnobBrush", Colors.White);
+        _ = ink;
         resources["PanelCornerRadius"] = new CornerRadius(PanelRadius);
         resources["RowCornerRadius"] = new CornerRadius(4);
         resources["IsLightTheme"] = light;

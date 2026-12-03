@@ -212,63 +212,63 @@ internal sealed class MarkView : FrameworkElement
 }
 
 /// <summary>
-/// The big dotted N of r12 «Сигнал» (<see cref="DotMark"/>): 12×14 cells at <see cref="Pitch"/>, the dot is
-/// <see cref="Pitch"/> − 1 wide. Redrawn when the state or the theme changes, and at 20 fps only while the red
-/// connecting segment travels.
+/// The panel's dotted N (<see cref="DotMark"/>): 12×14 cells at pitch 3 with 2 px dots = 36×42 DIP, no grid dots at
+/// this size. It plays the red segment once when the panel opens (<see cref="OpenEpoch"/>) and then stays a still
+/// picture, so nothing keeps redrawing in the panel. Reduce Motion skips the sweep.
 /// </summary>
 internal sealed class DotMarkView : FrameworkElement
 {
     public static readonly DependencyProperty StateProperty = DependencyProperty.Register(
         nameof(State), typeof(MarkState), typeof(DotMarkView),
-        new FrameworkPropertyMetadata(MarkState.Off, FrameworkPropertyMetadataOptions.AffectsRender, (d, _) => ((DotMarkView)d).OnStateChanged()));
+        new FrameworkPropertyMetadata(MarkState.Off, FrameworkPropertyMetadataOptions.AffectsRender, (d, _) => ((DotMarkView)d).StopSweep()));
 
-    public const double Pitch = 5;
+    public const double Pitch = 3, Dot = 2;
 
-    /// <summary>The red segment only moves while connecting, at most 20 s, while shown, and never with Reduce Motion.</summary>
-    private static readonly TimeSpan Cap = TimeSpan.FromSeconds(20);
+    /// <summary>Bumped by the window each time the panel is opened.</summary>
+    public static int OpenEpoch { get; set; }
 
-    private readonly DispatcherTimer timer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(50) };
-    private readonly Stopwatch checking = new();
+    private static int playedEpoch = -1;
+    private readonly DispatcherTimer timer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
+    private readonly Stopwatch sweep = new();
 
     public DotMarkView()
     {
         Width = DotMark.Columns * Pitch;
         Height = DotMark.Rows * Pitch;
         SnapsToDevicePixels = true;
-        timer.Tick += (_, _) => { if (!Moving) timer.Stop(); InvalidateVisual(); };
-        Loaded += (_, _) => { Theme.Changed += InvalidateVisual; Sync(); };
-        Unloaded += (_, _) => { Theme.Changed -= InvalidateVisual; timer.Stop(); };
-        IsVisibleChanged += (_, _) => Sync();
+        timer.Tick += (_, _) => { if (SweepStart is null) StopSweep(); InvalidateVisual(); };
+        Loaded += (_, _) => { Theme.Changed += InvalidateVisual; PlayIfOpened(); };
+        Unloaded += (_, _) => { Theme.Changed -= InvalidateVisual; StopSweep(); };
+        IsVisibleChanged += (_, _) => { if (IsVisible) PlayIfOpened(); else StopSweep(); };
     }
 
     public MarkState State { get => (MarkState)GetValue(StateProperty); set => SetValue(StateProperty, value); }
 
-    private bool Moving => State == MarkState.Checking && IsVisible && !Theme.ReduceMotion && checking.Elapsed < Cap;
+    private double? SweepStart => sweep.IsRunning ? DotMark.SweepStart(sweep.Elapsed, State) : null;
 
-    private void OnStateChanged()
+    private void PlayIfOpened()
     {
-        if (State == MarkState.Checking) checking.Restart();
-        else checking.Reset();
-        Sync();
+        if (!IsVisible || playedEpoch == OpenEpoch) return;
+        playedEpoch = OpenEpoch;
+        if (Theme.ReduceMotion || !DotMark.PlaysSweep(State)) return;
+        sweep.Restart();
+        timer.Start();
     }
 
-    private void Sync()
+    private void StopSweep()
     {
-        if (Moving) { if (!timer.IsEnabled) timer.Start(); }
-        else timer.Stop();
+        timer.Stop();
+        sweep.Reset();
+        InvalidateVisual();
     }
 
     private Brush Res(string key) => TryFindResource(key) as Brush ?? Brushes.Gray;
 
     protected override void OnRender(DrawingContext dc)
     {
-        var cells = State == MarkState.Checking && Moving
-            ? DotMark.Checking(DotMark.SegmentStart(checking.Elapsed.TotalMilliseconds % DotMark.SegmentLoop.TotalMilliseconds / DotMark.SegmentLoop.TotalMilliseconds))
-            : DotMark.Cells(State);
-        Brush ink = Res("T1Brush"), grid = Res("DotOffBrush"), accent = Res("AccentBrush");
-        var ring = new Pen(Res("RingBrush"), 1.5);
-        ring.Freeze();
-        var r = (Pitch - 1) / 2;
+        var cells = SweepStart is { } start ? DotMark.Sweep(State, start) : DotMark.Cells(State);
+        Brush ink = Res("T1Brush"), off = Res("DotOffBrush"), accent = Res("AccentBrush");
+        const double r = Dot / 2;
         for (var j = 0; j < DotMark.Rows; j++)
         {
             for (var i = 0; i < DotMark.Columns; i++)
@@ -278,52 +278,65 @@ internal sealed class DotMarkView : FrameworkElement
                 {
                     case DotKind.Ink: dc.DrawEllipse(ink, null, c, r, r); break;
                     case DotKind.Accent: dc.DrawEllipse(accent, null, c, r, r); break;
-                    case DotKind.Ring: dc.DrawEllipse(null, ring, c, r - 0.75, r - 0.75); break;
-                    default: dc.DrawEllipse(grid, null, c, 0.75, 0.75); break;
+                    case DotKind.Ring: dc.DrawEllipse(off, null, c, r, r); break; // off = t1 at 30 %
                 }
             }
         }
     }
 }
 
-/// <summary>Status by shape, not only colour (r12): ok ●, bad ▲ amber, chk ◌ (open arc), off ○.</summary>
+/// <summary>
+/// Service state glyph in a 16 box (signal-spec §5): ok dot 8, bad triangle 11×10 amber, chk a 10 arc that turns while
+/// shown (still under Reduce Motion), off ring 9 with a 1.5 stroke.
+/// </summary>
 internal sealed class StateShape : FrameworkElement
 {
     public static readonly DependencyProperty KindProperty = DependencyProperty.Register(
         nameof(Kind), typeof(string), typeof(StateShape),
-        new FrameworkPropertyMetadata("off", FrameworkPropertyMetadataOptions.AffectsRender));
+        new FrameworkPropertyMetadata("off", FrameworkPropertyMetadataOptions.AffectsRender, (d, _) => ((StateShape)d).SyncSpin()));
+
+    private readonly RotateTransform spin = new();
 
     public StateShape()
     {
-        Width = 10;
-        Height = 10;
+        Width = 16;
+        Height = 16;
         VerticalAlignment = VerticalAlignment.Center;
-        Loaded += (_, _) => Theme.Changed += InvalidateVisual;
-        Unloaded += (_, _) => Theme.Changed -= InvalidateVisual;
+        RenderTransformOrigin = new Point(0.5, 0.5);
+        RenderTransform = spin;
+        Loaded += (_, _) => { Theme.Changed += InvalidateVisual; SyncSpin(); };
+        Unloaded += (_, _) => { Theme.Changed -= InvalidateVisual; spin.BeginAnimation(RotateTransform.AngleProperty, null); };
+        IsVisibleChanged += (_, _) => SyncSpin();
     }
 
     public string Kind { get => (string)GetValue(KindProperty); set => SetValue(KindProperty, value); }
+
+    private void SyncSpin()
+    {
+        if (Kind == "chk" && IsVisible && !Theme.ReduceMotion)
+            spin.BeginAnimation(RotateTransform.AngleProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 360, TimeSpan.FromSeconds(1)) { RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever });
+        else
+            spin.BeginAnimation(RotateTransform.AngleProperty, null);
+    }
 
     private Brush Res(string key) => TryFindResource(key) as Brush ?? Brushes.Gray;
 
     protected override void OnRender(DrawingContext dc)
     {
-        var s = Math.Min(ActualWidth, ActualHeight);
-        if (s <= 0) return;
         var c = new Point(ActualWidth / 2, ActualHeight / 2);
         switch (Kind)
         {
             case "ok":
-                dc.DrawEllipse(Res("T1Brush"), null, c, s * 0.45, s * 0.45);
+                dc.DrawEllipse(Res("T1Brush"), null, c, 4, 4);
                 break;
             case "bad":
             {
                 var g = new StreamGeometry();
                 using (var ctx = g.Open())
                 {
-                    ctx.BeginFigure(new Point(c.X, c.Y - s * 0.5), true, true);
-                    ctx.LineTo(new Point(c.X + s * 0.55, c.Y + s * 0.45), false, false);
-                    ctx.LineTo(new Point(c.X - s * 0.55, c.Y + s * 0.45), false, false);
+                    ctx.BeginFigure(new Point(c.X, c.Y - 5), true, true);
+                    ctx.LineTo(new Point(c.X + 5.5, c.Y + 5), false, false);
+                    ctx.LineTo(new Point(c.X - 5.5, c.Y + 5), false, false);
                 }
                 g.Freeze();
                 dc.DrawGeometry(Res("WarnBrush"), null, g);
@@ -331,8 +344,8 @@ internal sealed class StateShape : FrameworkElement
             }
             case "chk":
             {
-                var pen = new Pen(Res("T2Brush"), 1.6) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-                var r = s * 0.41;
+                var pen = new Pen(Res("T2Brush"), 1.5) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+                const double r = 4.25;
                 var g = new StreamGeometry();
                 using (var ctx = g.Open())
                 {
@@ -344,9 +357,34 @@ internal sealed class StateShape : FrameworkElement
                 break;
             }
             default:
-                dc.DrawEllipse(null, new Pen(Res("RingBrush"), 1.5), c, s * 0.4, s * 0.4);
+                dc.DrawEllipse(null, new Pen(Res("RingBrush"), 1.5), c, 3.75, 3.75);
                 break;
         }
+    }
+}
+
+/// <summary>Holds a TextBlock and trims <see cref="FullText"/> in the middle to fit it, keeping the end («…ALT3)»).</summary>
+internal sealed class MiddleTrimBlock : Decorator
+{
+    public static readonly DependencyProperty FullTextProperty = DependencyProperty.Register(
+        nameof(FullText), typeof(string), typeof(MiddleTrimBlock),
+        new FrameworkPropertyMetadata("", FrameworkPropertyMetadataOptions.AffectsMeasure, (d, e) => ((MiddleTrimBlock)d).ToolTip = e.NewValue));
+
+    public string FullText { get => (string)GetValue(FullTextProperty); set => SetValue(FullTextProperty, value); }
+
+    protected override Size MeasureOverride(Size constraint)
+    {
+        if (Child is TextBlock block)
+        {
+            var max = Math.Min(constraint.Width, MaxWidth);
+            var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+            var face = new Typeface(block.FontFamily, block.FontStyle, block.FontWeight, block.FontStretch);
+            var text = FullText ?? "";
+            var fit = double.IsInfinity(max) ? text : MiddleTrim.Fit(text, max, t =>
+                new FormattedText(t, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, block.FontSize, block.Foreground, dpi).WidthIncludingTrailingWhitespace);
+            if (block.Text != fit) block.Text = fit;
+        }
+        return base.MeasureOverride(constraint);
     }
 }
 
@@ -410,8 +448,17 @@ internal sealed class SwapText : Grid
 
     public SwapText() => ClipToBounds = false;
 
+    /// <summary>Wrap onto more lines (the hero subtitle, capped by MaxHeight) instead of one trimmed line.</summary>
+    public bool Wrap { get; set; }
+
     // font family/size/weight/colour are inherited from the TextElement.* attached properties set on this panel
-    private static TextBlock Make(string text) => new() { Text = text, TextTrimming = TextTrimming.CharacterEllipsis };
+    private TextBlock Make(string text) => new()
+    {
+        Text = text,
+        TextTrimming = TextTrimming.CharacterEllipsis,
+        TextWrapping = Wrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
+        LineHeight = Wrap ? 18 : double.NaN,
+    };
 
     private void Swap(string? oldValue, string newValue)
     {

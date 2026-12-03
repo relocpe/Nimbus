@@ -306,6 +306,20 @@ public class DotMarkTests
     }
 
     [Fact]
+    public void ThePanelMarkSweepsOnceWhenOpened()
+    {
+        static int Accent(DotKind[,] cells) { var n = 0; foreach (var k in cells) if (k == DotKind.Accent) n++; return n; }
+        Assert.Null(DotMark.SweepStart(TimeSpan.Zero, MarkState.Off));
+        Assert.Null(DotMark.SweepStart(DotMark.SweepDuration, MarkState.On));
+        Assert.Null(DotMark.SweepStart(TimeSpan.FromSeconds(30), MarkState.Checking));
+        Assert.Equal(DotMark.SegmentStill, DotMark.SweepStart(DotMark.SweepDuration - TimeSpan.FromTicks(1), MarkState.Checking)!.Value, 3);
+        Assert.Equal(0, Accent(DotMark.Sweep(MarkState.On, -DotMark.SegmentLength - 0.01)));
+        Assert.InRange(Accent(DotMark.Sweep(MarkState.On, 0.4)), 1, 9);
+        Assert.Equal(0, Accent(DotMark.Sweep(MarkState.Problem, 1.0)));
+        Assert.Equal(0, Accent(DotMark.Cells(MarkState.On))); // the shared array is untouched
+    }
+
+    [Fact]
     public void TheConnectingSegmentTravelsOutAndBack()
     {
         Assert.Equal(0, DotMark.SegmentStart(0), 6);

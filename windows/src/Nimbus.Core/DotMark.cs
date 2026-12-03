@@ -52,6 +52,42 @@ public static class DotMark
     /// <summary>The connecting mark with the segment starting at <paramref name="segment"/> (a new array each call).</summary>
     public static DotKind[,] Checking(double segment) => Build(MarkState.Checking, segment);
 
+    /// <summary>
+    /// The panel mark plays the red segment once when the panel opens, then stays still (no running animation in the
+    /// panel). Off doesn't play; connecting ends on the still frame; on and problem let the segment run off the end.
+    /// </summary>
+    public static readonly TimeSpan SweepDuration = TimeSpan.FromMilliseconds(900);
+
+    public static bool PlaysSweep(MarkState state) => state != MarkState.Off;
+
+    /// <summary>Segment start <paramref name="t"/> into the opening sweep, or null once it has finished.</summary>
+    public static double? SweepStart(TimeSpan t, MarkState state)
+    {
+        if (!PlaysSweep(state) || t < TimeSpan.Zero || t >= SweepDuration) return null;
+        var p = t.TotalMilliseconds / SweepDuration.TotalMilliseconds;
+        var eased = state == MarkState.Checking ? 1 - (1 - p) * (1 - p) : (1 - Math.Cos(Math.PI * p)) / 2;
+        var end = state == MarkState.Checking ? SegmentStill : 1.0;
+        return -SegmentLength + (end + SegmentLength) * eased;
+    }
+
+    /// <summary>The state's cells with the sweep segment starting at <paramref name="start"/> lit red on the diagonal.</summary>
+    public static DotKind[,] Sweep(MarkState state, double start)
+    {
+        if (state == MarkState.Checking) return Checking(start);
+        var cells = (DotKind[,])Cells(state).Clone();
+        double from = 6 + 24 * start, to = 6 + 24 * (start + SegmentLength);
+        for (var j = 0; j < Rows; j++)
+        {
+            for (var i = 0; i < Columns; i++)
+            {
+                double x = 6 + 2 * i + 1, y = 4 + 2 * j + 1;
+                var stem = Inside(x, y, LeftStem) || Inside(x, y, RightStem);
+                if (!stem && Inside(x, y, Band) && x >= from && x <= to) cells[i, j] = DotKind.Accent;
+            }
+        }
+        return cells;
+    }
+
     private static DotKind[,] Build(MarkState state, double segment)
     {
         double from = 6 + 24 * segment, to = 6 + 24 * (segment + SegmentLength);
