@@ -264,8 +264,8 @@ final class HUDModel: ObservableObject {
 
     /// Header status: hidden when off, «ждём первую проверку» before the first probe, «проверяем» during one.
     var probePlaceholder: String? {
-        if !running && !busy { return "" }
-        if lastProbe == nil { return "ждём первую проверку" }
+        if phase == .off { return "" }
+        if !running || lastProbe == nil { return "ждём первую проверку" }
         if discord == .checking || youtube == .checking { return "проверяем" }
         return nil
     }
@@ -1246,7 +1246,7 @@ struct MainPage: View {
                 Text("Обход").font(NB.title).foregroundStyle(NB.t1).lineLimit(1).frame(height: 20)
                 if model.running {
                     RunningText(started: model.engineStarted)
-                } else if model.busy {
+                } else if model.phase == .checking {
                     Text("Запускается…").font(NB.caption).foregroundStyle(NB.t2).lineLimit(1)
                 }
             }
