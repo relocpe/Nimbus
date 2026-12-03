@@ -2,7 +2,7 @@
 
 Menu bar app for macOS and tray app for Windows. It runs zapret so Discord and YouTube work.
 
-![Nimbus](docs/screenshots/macos-dark-main.png)
+<img src="docs/screenshots/macos-dark-main.png" width="320" alt="Nimbus, macOS"> <img src="docs/screenshots/windows-light-main.png" width="320" alt="Nimbus, Windows">
 
 ## Download
 
@@ -47,7 +47,7 @@ MIT. See [LICENSE](LICENSE).
 
 Приложение для строки меню macOS и области уведомлений Windows. Запускает zapret, чтобы открывались Discord и YouTube.
 
-![Nimbus](docs/screenshots/macos-dark-main.png)
+<img src="docs/screenshots/macos-dark-main.png" width="320" alt="Nimbus, macOS"> <img src="docs/screenshots/windows-light-main.png" width="320" alt="Nimbus, Windows">
 
 ## Скачать
 
