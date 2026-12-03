@@ -66,7 +66,14 @@ checking["services"] = [dict(s, shape="checking", value="проверка") for 
 send(checking)
 samples.append(sample("shown, two spinners turning", 5))
 send({"type": "hide"})
-samples.append(sample("hidden again", 5))
+# second by second, to tell a burst after the close from something that keeps running
+samples += [sample(f"hidden again, s{i + 1}", 1) for i in range(6)]
+send(state)
+send({"type": "show", "x": x, "y": y, "width": 336, "height": 556, "align": args.align})
+samples.append(sample("second open, first 1 s", 1))
+samples.append(sample("second open, at rest", 3))
+send({"type": "hide"})
+samples += [sample(f"hidden after second close, s{i + 1}", 1) for i in range(4)]
 send({"type": "quit"})
 p.wait(10)
 result["samples"] = samples
