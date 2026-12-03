@@ -1,0 +1,43 @@
+[package]
+name = "nimbus-panel"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Nimbus main panel, drawn with Rune; the Mac and Windows apps drive it over stdin/stdout"
+
+[[bin]]
+name = "nimbus-panel"
+path = "src/main.rs"
+
+[dependencies]
+# Rune's defaults minus spellcheck, audio and video: the panel has no text fields or media.
+rune = { git = "https://github.com/anomalyco/rune", rev = "5d631b188c705979addd092a011b1316ae423cf5", default-features = false, features = [
+    "accessibility", "dbus", "embedded-fonts", "metal-backend", "png", "svg", "wayland-csd-title", "x11",
+] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+png = "0.17"
+base64 = "0.22"
+
+[features]
+# --snap and the other Rune dev flags in release builds too
+tooling = ["rune/tooling"]
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Cargo doesn't take these from a dependency; Rune needs them at the same rev.
+[patch.crates-io]
+winit = { git = "https://github.com/anomalyco/rune", rev = "5d631b188c705979addd092a011b1316ae423cf5" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "5d631b188c705979addd092a011b1316ae423cf5" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "5d631b188c705979addd092a011b1316ae423cf5" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "5d631b188c705979addd092a011b1316ae423cf5" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "5d631b188c705979addd092a011b1316ae423cf5" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "5d631b188c705979addd092a011b1316ae423cf5" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "5d631b188c705979addd092a011b1316ae423cf5" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "5d631b188c705979addd092a011b1316ae423cf5" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "5d631b188c705979addd092a011b1316ae423cf5" }

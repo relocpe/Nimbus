@@ -1,0 +1,111 @@
+{
+  "type": "state",
+  "platform": "mac",
+  "dark": null,
+  "reduce_motion": false,
+  "phase": "off",
+  "title": "Обход выключен",
+  "subtitle": "Discord и YouTube могут не открываться",
+  "since": "",
+  "header": [
+    {
+      "id": "more",
+      "title": "Ещё",
+      "glyph": "more",
+      "help": "Ещё (⌘E)",
+      "enabled": true,
+      "busy": false
+    },
+    {
+      "id": "settings",
+      "title": "Настройки",
+      "glyph": "settings",
+      "help": "Настройки (⌘,)",
+      "enabled": true,
+      "busy": false
+    }
+  ],
+  "toggle": {
+    "on": false,
+    "enabled": true,
+    "caption": "",
+    "hint": "⌘↩",
+    "help": "Включить (⌘↩)"
+  },
+  "services": [
+    {
+      "name": "Discord",
+      "shape": "off",
+      "value": "не измеряется"
+    },
+    {
+      "name": "YouTube",
+      "shape": "off",
+      "value": "не измеряется"
+    }
+  ],
+  "strategy": {
+    "name": "general (ALT3)",
+    "selected": "general-alt3",
+    "items": [
+      {
+        "id": "general-simple-fake",
+        "name": "general (SIMPLE FAKE)"
+      },
+      {
+        "id": "general-alt3",
+        "name": "general (ALT3)"
+      },
+      {
+        "id": "general-fake-tls-auto-alt3",
+        "name": "general (FAKE TLS AUTO ALT3)"
+      }
+    ],
+    "enabled": true
+  },
+  "pick": {
+    "title": "Подобрать",
+    "accent": false,
+    "enabled": true,
+    "hint": "⌘F",
+    "help": "Подобрать стратегию (⌘F)"
+  },
+  "actions": [
+    {
+      "id": "test",
+      "title": "Тест",
+      "glyph": "test",
+      "help": "Тест стратегий (⌘T)",
+      "enabled": true,
+      "busy": false
+    },
+    {
+      "id": "lists",
+      "title": "Списки",
+      "glyph": "lists",
+      "help": "Списки (⌘L)",
+      "enabled": true,
+      "busy": false
+    },
+    {
+      "id": "diagnostics",
+      "title": "Диагностика",
+      "glyph": "diagnostics",
+      "help": "Диагностика (⌘D)",
+      "enabled": true,
+      "busy": false
+    },
+    {
+      "id": "update",
+      "title": "Обновить",
+      "glyph": "update",
+      "help": "Обновить списки (⌘U)",
+      "enabled": true,
+      "busy": false
+    }
+  ],
+  "notice": {
+    "text": "",
+    "error": false
+  }
+}
