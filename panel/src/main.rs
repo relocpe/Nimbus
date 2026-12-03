@@ -14,6 +14,7 @@ mod glyphs;
 mod host;
 mod icons;
 mod mark;
+mod motion;
 mod protocol;
 mod samples;
 mod theme;
@@ -21,14 +22,25 @@ mod view;
 
 use rune::{AppSpec, KeyPolicy, OverlayHandle, OverlayInput, OverlayOptions, OverlaySpec};
 
-use protocol::{Align, Model};
+use protocol::{Align, Model, Phase};
 
 pub struct Panel {
     pub model: Box<Model>,
     pub align: Align,
-    /// Bumped on every show; replays the mark's sweep.
+    /// Key of the card's presence: bumped on a show after a full hide, not on a reopen mid-close.
     pub opened: u32,
+    /// Bumped when an open should play the mark's sweep (`motion::should_sweep`: not in Off, not
+    /// under Reduce Motion, at most every 30 s).
+    pub sweep: u32,
+    pub last_sweep: Option<std::time::Instant>,
+    pub epoch: std::time::Instant,
+    /// The card is wanted on screen.
     pub visible: bool,
+    /// The window is up (the card may be closing).
+    pub alive: bool,
+    pub hide_at: Option<std::time::Instant>,
+    /// The mark shows this phase until then instead of the model's (the Off→On check beat).
+    pub mark_hold: Option<(Phase, std::time::Instant)>,
     pub had_focus: bool,
     pub menu_open: bool,
     pub handle: Option<OverlayHandle<Panel>>,
@@ -36,7 +48,23 @@ pub struct Panel {
 
 impl Panel {
     fn new(model: Model) -> Panel {
-        Panel { model: Box::new(model), align: Align::Top, opened: 0, visible: false, had_focus: false, menu_open: false, handle: None }
+        Panel {
+            model: Box::new(model), align: Align::Top, opened: 0, sweep: u32::MAX, last_sweep: None, epoch: std::time::Instant::now(),
+            visible: false, alive: false, hide_at: None, mark_hold: None, had_focus: false, menu_open: false, handle: None,
+        }
+    }
+
+    /// The sweep for the mark: in the overlay only on an open `should_sweep` picked; in a plain
+    /// window (snapshots) always, as before.
+    pub fn sweep_play(&self) -> Option<u32> {
+        if self.handle.is_none() {
+            return Some(0);
+        }
+        (self.sweep == self.opened && !self.model.reduce_motion).then_some(self.opened)
+    }
+
+    pub fn mark_phase(&self) -> Phase {
+        self.mark_hold.map_or(self.model.phase, |(p, _)| p)
     }
 
     /// Whether a shortcut's target is on screen and enabled.
@@ -96,6 +124,7 @@ fn main() {
             ..Default::default()
         })
         .on_focus(host::on_focus)
+        .poll(host::poll)
         .on_key(host::on_key),
         Panel::new(Model::default()),
     );

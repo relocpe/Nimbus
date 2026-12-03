@@ -8,7 +8,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use rune::{Key, KeyEvent, OverlayHandle, OverlayPlacement, Tx};
 
 use crate::Panel;
-use crate::protocol::{self, Command, Event};
+use crate::motion;
+use crate::protocol::{self, Command, Event, Phase};
 
 static QUIET: AtomicBool = AtomicBool::new(true);
 
@@ -67,9 +68,20 @@ pub fn start(overlay: OverlayHandle<Panel>) {
 
 fn apply(overlay: &OverlayHandle<Panel>, cmd: Command) {
     match cmd {
-        Command::State(m) => overlay.update_if(move |s, _| {
+        // State from the app isn't input in this window: without `animated()` Rune would land it at once.
+        Command::State(m) => overlay.update_if(move |s, tx| {
             if *s.model == *m {
                 return false;
+            }
+            tx.animated();
+            // Off→On is reserved for recovery (motion-spec §5.2). A switch-on seen on screen that
+            // skips Checking (a fast start between two pushes) still shows the check beat first.
+            if s.visible && s.model.phase == Phase::Off && m.phase == Phase::On {
+                let hold = std::time::Duration::from_secs_f32(CHECK_BEAT);
+                s.mark_hold = Some((Phase::Checking, std::time::Instant::now() + hold));
+                tx.wake_after(hold);
+            } else if m.phase != Phase::On {
+                s.mark_hold = None;
             }
             s.model = m;
             true
@@ -79,9 +91,25 @@ fn apply(overlay: &OverlayHandle<Panel>, cmd: Command) {
             overlay.update(move |_, _| crate::glyphs::install(decoded));
         }
         Command::Show { x, y, width, height, align } => {
-            overlay.update(move |s, _| {
+            overlay.update(move |s, tx| {
+                tx.animated();
                 s.align = align;
-                s.opened = s.opened.wrapping_add(1);
+                // A reopen while the close is still playing reverses it: same key, no new cascade.
+                if !s.alive {
+                    s.opened = s.opened.wrapping_add(1);
+                    let now = std::time::Instant::now();
+                    if motion::should_sweep(
+                        now.duration_since(s.epoch).as_secs_f64(),
+                        s.last_sweep.map(|t| t.duration_since(s.epoch).as_secs_f64()),
+                        mark_state(s.model.phase),
+                        s.model.reduce_motion,
+                        false,
+                    ) {
+                        s.sweep = s.opened;
+                        s.last_sweep = Some(now);
+                    }
+                }
+                s.alive = true;
                 s.visible = true;
                 s.had_focus = false;
             });
@@ -90,36 +118,84 @@ fn apply(overlay: &OverlayHandle<Panel>, cmd: Command) {
             overlay.request_keys();
             emit(&Event::Shown);
         }
-        Command::Hide => {
-            overlay.update(|s, _| s.visible = false);
-            overlay.hide();
-            emit(&Event::Hidden { reason: "command".into() });
-        }
+        Command::Hide => overlay.update(|s, tx| hide(s, tx, "command")),
         Command::Quit => {}
     }
 }
 
-fn hide(s: &mut Panel, reason: &str) {
+fn mark_state(p: Phase) -> motion::MarkState {
+    match p {
+        Phase::Off => motion::MarkState::Off,
+        Phase::Checking => motion::MarkState::Checking,
+        Phase::On => motion::MarkState::On,
+        Phase::Problem => motion::MarkState::Problem,
+    }
+}
+
+/// How long the mark holds Checking when the app jumps Off→On (the segment's hold, §5.2).
+const CHECK_BEAT: f32 = 0.48;
+
+/// Starts the close: the card leaves on `tween::CLOSE`, then `poll` hides the window.
+fn hide(s: &mut Panel, tx: &mut Tx, reason: &str) {
     if !s.visible {
         return;
     }
+    tx.animated();
     s.visible = false;
     s.had_focus = false;
+    let after = std::time::Duration::from_secs_f32(motion::open::HIDE_AFTER);
+    s.hide_at = Some(std::time::Instant::now() + after);
+    tx.wake_after(after);
     if let Some(h) = &s.handle {
-        h.hide();
+        h.release_keys();
     }
     emit(&Event::Hidden { reason: reason.into() });
 }
 
+/// Runs only on wakes this file asks for (the close, the check beat); nothing polls on a timer.
+pub fn poll(s: &mut Panel, _now: f64, tx: &mut Tx) -> bool {
+    let now = std::time::Instant::now();
+    let mut changed = false;
+    if let Some((_, until)) = s.mark_hold {
+        if now >= until {
+            tx.animated();
+            s.mark_hold = None;
+            changed = true;
+        } else {
+            tx.wake_after(until - now);
+        }
+    }
+    match s.hide_at {
+        Some(at) if !s.visible => {
+            if now < at {
+                tx.wake_after(at - now);
+                return changed;
+            }
+            s.hide_at = None;
+            s.alive = false;
+            s.mark_hold = None;
+            if let Some(h) = &s.handle {
+                h.hide();
+            }
+            true
+        }
+        Some(_) => {
+            s.hide_at = None;
+            changed
+        }
+        None => changed,
+    }
+}
+
 /// Focus went elsewhere: close, as a popover does. Not while our own strategy menu is up, and only
 /// after the panel actually had focus since it opened (a refused key request reports a blur too).
-pub fn on_focus(s: &mut Panel, focused: bool, _tx: &mut Tx) {
+pub fn on_focus(s: &mut Panel, focused: bool, tx: &mut Tx) {
     if focused {
         s.had_focus = s.visible;
         return;
     }
     if s.had_focus && !s.menu_open {
-        hide(s, "blur");
+        hide(s, tx, "blur");
     }
 }
 
@@ -131,9 +207,9 @@ pub fn refocus(s: &mut Panel, _tx: &mut Tx) {
 }
 
 /// Esc closes; the native panel's shortcuts press the matching button.
-pub fn on_key(s: &mut Panel, ev: &KeyEvent, _tx: &mut Tx) -> bool {
+pub fn on_key(s: &mut Panel, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.key == Key::Escape {
-        hide(s, "escape");
+        hide(s, tx, "escape");
         return true;
     }
     let id = if ev.key == Key::Enter && ev.mods.cmd {

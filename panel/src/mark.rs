@@ -131,8 +131,9 @@ fn flash(ms: u32) -> &'static [Beat] {
     })
 }
 
-/// The mark, 36×42. `play` is a counter: a new value remounts the sweep layer and plays it again.
-pub fn view(state: Mark, ink: Color, accent: Color, play: u32) -> El {
+/// The mark, 36×42. `play`: Some(n) draws the sweep (a new n remounts it and plays it again);
+/// None draws the mark at rest (Checking's still segment stays lit).
+pub fn view(state: Mark, ink: Color, accent: Color, play: Option<u32>) -> El {
     let mut m = el().key("mark").size(36.0, 42.0).label(match state {
         Mark::Off => "Обход выключен",
         Mark::Checking => "Проверка",
@@ -157,6 +158,12 @@ pub fn view(state: Mark, ink: Color, accent: Color, play: u32) -> El {
                 continue;
             }
             if let Some((at, len, hold)) = sweep_window(state, i) {
+                let Some(play) = play else {
+                    if hold {
+                        m = m.child(el().key(format!("h{i}-{j}")).size(DOT, DOT).absolute(x, y).fill(accent).a11y_hidden());
+                    }
+                    continue;
+                };
                 let seq = if hold {
                     Sequence::new(&HOLD)
                 } else {

@@ -7,6 +7,7 @@ use rune::{Cx, El, Tx, col, el, row, text};
 use crate::glyphs::{glyph, spinner};
 use crate::host::emit;
 use crate::mark;
+use crate::motion::{self as nm, Anchor};
 use crate::protocol::{Align, Button, Event, Model, Platform, Shape};
 use crate::theme::{Flavor, Pal, pal, ty};
 use crate::Panel;
@@ -72,7 +73,7 @@ fn notice(m: &Model, p: Pal) -> Option<El> {
 fn hero(s: &Panel, p: Pal) -> El {
     let m = &s.model;
     row().key("hero").mt(12.0).gap(12.0).items_center()
-        .child(mark::view(m.phase, p.t1, p.accent, if m.reduce_motion { 0 } else { s.opened }))
+        .child(mark::view(s.mark_phase(), p.t1, p.accent, s.sweep_play()))
         .child(
             col().key("hero-text").w(220.0)
                 .child(text(&m.title).key("title").font(ty::DISPLAY).color(p.t1).truncate().help_when_truncated(&m.title))
@@ -87,8 +88,10 @@ fn switch(m: &Model, p: Pal) -> El {
     let inset = (h - k) / 2.0;
     let mut knob = el().key("knob").size(k, k).radius(k / 2.0)
         .absolute(if on { w - k - inset } else { inset }, inset)
-        .motion(rune::tok::motion::SNAPPY);
-    let mut track = el().key("switch").size(w, h).radius(h / 2.0).motion(rune::tok::motion::SNAPPY);
+        // the knob travels on a bouncy spring, colours change critically damped (motion-spec §5)
+        .frame_motion(nm::spring::BOUNCY)
+        .motion(nm::spring::COLOR);
+    let mut track = el().key("switch").size(w, h).radius(h / 2.0).motion(nm::spring::COLOR);
     if on {
         track = track.fill(p.accent);
         knob = knob.fill(rune::Color::WHITE);
@@ -148,7 +151,9 @@ fn service_row(m: &Model, p: Pal, i: usize) -> El {
     };
     row().key(format!("svc{i}")).h(40.0).px(14.0).items_center()
         .label(format!("{}: {}", s.name, s.value))
-        .child(el().key("shape").size(16.0, 16.0).center().a11y_hidden().child(shape))
+        // keyed by shape: a new shape pops in (service_icon), the old one leaves
+        .child(el().key("shape").size(16.0, 16.0).center().a11y_hidden()
+            .child(shape.key(format!("{:?}", s.shape)).transition(nm::service_icon())))
         .child(text(&s.name).key("name").font(ty::BODY).color(p.t1).ml(10.0).truncate())
         .child(el().grow(1.0))
         .child(value.key("value"))
@@ -262,15 +267,18 @@ fn actions(m: &Model, p: Pal) -> El {
 pub fn panel(s: &Panel, dark: bool) -> El {
     let m = &s.model;
     let p = pal(dark);
-    let mut c = col().key("panel").w(WIDTH).padding(16.0).fill(p.bg).child(header(m, p));
+    let anchor = if s.align == Align::Bottom { Anchor::Bottom } else { Anchor::Top };
+    // the groups come in one after another when the panel opens (motion-spec §3.2)
+    let group = |i: usize, e: El| e.transition(nm::child_transition(anchor)).enter_delay(nm::child_delay(anchor, i, m.reduce_motion));
+    let mut c = col().key("panel").w(WIDTH).padding(16.0).fill(p.bg).child(group(0, header(m, p)));
     if let Some(n) = notice(m, p) {
         c = c.child(n);
     }
-    c.child(hero(s, p))
-        .child(toggle_card(m, p))
-        .child(services(m, p))
-        .child(strategy(m, p))
-        .child(actions(m, p))
+    c.child(group(1, hero(s, p)))
+        .child(group(2, toggle_card(m, p)))
+        .child(group(3, services(m, p)))
+        .child(group(4, strategy(m, p)))
+        .child(group(5, actions(m, p)))
 }
 
 /// In the overlay: the panel against the top or bottom of a transparent window, with a shadow
@@ -280,13 +288,21 @@ pub fn overlay(s: &Panel, cx: &mut Cx<Panel>) -> El {
     let f = flavor(&s.model);
     let p = pal(dark);
     let radius = f.panel_radius();
-    let mut card = panel(s, dark).radius(radius).hit()
-        .shadow(8.0, 24.0, rune::Color::BLACK.alpha(if dark { 0.45 } else { 0.18 }));
+    let root = col().key("root").w_full().h_full().padding(MARGIN).items_center();
+    let root = if s.align == Align::Bottom { root.justify_end() } else { root.justify_start() };
+    if !s.visible {
+        // closing: the card leaves on its exit transition, then host::poll hides the window
+        return root;
+    }
+    let anchor = if s.align == Align::Bottom { Anchor::Bottom } else { Anchor::Top };
+    // keyed per open: a reopen during the close keeps the key and reverses the exit
+    let mut card = panel(s, dark).key(format!("panel-{}", s.opened)).radius(radius).hit()
+        .shadow(8.0, 24.0, rune::Color::BLACK.alpha(if dark { 0.45 } else { 0.18 }))
+        .transition(nm::panel_transition(anchor))
+        .transition_motion(nm::spring::OPEN, nm::tween::CLOSE);
     if f == Flavor::Win {
         card = card.border(1.0, p.border);
     }
-    let root = col().key("root").w_full().h_full().padding(MARGIN).items_center();
-    let root = if s.align == Align::Bottom { root.justify_end() } else { root.justify_start() };
     root.child(card)
 }
 
