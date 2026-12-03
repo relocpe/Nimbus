@@ -29,13 +29,14 @@ pub struct Panel {
     /// Bumped on every show; replays the mark's sweep.
     pub opened: u32,
     pub visible: bool,
+    pub had_focus: bool,
     pub menu_open: bool,
     pub handle: Option<OverlayHandle<Panel>>,
 }
 
 impl Panel {
     fn new(model: Model) -> Panel {
-        Panel { model: Box::new(model), align: Align::Top, opened: 0, visible: false, menu_open: false, handle: None }
+        Panel { model: Box::new(model), align: Align::Top, opened: 0, visible: false, had_focus: false, menu_open: false, handle: None }
     }
 
     /// Whether a shortcut's target is on screen and enabled.

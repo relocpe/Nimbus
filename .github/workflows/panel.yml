@@ -1,0 +1,56 @@
+name: Panel (Rune)
+
+# Snapshots of every main-page state from the real helper, and a probe that drives it like the apps do
+# (memory, CPU, a screenshot of the open overlay). Builds stay in macos.yml / windows.yml.
+on:
+  pull_request:
+    paths: ['panel/**', '.github/workflows/panel.yml']
+  workflow_dispatch:
+
+jobs:
+  screens:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            panel/target
+          key: panel-tooling-${{ matrix.os }}-${{ hashFiles('panel/Cargo.lock', 'panel/rust-toolchain.toml') }}
+      - name: Build (release, with --snap)
+        working-directory: panel
+        shell: bash
+        run: |
+          cargo build --release --locked --features tooling
+      - name: Snapshots
+        working-directory: panel
+        shell: bash
+        run: |
+          mkdir -p shots
+          EXE=target/release/nimbus-panel
+          for scene in $($EXE --list-scenes); do
+            $EXE --snap "shots/$scene.png" --scene "$scene" --scale 2 --size 300x480 --settle 2>&1 | tail -2
+          done
+          ls shots
+      - name: Probe
+        working-directory: panel
+        shell: bash
+        run: |
+          python3 -m pip install --quiet psutil pillow
+          # the tooling build: the same code as shipped plus the --snap flags
+          if [ "$RUNNER_OS" = Windows ]; then
+            python3 tools/probe.py target/release/nimbus-panel.exe --align bottom --shot shots/overlay-desktop.png --fixture tests/fixtures/state-win-problem.json --out shots/probe.json
+          else
+            python3 tools/probe.py target/release/nimbus-panel --align top --shot shots/overlay-desktop.png --out shots/probe.json
+          fi
+          ls -l target/release/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: panel-${{ matrix.os }}
+          path: panel/shots/

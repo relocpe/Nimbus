@@ -25,6 +25,9 @@ final class RunePanel {
     private var crashes = 0
     private var hiddenAt = Date.distantPast
     private weak var button: NSStatusBarButton?
+    private var outsideMonitor: Any?
+    /// The panel's window in Cocoa screen coordinates while it's open.
+    private var frame = NSRect.zero
     private let executable: URL
 
     init(executable: URL = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/nimbus-panel")) {
@@ -72,8 +75,7 @@ final class RunePanel {
         input = nil
         buffer.removeAll()
         if isVisible {
-            isVisible = false
-            button?.highlight(false)
+            closed()
             onHidden("exit")
         }
         if proc.terminationReason == .uncaughtSignal || proc.terminationStatus != 0 {
@@ -107,9 +109,7 @@ final class RunePanel {
                 onShown()
             case let .hidden(reason):
                 guard isVisible else { continue }
-                isVisible = false
-                hiddenAt = Date()
-                button?.highlight(false)
+                closed()
                 onHidden(reason)
             case let .action(id, value):
                 onAction(id, value)
@@ -153,14 +153,34 @@ final class RunePanel {
         write(PanelBridge.show(x: origin.x, y: origin.y, width: Self.size.width, height: Self.size.height, align: "top"))
         isVisible = true
         button.highlight(true)
+        frame = NSRect(x: origin.x, y: Double(mainHeight) - origin.y - Self.size.height, width: Self.size.width, height: Self.size.height)
+            .insetBy(dx: Self.margin, dy: Self.margin)
+        watchOutsideClicks()
     }
 
     func hide() {
         guard isVisible else { return }
         write(PanelBridge.hide)
+        closed()
+    }
+
+    private func closed() {
         isVisible = false
         hiddenAt = Date()
         button?.highlight(false)
+        if let outsideMonitor { NSEvent.removeMonitor(outsideMonitor) }
+        outsideMonitor = nil
+    }
+
+    /// The panel closes itself when it loses focus; this covers a click elsewhere while it never had it
+    /// (another app's window or the desktop). Clicks inside the panel belong to nimbus-panel, so they show
+    /// up here too and are skipped by position.
+    private func watchOutsideClicks() {
+        if let outsideMonitor { NSEvent.removeMonitor(outsideMonitor) }
+        outsideMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            guard let self, self.isVisible, !self.frame.contains(NSEvent.mouseLocation) else { return }
+            self.hide()
+        }
     }
 
     // MARK: glyphs

@@ -41,6 +41,28 @@ if (-not $SkipTests) {
     if ($LASTEXITCODE -ne 0) { throw "tests failed" }
 }
 
+# The main panel (Rune): panel/rust-toolchain.toml pins Rust; the exe is embedded into both Nimbus exes.
+Push-Location (Join-Path $Root "panel")
+try {
+    rustup target add x86_64-pc-windows-msvc
+    if ($LASTEXITCODE -ne 0) { throw "rustup target add failed" }
+    cargo build --release --locked --target x86_64-pc-windows-msvc
+    if ($LASTEXITCODE -ne 0) { throw "panel build failed" }
+} finally {
+    Pop-Location
+}
+$panelExe = Join-Path $Root "panel/target/x86_64-pc-windows-msvc/release/nimbus-panel.exe"
+if (-not (Test-Path $panelExe)) { throw "missing $panelExe" }
+# gzip it for embedding (RunePanel.Extract unpacks it)
+$panelGz = "$panelExe.gz"
+$in = [IO.File]::OpenRead($panelExe)
+$out = [IO.File]::Create($panelGz)
+$gz = New-Object IO.Compression.GZipStream($out, [IO.Compression.CompressionLevel]::Optimal)
+try { $in.CopyTo($gz) } finally { $gz.Dispose(); $out.Dispose(); $in.Dispose() }
+$panelSize = [Math]::Round((Get-Item $panelExe).Length / 1MB, 1)
+$panelGzSize = [Math]::Round((Get-Item $panelGz).Length / 1MB, 1)
+Write-Host "Built $panelExe ($panelSize MB, $panelGzSize MB gzipped)"
+
 $publish = Join-Path $Root "build/windows"
 if (Test-Path $publish) { Remove-Item -Recurse -Force $publish }
 dotnet publish (Join-Path $WindowsDir "src/Nimbus/Nimbus.csproj") -c $Configuration -o $publish

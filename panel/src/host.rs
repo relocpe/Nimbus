@@ -17,10 +17,28 @@ pub fn emit(event: &Event) {
     if QUIET.load(Ordering::Relaxed) {
         return;
     }
+    if matches!(event, Event::Action { .. }) {
+        allow_foreground();
+    }
     let mut out = std::io::stdout().lock();
     let _ = writeln!(out, "{}", protocol::encode(event));
     let _ = out.flush();
 }
+
+/// A press may open the app's own window (another page); Windows lets the app take the foreground from us only
+/// if we say so while we hold it.
+#[cfg(windows)]
+fn allow_foreground() {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn AllowSetForegroundWindow(process_id: u32) -> i32;
+    }
+    const ASFW_ANY: u32 = u32::MAX;
+    unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+}
+
+#[cfg(not(windows))]
+fn allow_foreground() {}
 
 pub fn start(overlay: OverlayHandle<Panel>) {
     QUIET.store(false, Ordering::Relaxed);
@@ -65,6 +83,7 @@ fn apply(overlay: &OverlayHandle<Panel>, cmd: Command) {
                 s.align = align;
                 s.opened = s.opened.wrapping_add(1);
                 s.visible = true;
+                s.had_focus = false;
             });
             overlay.set_placement(Some(OverlayPlacement::Rect { x, y, width, height }));
             overlay.show();
@@ -85,15 +104,21 @@ fn hide(s: &mut Panel, reason: &str) {
         return;
     }
     s.visible = false;
+    s.had_focus = false;
     if let Some(h) = &s.handle {
         h.hide();
     }
     emit(&Event::Hidden { reason: reason.into() });
 }
 
-/// Focus went elsewhere: close, as a popover does. Not while our own strategy menu is up.
+/// Focus went elsewhere: close, as a popover does. Not while our own strategy menu is up, and only
+/// after the panel actually had focus since it opened (a refused key request reports a blur too).
 pub fn on_focus(s: &mut Panel, focused: bool, _tx: &mut Tx) {
-    if !focused && !s.menu_open {
+    if focused {
+        s.had_focus = s.visible;
+        return;
+    }
+    if s.had_focus && !s.menu_open {
         hide(s, "blur");
     }
 }

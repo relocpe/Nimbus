@@ -37,6 +37,8 @@
     <!-- Engine binaries (winws.exe, WinDivert) are downloaded by build.ps1 into windows/engine. -->
     <EngineDir>$(MSBuildThisFileDirectory)..\..\engine\</EngineDir>
     <PayloadDir>$(MSBuildThisFileDirectory)..\..\..\macos\Payload\</PayloadDir>
+    <!-- The main panel (Rune, panel/), built by build.ps1 before publish. Without it the WPF panel does everything. -->
+    <PanelExe>$(MSBuildThisFileDirectory)..\..\..\panel\target\x86_64-pc-windows-msvc\release\nimbus-panel.exe.gz</PanelExe>
   </PropertyGroup>
 
   <ItemGroup>
@@ -55,6 +57,7 @@
     <EmbeddedResource Include="$(PayloadDir)default-lists\*.txt" LogicalName="payload/default-lists/%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(EngineDir)*.exe;$(EngineDir)*.dll;$(EngineDir)*.sys" LogicalName="engine/%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(EngineDir)VERSION" LogicalName="engine/VERSION" Condition="Exists('$(EngineDir)VERSION')" />
+    <EmbeddedResource Include="$(PanelExe)" LogicalName="panel/nimbus-panel.exe.gz" Condition="Exists('$(PanelExe)')" />
     <Resource Include="Assets\nimbus.ico" />
     <!-- Tray icons per taskbar theme (tools/mark_icons.py): embedded like the payload, so the single-file and lite exes both carry them. -->
     <EmbeddedResource Include="Assets\tray\dark\*.ico" LogicalName="tray/dark/%(Filename)%(Extension)" />

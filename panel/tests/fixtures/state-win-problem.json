@@ -30,7 +30,7 @@
     "enabled": true,
     "caption": "Работает 2 ч 14 мин",
     "hint": "",
-    "help": "Выключить (Ctrl+Enter)"
+    "help": "Включить / выключить (Ctrl+Enter)"
   },
   "services": [
     {
@@ -83,7 +83,7 @@
       "id": "lists",
       "title": "Списки",
       "glyph": "lists",
-      "help": "Списки (Ctrl+L)",
+      "help": "Какие сайты идут через обход (Ctrl+L)",
       "enabled": true,
       "busy": false
     },
@@ -91,7 +91,7 @@
       "id": "diagnostics",
       "title": "Диагностика",
       "glyph": "diagnostics",
-      "help": "Диагностика (Ctrl+D)",
+      "help": "Проверить сеть и службы (Ctrl+D)",
       "enabled": true,
       "busy": false
     },

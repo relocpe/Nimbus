@@ -34,6 +34,14 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            panel/target
+          key: panel-windows-${{ hashFiles('panel/Cargo.lock', 'panel/rust-toolchain.toml') }}
+
       - name: Check version matches macOS app
         shell: pwsh
         run: |
@@ -63,6 +71,10 @@ jobs:
           $p = Start-Process -FilePath dist/Nimbus-Windows-x64.exe -ArgumentList '--render-screens', "$PWD\screens" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "render failed ($($p.ExitCode))" }
           Get-ChildItem screens
+
+      - name: Sizes
+        shell: pwsh
+        run: Get-Item dist/*.exe, panel/target/x86_64-pc-windows-msvc/release/nimbus-panel.exe* | Format-Table Name, Length
 
       - uses: actions/upload-artifact@v4
         with:

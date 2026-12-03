@@ -20,6 +20,9 @@ internal sealed class AppController
     private readonly DispatcherTimer updateTimer = new() { Interval = TimeSpan.FromHours(1) };
     private readonly DispatcherTimer noticeTimer = new() { Interval = TimeSpan.FromSeconds(3.2) };
     private HudWindow hud = null!;
+    /// <summary>The main page, drawn by nimbus-panel (Rune). Other pages stay on <see cref="hud"/>.</summary>
+    private RunePanel rune = null!;
+    private bool runePushQueued;
     private TrayIcon tray = null!;
     private IReadOnlyList<Strategy> strategies = Array.Empty<Strategy>();
     private bool busy, testing, checkingForUpdate, updating;
@@ -39,9 +42,11 @@ internal sealed class AppController
         Updater.CleanupOldBinary();
 
         hud = new HudWindow(model);
+        rune = new RunePanel(Application.Current.Dispatcher);
         tray = new TrayIcon();
         tray.Clicked += ToggleHud;
         Wire();
+        WireRunePanel();
         Theme.Watch(() => Application.Current.Dispatcher.BeginInvoke(() =>
         {
             Theme.Apply(Application.Current.Resources, Theme.AppsUseLightTheme);
@@ -70,13 +75,13 @@ internal sealed class AppController
         {
             RunEngineOperation(() => Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter));
         }
-        if (showOnLaunch) hud.ShowHud();
+        if (showOnLaunch) PresentPanel();
     }
 
     public void ShowFromSecondInstance()
     {
         RefreshLogin();
-        hud.ShowHud();
+        PresentPanel();
     }
 
     private void Wire()
@@ -146,8 +151,115 @@ internal sealed class AppController
 
     private void ToggleHud()
     {
-        if (hud.IsVisible) hud.HideHud();
-        else if (!hud.RecentlyHidden) { RefreshLogin(); ProbeServices(force: true); hud.ShowHud(); }
+        if (rune.IsVisible) { rune.Hide(); return; }
+        if (hud.IsVisible) { hud.HideHud(); return; }
+        if (hud.RecentlyHidden || rune.RecentlyHidden) return;
+        RefreshLogin();
+        ProbeServices(force: true);
+        PresentPanel();
+    }
+
+    private bool PanelVisible => hud.IsVisible || rune.IsVisible;
+
+    /// <summary>
+    /// Shows whichever panel the current page lives in: the Rune one for the main page, the WPF one for the rest
+    /// (and for everything when nimbus-panel isn't there).
+    /// </summary>
+    private void PresentPanel()
+    {
+        if (model.Page == HudPage.Main && rune.Available && !hud.IsVisible)
+        {
+            if (rune.IsVisible) return;
+            PushRuneState(force: true);
+            if (rune.Show()) return;
+        }
+        rune.Hide();
+        hud.ShowHud();
+    }
+
+    /// <summary>Leaves the Rune panel for a WPF page.</summary>
+    private void OpenNativePage(Action go)
+    {
+        rune.Hide();
+        go();
+        PresentPanel();
+    }
+
+    private void WireRunePanel()
+    {
+        rune.Shown += () => ProbeServices(force: true);
+        rune.ActionInvoked += RuneAction;
+        model.PropertyChanged += (_, e) =>
+        {
+            // back on the main page in the WPF panel: hand over to the Rune one
+            if (e.PropertyName == nameof(HudModel.Page) && model.Page == HudPage.Main && hud.IsVisible && rune.Available)
+            {
+                hud.HideHud();
+                PresentPanel();
+            }
+            // one state line per dispatcher turn, however many properties changed
+            if (!rune.IsVisible || runePushQueued) return;
+            runePushQueued = true;
+            Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+            {
+                runePushQueued = false;
+                PushRuneState();
+            });
+        };
+    }
+
+    private void RuneAction(string id, string? value)
+    {
+        switch (id)
+        {
+            case "toggle": model.PerformToggle(); break;
+            case "pick": if (model.FindEnabled) model.FindAndApply(); break;
+            case "strategy": if (value != null && !model.Busy) model.SelectStrategy(value); break;
+            case "update": if (model.CanUpdateLists) model.UpdateLists(); break;
+            case "test":
+                OpenNativePage(() =>
+                {
+                    model.Page = HudPage.More;
+                    if (!model.Testing && model.FullTestEnabled) model.TestStrategies();
+                });
+                break;
+            case "lists": OpenNativePage(() => model.OpenLists()); break;
+            case "diagnostics": OpenNativePage(() => model.OpenDiagnostics()); break;
+            case "more": OpenNativePage(() => model.Page = HudPage.More); break;
+            case "settings": OpenNativePage(model.OpenSettings); break;
+            default: Log.Write("unknown panel action " + id); break;
+        }
+        PushRuneState();
+    }
+
+    private void PushRuneState(bool force = false)
+    {
+        if (!rune.Available || !(force || rune.IsVisible)) return;
+        rune.Update(PanelBridge.From(new PanelBridge.Snapshot
+        {
+            Phase = model.Phase.ToString().ToLowerInvariant(),
+            Title = model.HeroTitle,
+            Subtitle = model.HeroSubtitle,
+            Since = model.SinceText,
+            SwitchOn = model.SwitchOn,
+            Busy = model.Busy,
+            ToggleDetail = model.ToggleDetail,
+            DiscordShape = model.DiscordShape,
+            DiscordText = model.DiscordText,
+            YouTubeShape = model.YouTubeShape,
+            YouTubeText = model.YouTubeText,
+            StrategyName = model.StrategyName,
+            SelectedStrategyId = model.SelectedStrategyId,
+            Strategies = model.Strategies.Select(x => new PanelBridge.StrategyItem(x.Id, x.Name)).ToArray(),
+            AutoTitle = model.AutoTitle,
+            FindEnabled = model.FindEnabled,
+            FullTestEnabled = model.FullTestEnabled,
+            CanUpdateLists = model.CanUpdateLists,
+            UpdatingLists = model.UpdatingLists,
+            Notice = model.Notice,
+            NoticeError = model.NoticeError,
+            ReduceMotion = Motion.Reduce,
+        }));
     }
 
     private void Refresh()
@@ -170,7 +282,7 @@ internal sealed class AppController
         model.StrategyName = strategies.FirstOrDefault(s => s.Id == selected)?.Name ?? selected;
         model.IpsetMode = SelectedIpset;
         model.GameFilterMode = SelectedGameFilter;
-        if (testing || hud.IsVisible) ProbeServices(force: false, running);
+        if (testing || PanelVisible) ProbeServices(force: false, running);
         model.ApplyBestEnabled = !testing && !busy && model.TestRows.Any(r => r.IsBest);
         if (testing)
         {
@@ -209,6 +321,7 @@ internal sealed class AppController
             model.YouTubeMs = null;
         }
         UpdateTray();
+        PushRuneState();
     }
 
     private bool engineWasRunning;
@@ -453,7 +566,7 @@ internal sealed class AppController
         model.TestProgress = "Подготовка";
         model.Page = HudPage.More;
         Refresh();
-        if (!hud.IsVisible) hud.ShowHud();
+        if (!PanelVisible) PresentPanel();
 
         testCancel = new CancellationTokenSource();
         var tester = new StrategyTester();
@@ -495,7 +608,7 @@ internal sealed class AppController
         model.Page = HudPage.More;
         lastProbe = DateTime.MinValue;
         Refresh();
-        if (!hud.IsVisible) hud.ShowHud();
+        if (!PanelVisible) PresentPanel();
     }
 
     private IReadOnlyList<ListRow> ListRows()
@@ -629,7 +742,7 @@ internal sealed class AppController
     {
         var compact = string.Join("\n", message.Replace("\r\n", "\n").Split('\n').Take(6));
         ShowNotice(compact, error: true);
-        if (!hud.IsVisible) hud.ShowHud();
+        if (!PanelVisible) PresentPanel();
     }
 
     private void OpenShell(string target, string? argument = null)
@@ -887,6 +1000,7 @@ internal sealed class AppController
         public void Shutdown()
     {
         testCancel?.Cancel();
+        rune.Dispose();
         tray.Dispose();
     }
 }
