@@ -153,7 +153,7 @@ final class RunePanel {
         write(PanelBridge.show(x: origin.x, y: origin.y, width: Self.size.width, height: Self.size.height, align: "top"))
         isVisible = true
         button.highlight(true)
-        frame = NSRect(x: origin.x, y: Double(mainHeight) - origin.y - Self.size.height, width: Self.size.width, height: Self.size.height)
+        self.frame = NSRect(x: origin.x, y: Double(mainHeight) - origin.y - Self.size.height, width: Self.size.width, height: Self.size.height)
             .insetBy(dx: Self.margin, dy: Self.margin)
         watchOutsideClicks()
     }
