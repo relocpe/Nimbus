@@ -15,7 +15,7 @@ jobs:
         run: |
           SDK=$(xcrun --sdk macosx --show-sdk-path)
           xcrun swiftc -typecheck -parse-as-library -sdk "$SDK" -target "$(uname -m)-apple-macos14.0" \
-            macos/App/ZapretMacApp.swift macos/App/NimbusTheme.swift macos/App/StatusMark.swift macos/App/NimbusDesign.swift macos/App/NimbusHUD.swift macos/App/NimbusSupport.swift macos/App/VpnDetect.swift
+            macos/App/ZapretMacApp.swift macos/App/NimbusTheme.swift macos/App/StatusMark.swift macos/App/NimbusDesign.swift macos/App/NimbusHUD.swift macos/App/NimbusSupport.swift macos/App/VpnDetect.swift macos/App/PanelBridge.swift macos/App/RunePanel.swift
       - name: Render macOS HUD
         run: |
           SDK=$(xcrun --sdk macosx --show-sdk-path)

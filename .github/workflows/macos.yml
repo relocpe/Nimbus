@@ -38,6 +38,22 @@ jobs:
           cp macos/tests/MenuBarIconTests.swift "$RUNNER_TEMP/motion/main.swift"
           xcrun swiftc -O macos/App/StatusMark.swift "$RUNNER_TEMP/motion/main.swift" -o "$RUNNER_TEMP/motion/test"
           "$RUNNER_TEMP/motion/test"
+      - name: Swift panel bridge tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/bridge"
+          cp macos/tests/PanelBridgeTests.swift "$RUNNER_TEMP/bridge/main.swift"
+          xcrun swiftc -O macos/App/PanelBridge.swift "$RUNNER_TEMP/bridge/main.swift" -o "$RUNNER_TEMP/bridge/test"
+          "$RUNNER_TEMP/bridge/test" panel/tests/fixtures
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            panel/target
+          key: panel-macos-${{ hashFiles('panel/Cargo.lock', 'panel/rust-toolchain.toml') }}
+      - name: Panel tests
+        working-directory: panel
+        run: cargo test --locked
       - name: Load the generated rules into a throwaway pf anchor
         run: |
           # lo0 stands in for the interfaces, so the names exist on the runner
@@ -54,6 +70,8 @@ jobs:
         run: |
           lipo -archs build/macos/Nimbus.app/Contents/MacOS/Nimbus
           lipo -archs build/macos/Nimbus.app/Contents/Resources/Payload/bin/utunws
+          lipo build/macos/Nimbus.app/Contents/MacOS/nimbus-panel -verify_arch x86_64 arm64
+          ls -l build/macos/Nimbus.app/Contents/MacOS/ dist/Nimbus-macOS-universal.zip
           APP_RES=build/macos/Nimbus.app/Contents/Resources
           test "$(ls macos/Resources/nimbus-menubar-*.png | wc -l | tr -d ' ')" -eq 32
           test "$(ls "$APP_RES"/nimbus-menubar-*.png | wc -l | tr -d ' ')" -eq 32

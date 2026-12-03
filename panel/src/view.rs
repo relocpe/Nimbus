@@ -237,7 +237,13 @@ fn action(m: &Model, p: Pal, b: &Button) -> El {
     if f == Flavor::Win {
         e = e.border(1.0, p.border);
     }
-    if b.enabled { e.hover(p.card_hover).focusable(true).on_press(press(&b.id)) } else { e.opacity(0.5) }
+    if b.enabled {
+        e.hover(p.card_hover).focusable(true).on_press(press(&b.id))
+    } else if b.busy {
+        e
+    } else {
+        e.opacity(0.45)
+    }
 }
 
 fn actions(m: &Model, p: Pal) -> El {

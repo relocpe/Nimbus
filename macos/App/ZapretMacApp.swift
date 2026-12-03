@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import CryptoKit
 import Foundation
 import Security
@@ -59,6 +60,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private let hudModel = HUDModel()
     private var hud: HUDController!
+    /// The main page, drawn by nimbus-panel (Rune). Other pages stay on `hud`.
+    private let rune = RunePanel()
+    private var runeSubscriptions = Set<AnyCancellable>()
     private var strategies: [Strategy] = []
     private var timer: Timer?
     private var updateTimer: Timer?
@@ -125,6 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let authorization {
             AuthorizationFree(authorization, [.destroyRights])
         }
+        rune.stop()
     }
 
     private func initializeUserData() throws {
@@ -202,11 +207,123 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hudModel.quit = { [weak self] in self?.quitApp() }
         hudModel.onShown = { [weak self] in self?.probeServices(force: true) }
         hudModel.dismissNotice = { [weak self] in self?.dismissNotice() }
+        wireRunePanel()
     }
 
     @objc private func toggleHUD() {
         guard let button = statusItem.button else { return }
-        hud.toggle(relativeTo: button)
+        if rune.isVisible {
+            rune.hide()
+            return
+        }
+        if hud.isVisible {
+            hud.toggle(relativeTo: button)
+            return
+        }
+        // the click that took focus away has already closed the panel
+        if rune.recentlyHidden { return }
+        presentPanel()
+    }
+
+    private var panelVisible: Bool { hud.isVisible || rune.isVisible }
+
+    /// Shows whichever panel the current page lives in: the Rune one for the main page,
+    /// the SwiftUI one for the rest (and for everything when nimbus-panel isn't there).
+    private func presentPanel() {
+        guard let button = statusItem.button else { return }
+        if hudModel.page == .main, rune.available, !hud.isVisible {
+            if !rune.isVisible {
+                pushRuneState(force: true)
+                rune.show(relativeTo: button)
+            }
+            if rune.isVisible { return }
+        }
+        rune.hide()
+        if hud.isVisible {
+            hud.relayout()
+        } else {
+            hud.show(relativeTo: button)
+        }
+    }
+
+    /// Leaves the Rune panel for a native page.
+    private func openNativePage(_ go: () -> Void) {
+        rune.hide()
+        go()
+        presentPanel()
+    }
+
+    private func wireRunePanel() {
+        rune.onShown = { [weak self] in self?.hudModel.onShown() }
+        rune.onAction = { [weak self] id, value in self?.runeAction(id, value) }
+        // back on the main page in the SwiftUI panel: hand over to the Rune one
+        hudModel.$page
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] page in
+                guard let self, page == .main, self.hud.isVisible, self.rune.available else { return }
+                self.hud.close()
+                self.presentPanel()
+            }
+            .store(in: &runeSubscriptions)
+        hudModel.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] in self?.pushRuneState() }
+            .store(in: &runeSubscriptions)
+    }
+
+    private func runeAction(_ id: String, _ value: String?) {
+        let m = hudModel
+        switch id {
+        case "toggle": m.performToggle()
+        case "pick": if m.findEnabled { m.findAndApply() }
+        case "strategy": if let value, !m.busy { m.selectStrategy(value) }
+        case "update": if m.canUpdateLists { m.updateLists() }
+        case "test":
+            openNativePage {
+                m.page = .more
+                if !m.testing, m.fullTestEnabled { m.testStrategies() }
+            }
+        case "lists": openNativePage { m.openLists() }
+        case "diagnostics": openNativePage { m.openDiagnostics() }
+        case "more": openNativePage { m.page = .more }
+        case "settings": openNativePage { m.openSettings() }
+        default: NSLog("Nimbus: unknown panel action \(id)")
+        }
+        pushRuneState()
+    }
+
+    private func pushRuneState(force: Bool = false) {
+        guard rune.available, force || rune.isVisible else { return }
+        let m = hudModel
+        var s = PanelBridge.Snapshot()
+        s.phase = "\(m.phase)"
+        s.title = m.heroTitle
+        s.subtitle = m.heroSubtitle
+        s.running = m.running
+        s.busy = m.busy
+        s.testing = m.testing
+        s.switchOn = m.switchOn
+        s.engineStarted = m.engineStarted
+        s.uptimeWords = m.engineStarted.map { EngineClock.words(Date().timeIntervalSince($0)) }
+        s.lastProbe = m.lastProbe
+        s.probePlaceholder = m.probePlaceholder
+        s.discord = PanelBridge.Health(rawValue: "\(m.discord)") ?? .unknown
+        s.discordMs = m.discordMs
+        s.youtube = PanelBridge.Health(rawValue: "\(m.youtube)") ?? .unknown
+        s.youtubeMs = m.youtubeMs
+        s.strategyName = m.strategyName
+        s.selectedStrategyID = m.selectedStrategyID
+        s.strategies = m.strategies.map { PanelBridge.StrategyItem(id: $0.id, name: $0.name) }
+        s.autoTitle = m.autoTitle
+        s.findEnabled = m.findEnabled
+        s.fullTestEnabled = m.fullTestEnabled
+        s.canUpdateLists = m.canUpdateLists
+        s.updatingLists = m.updatingLists
+        s.notice = m.notice
+        s.noticeError = m.noticeError
+        s.reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        rune.update(PanelBridge.state(s))
     }
 
     private func refreshHUD() {
@@ -229,13 +346,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hudModel.update(\.selectedStrategyID, selectedStrategy)
         hudModel.update(\.strategyName, strategies.first(where: { $0.id == selectedStrategy })?.name ?? selectedStrategy)
         hudModel.update(\.ipsetMode, selectedIPSet.isEmpty ? "none" : selectedIPSet)
-        if hud.isVisible || !loginChecked {
+        if panelVisible || !loginChecked {
             // an XPC round trip to smd: only while someone can see the switch
             loginChecked = true
             hudModel.update(\.loginEnabled, SMAppService.mainApp.status == .enabled)
         }
         loadTestLive()
-        if testing || hud.isVisible {
+        if testing || panelVisible {
             probeServices(force: false)
         }
         hudModel.update(\.applyBestEnabled, !testing && !busy && hudModel.testRows.contains(where: { $0.isBest }))
@@ -278,6 +395,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hudModel.update(\.youtubeMs, nil)
         }
         updateStatusGlyph()
+        pushRuneState()
         let layoutKey = "\(hudModel.page)|\(testing)|\(hudModel.testRows.count)|\(hudModel.testBest)|\(hudModel.testProgress)|\(hudModel.notice)|\(hudModel.lists.count)|\(hudModel.editorName)|\(hudModel.logLines.count)|\(hudModel.diagnosticsRunning)|\(hudModel.paletteOpen)|\(hudModel.vpnWarning)|\(hudModel.vpnNote)|\(hudModel.userEntries.count)|\(hudModel.diagnostics.count)|\(hudModel.updatingLists)"
         if hud.isVisible, layoutKey != lastLayoutKey {
             lastLayoutKey = layoutKey
@@ -793,11 +911,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         testing = true
         cancellingTest = false
         refreshHUD()
-        if let button = statusItem.button, !hud.isVisible {
-            hud.show(relativeTo: button)
-        } else if hud.isVisible {
-            hud.relayout()
-        }
+        presentPanel()
         runPrivileged(
             script: "test-strategies.sh",
             arguments: [dataRoot.path, String(getuid()), String(getgid())]
@@ -816,11 +930,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             self.hudModel.page = .more
             self.refreshHUD()
-            if let button = self.statusItem.button, !self.hud.isVisible {
-                self.hud.show(relativeTo: button)
-            } else if self.hud.isVisible {
-                self.hud.relayout()
-            }
+            self.presentPanel()
             if let failure {
                 self.showError(failure)
             }
@@ -979,8 +1089,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             let compact = message.split(whereSeparator: \.isNewline).prefix(6).joined(separator: "\n")
             self.showNotice(compact, error: true)
-            if let button = self.statusItem.button, !self.hud.isVisible {
-                self.hud.show(relativeTo: button)
+            if !self.panelVisible {
+                self.presentPanel()
             }
         }
     }
@@ -1279,8 +1389,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         private func showInformation(_ message: String) {
         DispatchQueue.main.async {
             self.showNotice(message)
-            if let button = self.statusItem.button, !self.hud.isVisible {
-                self.hud.show(relativeTo: button)
+            if !self.panelVisible {
+                self.presentPanel()
             }
         }
     }
