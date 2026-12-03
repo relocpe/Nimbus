@@ -149,5 +149,15 @@ for phase in stride(from: 0.0, through: 1.0, by: 0.05) {
     eq(lit > 0, true, "segment visible at \(phase)")
 }
 
+// Panel mark: one sweep when the panel opens, then a still picture.
+eq(DotMark.sweepStart(at: 0, state: .off) == nil, true, "off doesn't sweep")
+eq(DotMark.sweepStart(at: DotMark.sweepDuration, state: .on) == nil, true, "sweep ends")
+eq(DotMark.sweepStart(at: DotMark.sweepDuration + 5, state: .checking) == nil, true, "no sweep later")
+near(DotMark.sweepStart(at: DotMark.sweepDuration - 0.000_1, state: .checking).map { ($0 * 100).rounded() / 100 }, DotMark.segmentStill, "checking sweep settles on the still frame")
+eq(DotMark.sweepCells(for: .on, start: 0.4).contains(.accent), true, "on: sweep lights the diagonal")
+eq(DotMark.sweepCells(for: .on, start: 0.4).filter { $0 == .accent }.count <= 10, true, "sweep is a short segment")
+eq(DotMark.sweepCells(for: .on, start: 1.0).contains(.accent), false, "on: sweep has left the mark")
+eq(DotMark.sweepCells(for: .problem, start: -DotMark.segmentLength - 0.01).contains(.accent), false, "sweep starts off the mark")
+
 print(failures == 0 ? "ALL OK" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

@@ -225,23 +225,19 @@ final class HUDModel: ObservableObject {
         return out
     }
 
-    var heroLines: [String] {
+    /// One line, never pre-split: the hero column is 220 pt and every title fits it at 20 pt.
+    var heroTitle: String {
         switch phase {
-        case .off: return ["Обход", "выключен"]
+        case .off: return "Обход выключен"
         case .checking:
-            if testing { return testIsSmart ? ["Подбор", "стратегии"] : ["Тест", "стратегий"] }
-            return running ? ["Проверка", "сервисов"] : ["Обход", "запускается"]
-        case .on: return ["Обход", "работает"]
+            if testing { return testIsSmart ? "Подбор стратегии" : "Тест стратегий" }
+            return running ? "Проверка сервисов" : "Обход запускается"
+        case .on: return "Обход работает"
         case .problem:
             let bad = failingServices
-            return bad.count == 1 ? [bad[0], "не отвечает"] : ["Сервисы", "не отвечают"]
+            return bad.count == 1 ? bad[0] + " не отвечает" : "Сервисы не отвечают"
         }
     }
-
-    var heroTitle: String { heroLines.joined(separator: " ") }
-
-    /// Only a failure gets a caption: «Обход» over «Обход работает» said the same thing twice.
-    var heroCaption: String? { phase == .problem ? "Сбой" : nil }
 
     private static let clock: DateFormatter = {
         let f = DateFormatter()
@@ -266,10 +262,11 @@ final class HUDModel: ObservableObject {
         }
     }
 
+    /// Header status: hidden when off, «ждём первую проверку» before the first probe, «проверяем» during one.
     var probePlaceholder: String? {
-        if !running { return "" } // the hero already says it is off or starting
+        if !running && !busy { return "" }
         if lastProbe == nil { return "ждём первую проверку" }
-        if discord == .checking || youtube == .checking { return "проверка…" }
+        if discord == .checking || youtube == .checking { return "проверяем" }
         return nil
     }
 
@@ -497,7 +494,7 @@ final class HUDController {
     private(set) var panelHeight: CGFloat = 0
     private var shrinkWork: DispatchWorkItem?
     /// Used before SwiftUI has reported a height.
-    static let provisionalHeight: CGFloat = NB.panelHeight
+    static let provisionalHeight: CGFloat = NB.maxPanelHeight
 
     init(model: HUDModel) {
         self.model = model
@@ -738,7 +735,6 @@ struct NimbusHUDView: View {
 
     var body: some View {
         panel
-            .frame(height: NB.panelHeight)
             .background(
                 GeometryReader { geo in
                     Color.clear.preference(key: PanelHeightKey.self, value: geo.size.height)
@@ -771,7 +767,9 @@ struct NimbusHUDView: View {
             .id(model.openEpoch)
             .animation(Motion.smooth, value: model.page)
         }
-        .frame(width: NB.width, height: NB.panelHeight)
+        .frame(width: NB.width)
+        .frame(height: model.page == .main ? nil : NB.pageHeight)
+        .fixedSize(horizontal: false, vertical: model.page == .main)
         .overlay {
             if model.paletteOpen {
                 NB.scrim
@@ -876,7 +874,7 @@ struct FooterAction: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Text(title)
-                    .font(primary ? .system(size: 12, weight: .medium) : NB.small)
+                    .font(primary ? NB.keyHint : NB.small)
                     .foregroundStyle(primary ? NB.t1 : NB.t2)
                     .lineLimit(1)
                     .fixedSize()
@@ -920,7 +918,7 @@ struct SubHeader<Trailing: View>: View {
                         .foregroundStyle(NB.t1)
                         .frame(width: 16, height: 16)
                     Text(title)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(NB.title)
                         .foregroundStyle(NB.t1)
                         .lineLimit(1)
                         .fixedSize()
@@ -994,7 +992,7 @@ struct PanelInput<Trailing: View>: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 32)
-        .overlay(Capsule().strokeBorder(NB.line, lineWidth: 1.5))
+        .overlay(RoundedRectangle(cornerRadius: NB.controlRadius, style: .continuous).strokeBorder(NB.border, lineWidth: 1))
     }
 }
 
@@ -1010,7 +1008,7 @@ struct Tag: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 10.5, weight: .medium))
+            .font(NB.keyHint)
             .foregroundStyle(accent ? NB.t1 : NB.t2)
             .lineLimit(1)
             .fixedSize()
@@ -1030,20 +1028,21 @@ struct PanelButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 12, weight: .semibold))
+                .font(NB.caption.weight(.semibold))
                 .lineLimit(1)
                 .fixedSize()
                 .foregroundStyle(primary ? NB.onAccent : NB.t1)
                 .padding(.horizontal, 10)
                 .frame(height: height)
                 .background {
+                    let shape = RoundedRectangle(cornerRadius: NB.controlRadius, style: .continuous)
                     if primary {
-                        Capsule().fill(NB.accentFill)
+                        shape.fill(NB.accentFill)
                     } else {
-                        Capsule().strokeBorder(NB.line, lineWidth: 1.5)
+                        shape.fill(NB.panel).overlay(shape.strokeBorder(NB.border, lineWidth: 1))
                     }
                 }
-                .contentShape(Capsule())
+                .contentShape(RoundedRectangle(cornerRadius: NB.controlRadius, style: .continuous))
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -1095,7 +1094,7 @@ extension ActionRow where Trailing == EmptyView {
 struct MetaText: View {
     let text: String
     var body: some View {
-        Text(text).font(.system(size: 11.5)).foregroundStyle(NB.t3).monospacedDigit().lineLimit(1)
+        Text(text).font(NB.caption).foregroundStyle(NB.t3).monospacedDigit().lineLimit(1)
     }
 }
 
@@ -1117,7 +1116,7 @@ struct RunningText: View {
 
     private func text(now: Date) -> some View {
         Text(started.map { "Работает " + EngineClock.words(now.timeIntervalSince($0)) } ?? "Работает")
-            .font(.system(size: 12))
+            .font(NB.caption)
             .foregroundStyle(NB.t2)
             .monospacedDigit()
             .lineLimit(1)
@@ -1141,10 +1140,11 @@ struct SinceText: View {
 
     private func text(now: Date) -> some View {
         Text(label(now: now))
-            .font(.system(size: 11))
+            .font(NB.caption)
             .foregroundStyle(NB.t3)
             .monospacedDigit()
             .lineLimit(1)
+            .truncationMode(.tail)
     }
 
     private func label(now: Date) -> String {
@@ -1158,38 +1158,53 @@ struct SinceText: View {
 
 struct MainPage: View {
     @ObservedObject var model: HUDModel
+    @State private var contentHeight: CGFloat = 0
+
+    /// Header 16 + 24 + 12 sits above the scrolling part; the rest hugs its content up to the 520 pt cap.
+    private static let headerBlock: CGFloat = 16 + 24 + 12
 
     var body: some View {
-        PageScroll {
-            VStack(spacing: 10) {
-                top.reveal(0)
-                hero.reveal(1)
-                toggle.reveal(2)
-                services.reveal(3)
-                strategy.reveal(4)
-                actions.reveal(5)
+        VStack(spacing: 0) {
+            header
+                .padding(.horizontal, NB.padding)
+                .padding(.top, NB.padding)
+                .padding(.bottom, 12)
+                .reveal(0)
+            ScrollView(.vertical) {
+                VStack(spacing: 0) {
+                    hero.reveal(1)
+                    toggle.padding(.top, 16).reveal(2)
+                    services.padding(.top, 8).reveal(3)
+                    strategy.padding(.top, 8).reveal(4)
+                    actions.padding(.top, 12).reveal(5)
+                }
+                .frame(width: NB.column)
+                .padding(.horizontal, NB.padding)
+                .padding(.bottom, NB.padding)
+                .background(GeometryReader { geo in
+                    Color.clear.preference(key: MainContentHeightKey.self, value: geo.size.height)
+                })
             }
-            .padding(16)
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(contentHeight > NB.maxPanelHeight - Self.headerBlock ? .automatic : .never)
+            .frame(height: contentHeight > 0 ? min(contentHeight, NB.maxPanelHeight - Self.headerBlock) : nil)
+            .onPreferenceChange(MainContentHeightKey.self) { contentHeight = $0 }
         }
     }
 
-    private var top: some View {
-        HStack(spacing: 8) {
+    private var header: some View {
+        HStack(spacing: 4) {
             CapLabel("Nimbus")
             Spacer(minLength: 8)
             SinceText(date: model.lastProbe, placeholder: model.probePlaceholder)
-            Button {
-                withAnimation(Motion.smooth) { model.openSettings() }
-            } label: {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 15, weight: .regular))
-                    .foregroundStyle(NB.t2)
-                    .frame(width: 24, height: 24)
-                    .contentShape(Rectangle())
+                .frame(maxWidth: 150, alignment: .trailing)
+                .padding(.trailing, 4)
+            HeaderIcon(symbol: "ellipsis", help: "Ещё (⌘E)", label: "Ещё") {
+                withAnimation(Motion.smooth) { model.page = .more }
             }
-            .buttonStyle(.plain)
-            .help("Настройки (⌘,)")
-            .accessibilityLabel("Настройки")
+            HeaderIcon(symbol: "gearshape", help: "Настройки (⌘,)", label: "Настройки") {
+                withAnimation(Motion.smooth) { model.openSettings() }
+            }
         }
         .frame(height: 24)
     }
@@ -1197,93 +1212,104 @@ struct MainPage: View {
     private var heroKey: String { model.heroTitle + "|" + model.heroSubtitle }
 
     private var hero: some View {
-        HStack(alignment: .bottom, spacing: 14) {
-            DotMarkView(state: model.phase)
-            ZStack(alignment: .bottomLeading) {
-                VStack(alignment: .leading, spacing: 4) {
-                    if let caption = model.heroCaption { CapLabel(caption) }
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(model.heroLines.enumerated()), id: \.offset) { _, line in
-                            Text(line)
-                                .font(NB.hero)
-                                .kerning(-0.6)
-                                .foregroundStyle(NB.t1)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                                .frame(height: 27, alignment: .leading)
-                        }
-                    }
+        HStack(alignment: .center, spacing: 12) {
+            DotMarkView(state: model.phase, openEpoch: model.openEpoch)
+            ZStack(alignment: .leading) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(model.heroTitle)
+                        .font(NB.display)
+                        .foregroundStyle(NB.t1)
+                        .lineLimit(1)
+                        .frame(height: 26, alignment: .leading)
+                        .help(model.heroTitle)
                     Text(model.heroSubtitle)
-                        .font(.system(size: 12))
+                        .font(NB.body)
                         .foregroundStyle(NB.t2)
                         .lineLimit(2)
+                        .lineSpacing(2)
                         .fixedSize(horizontal: false, vertical: true)
+                        .help(model.heroSubtitle)
                 }
-                .padding(.bottom, 2)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .id(heroKey)
                 .transition(.textSwap)
             }
             .animation(Motion.snappy, value: heroKey)
         }
-        .frame(height: 96, alignment: .bottomLeading)
+        .frame(minHeight: 44)
         .accessibilityElement(children: .combine)
     }
 
     private var toggle: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Включить обход").font(.system(size: 15, weight: .semibold)).foregroundStyle(NB.t1)
-                if model.running { RunningText(started: model.engineStarted) }
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Обход").font(NB.title).foregroundStyle(NB.t1).lineLimit(1).frame(height: 20)
+                if model.running {
+                    RunningText(started: model.engineStarted)
+                } else if model.busy {
+                    Text("Запускается…").font(NB.caption).foregroundStyle(NB.t2).lineLimit(1)
+                }
             }
-            Spacer(minLength: 8)
+            .frame(minWidth: 120, alignment: .leading)
+            Spacer(minLength: 0)
             KeyHint(text: "⌘↩")
             NimbusSwitch(isOn: model.switchOn, enabled: !model.busy, action: model.performToggle)
-                .help(model.running ? "Выключить (⌘⏎)" : "Включить (⌘⏎)")
+                .help(model.running ? "Выключить (⌘↩)" : "Включить (⌘↩)")
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 12)
+        .padding(.horizontal, NB.cardPadding)
         .frame(height: 56)
-        .background(NB.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(NB.card, in: RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous))
     }
 
     private var services: some View {
-        HStack(spacing: 0) {
-            ServiceCell(name: "Discord", health: model.discord, ms: model.discordMs)
-                .padding(.horizontal, 4)
-            ServiceCell(name: "YouTube", health: model.youtube, ms: model.youtubeMs)
-                .padding(.leading, 16)
-                .padding(.trailing, 4)
-                .overlay(alignment: .leading) { DottedRule(vertical: true) }
+        VStack(spacing: 0) {
+            ServiceRow(name: "Discord", health: model.discord, ms: model.discordMs)
+            NB.divider.frame(height: 1).padding(.leading, 26).padding(.trailing, -NB.cardPadding)
+            ServiceRow(name: "YouTube", health: model.youtube, ms: model.youtubeMs)
         }
-        .frame(height: 56)
+        .padding(.horizontal, NB.cardPadding)
+        .background(NB.card, in: RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous))
     }
 
     private var strategy: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Стратегия").font(.system(size: 12)).foregroundStyle(NB.t2)
-                Text(model.strategyName)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(NB.t1)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                Text("Стратегия").font(NB.caption).foregroundStyle(NB.t2)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(NB.t2)
+                    .frame(width: 12, height: 12)
+                Spacer(minLength: 8)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .overlay { StrategyMenu(model: model) }
-            .help("Выбрать стратегию")
-            PillButton(title: model.autoTitle, hint: "⌘F", accent: model.phase == .problem, enabled: model.findEnabled, action: model.findAndApply)
-                .help("Подобрать стратегию (⌘F)")
+            .frame(height: 28)
+            Text(model.strategyName)
+                .font(NB.title)
+                .foregroundStyle(NB.t1)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: 240, alignment: .leading)
+                .frame(height: 20)
+                .help(model.strategyName)
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 8)
-        .frame(height: 56)
-        .background(NB.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(.vertical, 12)
+        .padding(.horizontal, NB.cardPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(NB.card, in: RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous))
+        // the whole card except the button opens the strategy menu
+        .overlay { StrategyMenu(model: model).help("Выбрать стратегию") }
+        .overlay(alignment: .topTrailing) {
+            PickButton(title: model.autoTitle, hint: "⌘F", accent: model.phase == .problem, enabled: model.findEnabled, action: model.findAndApply)
+                .help("Подобрать стратегию (⌘F)")
+                .padding(.top, 12)
+                .padding(.trailing, NB.cardPadding)
+        }
     }
 
     private var actions: some View {
-        HStack(spacing: 0) {
+        let columns = [GridItem(.fixed(130), spacing: 8), GridItem(.fixed(130), spacing: 8)]
+        return LazyVGrid(columns: columns, spacing: 8) {
             ActionTile(icon: "flask", title: "Тест", help: "Тест стратегий (⌘T)") {
                 withAnimation(Motion.smooth) { model.page = .more }
                 if !model.testing, model.fullTestEnabled { model.testStrategies() }
@@ -1293,10 +1319,41 @@ struct MainPage: View {
             ActionTile(icon: "arrow.triangle.2.circlepath", title: "Обновить", help: "Обновить списки (⌘U)",
                        busy: model.updatingLists, enabled: model.canUpdateLists, action: model.updateLists)
         }
+        .frame(width: NB.column)
     }
 }
 
-struct ServiceCell: View {
+struct MainContentHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+/// 24×24 header button with a 16 pt symbol, no frame.
+struct HeaderIcon: View {
+    let symbol: String
+    let help: String
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .regular))
+                .foregroundStyle(NB.t2)
+                .frame(width: 16, height: 16)
+                .frame(width: 24, height: 24)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(label)
+    }
+}
+
+/// One 40 pt row of the services card: glyph box 16, gap 10, name, value on the right.
+struct ServiceRow: View {
     let name: String
     let health: ServiceHealth
     let ms: Int?
@@ -1306,37 +1363,37 @@ struct ServiceCell: View {
         case .ok: return ms.map { "\($0) мс" } ?? "—"
         case .bad: return "нет ответа"
         case .off: return "не измеряется"
-        case .checking, .unknown: return "проверка…"
+        case .checking, .unknown: return "проверка"
         }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                StateShape(health: health)
-                Text(name).font(.system(size: 13)).foregroundStyle(NB.t2)
-            }
-            if health == .ok {
-                Text(value)
-                    .font(.system(size: 20, weight: .semibold))
-                    .kerning(-0.2)
-                    .foregroundStyle(NB.t1)
-                    .monospacedDigit()
-                    .contentTransition(Motion.reduce ? .opacity : .numericText())
-                    .animation(Motion.smooth, value: value)
-            } else {
-                Text(value)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(NB.t2)
-                    .frame(height: 24, alignment: .leading)
-            }
+        HStack(spacing: 10) {
+            StateShape(health: health)
+            Text(name).font(NB.body).foregroundStyle(NB.t1).lineLimit(1)
+            Spacer(minLength: 8)
+            valueText
+                .monospacedDigit()
+                .lineLimit(1)
+                .fixedSize()
+                .contentTransition(Motion.reduce ? .opacity : .numericText())
+                .animation(Motion.smooth, value: value)
         }
-        .lineLimit(1)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: 40)
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var valueText: some View {
+        switch health {
+        case .ok: Text(value).font(NB.bodyStrong).foregroundStyle(NB.t1)
+        case .bad: Text(value).font(NB.label).foregroundStyle(NB.warn)
+        case .off: Text(value).font(NB.body).foregroundStyle(NB.t3)
+        case .checking, .unknown: Text(value).font(NB.body).foregroundStyle(NB.t2)
+        }
     }
 }
 
+/// Action button, 130×36: 16 pt icon, 8 gap, 13/500 label; card fill, radius 8.
 struct ActionTile: View {
     let icon: String
     let title: String
@@ -1344,25 +1401,29 @@ struct ActionTile: View {
     var busy = false
     var enabled = true
     let action: () -> Void
+    @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 6) {
-                ZStack {
-                    Circle().fill(NB.card)
+            HStack(spacing: 8) {
+                Group {
                     if busy {
                         ArcSpinner()
                     } else {
-                        Image(systemName: icon).font(.system(size: 17, weight: .regular)).foregroundStyle(NB.t1)
+                        Image(systemName: icon).font(.system(size: 14, weight: .regular))
                     }
                 }
-                .frame(width: 44, height: 44)
-                Text(title).font(.system(size: 10.5)).foregroundStyle(NB.t2).lineLimit(1).fixedSize()
+                .frame(width: 16, height: 16)
+                Text(title).font(NB.label).lineLimit(1).fixedSize()
             }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
+            .foregroundStyle(NB.t1)
+            .padding(.horizontal, 10)
+            .frame(width: 130, height: 36)
+            .background(hovering ? NB.hover : NB.card, in: RoundedRectangle(cornerRadius: NB.controlRadius, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: NB.controlRadius, style: .continuous))
         }
         .buttonStyle(.plain)
+        .onHover { hovering = $0 }
         .disabled(!enabled)
         .opacity(enabled || busy ? 1 : 0.45)
         .help(help)
@@ -1440,8 +1501,8 @@ struct MoreRow: View {
                     .foregroundStyle(NB.t1)
                     .frame(width: 20, height: 20)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 14, weight: .medium)).foregroundStyle(NB.t1).lineLimit(1)
-                    Text(detail).font(.system(size: 12)).foregroundStyle(NB.t2).lineLimit(1)
+                    Text(title).font(NB.label).foregroundStyle(NB.t1).lineLimit(1)
+                    Text(detail).font(NB.caption).foregroundStyle(NB.t2).lineLimit(1)
                 }
                 Spacer(minLength: 8)
             }
@@ -1496,7 +1557,7 @@ struct SettingsPage: View {
     var body: some View {
         VStack(spacing: 0) {
             SubHeader(model: model, title: "Настройки") {
-                if !model.appVersion.isEmpty { CapLabel("v" + model.appVersion, kerning: 1.1) }
+                if !model.appVersion.isEmpty { CapLabel("v" + model.appVersion) }
             }
             PageScroll {
                 VStack(alignment: .leading, spacing: 12) {
@@ -1507,7 +1568,7 @@ struct SettingsPage: View {
                             ChipPicker(options: SegmentOption.presets, selection: model.ipsetMode, enabled: !model.busy, select: model.selectIPSet)
                             if model.ipsetMode == "any" {
                                 Text("Могут перестать открываться банки и Госуслуги")
-                                    .font(.system(size: 11))
+                                    .font(NB.caption)
                                     .foregroundStyle(NB.t2)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -1517,7 +1578,7 @@ struct SettingsPage: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Автопауза при VPN")
                                 Text(vpnLine)
-                                    .font(.system(size: 11))
+                                    .font(NB.caption)
                                     .foregroundStyle(model.hasVpnWarning ? NB.warn : NB.t2)
                                     .lineLimit(2)
                                     .fixedSize(horizontal: false, vertical: true)
@@ -1560,7 +1621,7 @@ struct SettingsPage: View {
                                 HStack(spacing: 8) {
                                     Text("GitHub")
                                     Spacer(minLength: 8)
-                                    Image(systemName: "arrow.up.right").font(.system(size: 12, weight: .medium))
+                                    Image(systemName: "arrow.up.right").font(NB.keyHint)
                                 }
                                 .contentShape(Rectangle())
                             }
@@ -1600,7 +1661,7 @@ struct SettingsRow<Content: View>: View {
                 HStack(spacing: 12) { content() }
             }
         }
-        .font(.system(size: 13))
+        .font(NB.body)
         .foregroundStyle(NB.t1)
         .padding(.vertical, 6)
         .frame(minHeight: 44)
@@ -1615,12 +1676,12 @@ struct CapsuleField: View {
     var body: some View {
         TextField("", text: $text, prompt: Text(placeholder).foregroundColor(NB.t3))
             .textFieldStyle(.plain)
-            .font(.system(size: 12))
+            .font(NB.caption)
             .foregroundStyle(NB.t1)
             .onSubmit(onSubmit)
             .padding(.horizontal, 12)
             .frame(height: 32)
-            .overlay(Capsule().strokeBorder(NB.line, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: NB.controlRadius, style: .continuous).strokeBorder(NB.border, lineWidth: 1))
     }
 }
 
@@ -1632,7 +1693,7 @@ struct TestPanel: View {
             if !model.testProgress.isEmpty {
                 HStack(spacing: 8) {
                     if model.testing { ArcSpinner() }
-                    RollingText(text: model.testProgress, font: .system(size: 11.5), color: NB.t2)
+                    RollingText(text: model.testProgress, font: NB.caption, color: NB.t2)
                     Spacer(minLength: 0)
                 }
             }
@@ -1656,11 +1717,11 @@ struct TestPanel: View {
                             } label: {
                                 HStack(spacing: 8) {
                                     Text(row.name)
-                                        .font(.system(size: 12))
+                                        .font(NB.caption)
                                         .foregroundStyle(row.isBest ? NB.t1 : NB.t2)
                                         .lineLimit(1)
                                     Spacer(minLength: 6)
-                                    RollingText(text: row.score, font: .system(size: 12, weight: row.isBest ? .semibold : .regular), color: row.isBest ? NB.t1 : NB.t2)
+                                    RollingText(text: row.score, font: row.isBest ? NB.caption.weight(.semibold) : NB.caption, color: row.isBest ? NB.t1 : NB.t2)
                                     if row.isBest {
                                         Image(systemName: "star.fill").font(.system(size: 8)).foregroundStyle(NB.accent)
                                     }
@@ -1678,7 +1739,7 @@ struct TestPanel: View {
             }
             if !model.testBest.isEmpty {
                 Text(model.testBest)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(NB.keyHint)
                     .foregroundStyle(NB.t1)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -2082,7 +2143,7 @@ struct DiagnosticsPage: View {
                         if model.diagnosticsRunning {
                             ArcSpinner()
                         } else if model.diagnosticsElapsed > 0 {
-                            RollingText(text: String(format: "%.1f с", model.diagnosticsElapsed).replacingOccurrences(of: ".", with: ","), font: .system(size: 11), color: NB.t3)
+                            RollingText(text: String(format: "%.1f с", model.diagnosticsElapsed).replacingOccurrences(of: ".", with: ","), font: NB.caption, color: NB.t3)
                         }
                     }
                     .padding(.horizontal, 16)
@@ -2125,7 +2186,7 @@ struct DiagnosticsPage: View {
     private func counter(_ value: Int, _ title: String, _ color: Color) -> some View {
         HStack(spacing: 6) {
             Circle().fill(color).frame(width: 6, height: 6)
-            RollingText(text: model.diagnosticsRunning && model.diagnostics.isEmpty ? "–" : "\(value)", font: .system(size: 12), color: NB.t1)
+            RollingText(text: model.diagnosticsRunning && model.diagnostics.isEmpty ? "–" : "\(value)", font: NB.caption, color: NB.t1)
             Text(title).font(NB.small).foregroundStyle(NB.t2).lineLimit(1)
         }
         .fixedSize()
@@ -2277,7 +2338,7 @@ struct CommandBar: View {
                         ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                             if index == 0 || items[index - 1].group != item.group {
                                 Text(item.group)
-                                    .font(.system(size: 11.5, weight: .medium))
+                                    .font(NB.keyHint)
                                     .foregroundStyle(NB.t3)
                                     .padding(.horizontal, 12)
                                     .padding(.bottom, 5)

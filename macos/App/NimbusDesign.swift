@@ -34,10 +34,14 @@ enum NB {
     static let panel = c(SignalTokens.bg)
     static let solid = c(SignalTokens.solid)
     static let card = c(SignalTokens.card)
-    static let line = c(SignalTokens.line)
-    static let line2 = c(SignalTokens.track)
-    static let edge = c(SignalTokens.edge)
-    static let hover = c(SignalTokens.hover)
+    static let border = c(SignalTokens.border)
+    static let divider = c(SignalTokens.divider)
+    static let control = c(SignalTokens.control)
+    /// 1 px strokes on buttons and fields (solid, never translucent).
+    static let line = border
+    static let line2 = divider
+    static let edge = border
+    static let hover = c(SignalTokens.cardHover)
     static let sel = c(SignalTokens.sel)
     static let t1 = c(SignalTokens.t1)
     static let t2 = c(SignalTokens.t2)
@@ -49,21 +53,35 @@ enum NB {
     static let warn = c(SignalTokens.warn)
     static let err = c(SignalTokens.accent)
     static let dotOff = c(SignalTokens.dotOff)
-    static let ring = c(SignalTokens.ring)
-    static let switchOff = c(SignalTokens.switchOff)
+    static let ring = t3
     static let scrim = c(SignalTokens.scrim)
     static let shadow = Color.black.opacity(0.35)
 
     static let width: CGFloat = 300
-    static let panelHeight: CGFloat = 440
-    static let radius: CGFloat = 16
+    /// The panel hugs its content up to this height, then scrolls inside (the header stays).
+    static let maxPanelHeight: CGFloat = 520
+    /// Pages other than the main one (lists, logs, settings…) keep one steady height.
+    static let pageHeight: CGFloat = 447
+    static let padding: CGFloat = 16
+    static let column: CGFloat = 268
+    static let radius: CGFloat = 14
+    static let cardRadius: CGFloat = 12
+    static let controlRadius: CGFloat = 8
+    static let cardPadding: CGFloat = 14
     static let rowHeight: CGFloat = 32
     static let footerHeight: CGFloat = 40
 
+    // Type scale (spec §2): five sizes, SF Pro, no tracking except the overline.
+    static let display = Font.system(size: 20, weight: .semibold)
+    static let title = Font.system(size: 15, weight: .semibold)
     static let body = Font.system(size: 13)
-    static let label = Font.system(size: 12, weight: .medium)
-    static let small = Font.system(size: 12)
-    static let hero = Font.system(size: 24, weight: .semibold)
+    static let bodyStrong = Font.system(size: 13, weight: .semibold)
+    static let label = Font.system(size: 13, weight: .medium)
+    static let caption = Font.system(size: 12)
+    static let overline = Font.system(size: 11, weight: .semibold)
+    static let keyHint = Font.system(size: 12, weight: .medium)
+    /// Older name for caption, kept for the secondary pages.
+    static let small = caption
     static func mono(_ size: CGFloat = 12, weight: Font.Weight = .regular) -> Font {
         .system(size: size, weight: weight, design: .monospaced)
     }
@@ -172,7 +190,7 @@ extension AnyTransition {
 /// Digits roll individually (SwiftUI numeric text transition).
 struct RollingText: View {
     let text: String
-    var font: Font = .system(size: 12.5)
+    var font: Font = NB.body
     var color: Color = NB.t1
 
     var body: some View {
@@ -428,13 +446,16 @@ struct NimbusSwitch: View {
             ZStack(alignment: isOn ? .trailing : .leading) {
                 if isOn {
                     Capsule().fill(NB.accent)
-                    Circle().fill(Color.white).frame(width: 18, height: 18).padding(3)
+                    Circle().fill(Color.white)
+                        .shadow(color: .black.opacity(0.25), radius: 1, y: 1)
+                        .frame(width: 18, height: 18).padding(2)
                 } else {
-                    Capsule().strokeBorder(NB.switchOff, lineWidth: 1.5)
-                    Circle().strokeBorder(NB.switchOff, lineWidth: 1.5).frame(width: 14, height: 14).padding(5)
+                    Capsule().fill(NB.card).overlay(Capsule().strokeBorder(NB.control, lineWidth: 1))
+                    Circle().fill(Color.white).overlay(Circle().strokeBorder(NB.control, lineWidth: 1))
+                        .frame(width: 18, height: 18).padding(2)
                 }
             }
-            .frame(width: 44, height: 24)
+            .frame(width: 38, height: 22)
             .animation(Motion.snappy, value: isOn)
             .contentShape(Capsule())
         }
@@ -446,34 +467,35 @@ struct NimbusSwitch: View {
     }
 }
 
+/// Overline: 11 pt semibold caps, +0.06 em.
 struct CapLabel: View {
     let text: String
-    var kerning: CGFloat = 1.54
 
-    init(_ text: String, kerning: CGFloat = 1.54) {
+    init(_ text: String) {
         self.text = text
-        self.kerning = kerning
     }
 
     var body: some View {
         Text(text.uppercased())
-            .font(.system(size: 11, weight: .semibold))
-            .kerning(kerning)
+            .font(NB.overline)
+            .tracking(0.66)
             .foregroundStyle(NB.t2)
             .lineLimit(1)
     }
 }
 
+/// macOS shortcut hint (⌘↩, ⌘F): 12 pt medium, t3.
 struct KeyHint: View {
     let text: String
     var color: Color = NB.t3
 
     var body: some View {
-        Text(text).font(.system(size: 11, weight: .medium)).kerning(0.22).foregroundStyle(color)
+        Text(text).font(NB.keyHint).foregroundStyle(color).lineLimit(1).fixedSize()
     }
 }
 
-struct PillButton: View {
+/// «Подобрать»: 28 high, at least 88 wide, never truncated. Normal = bg + 1 px border; failure = red fill.
+struct PickButton: View {
     let title: String
     var hint = ""
     var accent = false
@@ -481,26 +503,29 @@ struct PillButton: View {
     let action: () -> Void
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: NB.controlRadius, style: .continuous)
         Button(action: action) {
             HStack(spacing: 6) {
-                Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1).fixedSize()
+                Text(title).font(NB.bodyStrong).lineLimit(1).fixedSize()
                 if !hint.isEmpty {
-                    Text(hint).font(.system(size: 11, weight: .medium)).opacity(accent ? 1 : 0.7).lineLimit(1).fixedSize()
+                    Text(hint).font(NB.keyHint).opacity(0.7).lineLimit(1).fixedSize()
                 }
             }
             .foregroundStyle(accent ? NB.onAccent : NB.t1)
-            .padding(.horizontal, 14)
-            .frame(height: 36)
+            .padding(.horizontal, 12)
+            .frame(minWidth: 88)
+            .frame(height: 28)
             .background {
                 if accent {
-                    Capsule().fill(NB.accentFill)
+                    shape.fill(NB.accentFill)
                 } else {
-                    Capsule().strokeBorder(NB.line, lineWidth: 1.5)
+                    shape.fill(NB.panel).overlay(shape.strokeBorder(NB.border, lineWidth: 1))
                 }
             }
-            .contentShape(Capsule())
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
+        .fixedSize()
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.45)
     }
@@ -521,7 +546,7 @@ struct ChipPicker: View {
                     select(option.id)
                 } label: {
                     Text(option.title)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(NB.caption.weight(.medium))
                         .foregroundStyle(on ? NB.solid : NB.t1)
                         .lineLimit(1)
                         .fixedSize()
@@ -531,7 +556,7 @@ struct ChipPicker: View {
                             if on {
                                 Capsule().fill(NB.t1)
                             } else {
-                                Capsule().strokeBorder(NB.line, lineWidth: 1.5)
+                                Capsule().strokeBorder(NB.border, lineWidth: 1)
                             }
                         }
                         .contentShape(Capsule())
@@ -546,23 +571,38 @@ struct ChipPicker: View {
     }
 }
 
+/// Service state glyph in a 16 pt box: dot 8, spinner 10, triangle 11×10, ring 9.
 struct StateShape: View {
     let health: ServiceHealth
 
     var body: some View {
-        switch health {
-        case .ok:
-            Circle().fill(NB.t1).frame(width: 9, height: 9).frame(width: 10, height: 10)
-        case .bad:
-            Triangle().fill(NB.warn).frame(width: 11, height: 10).frame(width: 12, height: 12)
-        case .checking, .unknown:
+        Group {
+            switch health {
+            case .ok:
+                Circle().fill(NB.t1).frame(width: 8, height: 8)
+            case .bad:
+                Triangle().fill(NB.warn).frame(width: 11, height: 10)
+            case .checking, .unknown:
+                ServiceSpinner()
+            case .off:
+                Circle().strokeBorder(NB.t3, lineWidth: 1.5).frame(width: 9, height: 9)
+            }
+        }
+        .frame(width: 16, height: 16)
+    }
+}
+
+/// 10 pt arc that turns while a probe runs (only while the panel is open; still under Reduce Motion).
+struct ServiceSpinner: View {
+    @Environment(\.panelActive) private var panelActive
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: Motion.reduce || !panelActive)) { t in
+            let angle = Motion.reduce ? 0 : (t.date.timeIntervalSinceReferenceDate * 360).truncatingRemainder(dividingBy: 360)
             Circle().trim(from: 0, to: 0.75)
-                .stroke(NB.t2, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .frame(width: 8.2, height: 8.2)
+                .stroke(NB.t2, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                 .frame(width: 10, height: 10)
-        case .off:
-            Circle().strokeBorder(NB.ring, lineWidth: 1.5).frame(width: 9, height: 9).frame(width: 10, height: 10)
+                .rotationEffect(.degrees(angle - 90))
         }
     }
 }
@@ -578,86 +618,85 @@ struct Triangle: Shape {
     }
 }
 
+/// 1 px solid divider (the dotted rule is gone).
 struct DottedRule: View {
     var vertical = false
 
     var body: some View {
-        GeometryReader { geo in
-            Path { path in
-                if vertical {
-                    path.move(to: CGPoint(x: 0.75, y: 0))
-                    path.addLine(to: CGPoint(x: 0.75, y: geo.size.height))
-                } else {
-                    path.move(to: CGPoint(x: 0, y: 0.75))
-                    path.addLine(to: CGPoint(x: geo.size.width, y: 0.75))
-                }
-            }
-            .stroke(NB.line, style: StrokeStyle(lineWidth: 1.5, dash: [1.5, 1.5]))
-        }
-        .frame(width: vertical ? 1.5 : nil, height: vertical ? nil : 1.5)
+        NB.divider
+            .frame(width: vertical ? 1 : nil, height: vertical ? nil : 1)
     }
 }
 
-/// The big dot N. While checking, the red segment travels along the diagonal (1.2 s loop) for at most 20 s and only
-/// while the panel is open; Reduce Motion and the cap leave it at the still frame. No other state animates.
+/// The panel's dot N, 36×42 (pitch 3, dot 2). It plays the red segment once when the panel opens
+/// (`openEpoch`) and then stays a still picture, so nothing keeps redrawing in the panel. Reduce Motion skips it.
 struct DotMarkView: View {
     let state: MarkState
-    var pitch: CGFloat = 6
-    var dot: CGFloat = 4.5
+    var openEpoch = 0
+    var pitch: CGFloat = 3
+    var dot: CGFloat = 2
     @Environment(\.panelActive) private var panelActive
-    @State private var checkingSince = Date()
+    @State private var sweepFrom: Date?
 
-    private static let loop: TimeInterval = 1.2
+    /// The epoch whose sweep already played, so coming back from another page doesn't replay it.
+    private static var playedEpoch = -1
 
     var body: some View {
         ZStack {
-            if state == .checking && panelActive && !Motion.reduce {
-                TimelineView(.animation(minimumInterval: 1.0 / 20)) { context in
-                    let elapsed = context.date.timeIntervalSince(checkingSince)
-                    let segment = elapsed < ConnectingMotion.limit
-                        ? DotMark.segmentStart(phase: elapsed.truncatingRemainder(dividingBy: Self.loop) / Self.loop)
-                        : DotMark.segmentStill
-                    DotMarkCanvas(state: state, segment: segment, pitch: pitch, dot: dot)
+            if let from = sweepFrom {
+                TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in
+                    let t = context.date.timeIntervalSince(from)
+                    if let start = DotMark.sweepStart(at: t, state: state) {
+                        DotMarkCanvas(cells: DotMark.sweepCells(for: state, start: start), pitch: pitch, dot: dot)
+                    } else {
+                        DotMarkCanvas(cells: DotMark.cells(for: state), pitch: pitch, dot: dot)
+                            .task { sweepFrom = nil }
+                    }
                 }
             } else {
-                DotMarkCanvas(state: state, segment: DotMark.segmentStill, pitch: pitch, dot: dot)
+                DotMarkCanvas(cells: DotMark.cells(for: state), pitch: pitch, dot: dot)
                     .id(state)
                     .transition(.opacity)
             }
         }
         .frame(width: CGFloat(DotMark.columns) * pitch, height: CGFloat(DotMark.rows) * pitch)
         .animation(.easeOut(duration: 0.14), value: state)
-        .onChange(of: state) { _, next in
-            if next == .checking { checkingSince = Date() }
-        }
+        .onAppear(perform: playIfOpened)
+        .onChange(of: openEpoch) { _, _ in playIfOpened() }
+        .onChange(of: state) { _, _ in sweepFrom = nil }
         .accessibilityHidden(true)
+    }
+
+    private func playIfOpened() {
+        guard Self.playedEpoch != openEpoch else { return }
+        Self.playedEpoch = openEpoch
+        guard panelActive, !Motion.reduce, DotMark.playsSweep(state) else { return }
+        sweepFrom = Date()
     }
 }
 
 private struct DotMarkCanvas: View {
-    let state: MarkState
-    let segment: Double
+    let cells: [DotKind]
     let pitch: CGFloat
     let dot: CGFloat
 
     var body: some View {
-        let cells = DotMark.cells(for: state, segment: segment)
         Canvas { context, _ in
             for (index, kind) in cells.enumerated() {
                 let cx = CGFloat(index % DotMark.columns) * pitch + pitch / 2
                 let cy = CGFloat(index / DotMark.columns) * pitch + pitch / 2
-                func circle(_ r: CGFloat) -> Path {
-                    Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: 2 * r, height: 2 * r))
-                }
+                let r = dot / 2
+                let circle = Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: 2 * r, height: 2 * r))
                 switch kind {
                 case .background, .gap:
-                    context.fill(circle(0.75), with: .color(NB.dotOff))
+                    // grid dots are noise at this size
+                    if pitch >= 4 { context.fill(Path(ellipseIn: CGRect(x: cx - 0.75, y: cy - 0.75, width: 1.5, height: 1.5)), with: .color(NB.dotOff)) }
                 case .ring:
-                    context.stroke(circle(dot / 2 - 0.6), with: .color(NB.ring), lineWidth: 1.2)
+                    context.fill(circle, with: .color(NB.dotOff))
                 case .ink:
-                    context.fill(circle(dot / 2), with: .color(NB.t1))
+                    context.fill(circle, with: .color(NB.t1))
                 case .accent:
-                    context.fill(circle(dot / 2), with: .color(NB.accent))
+                    context.fill(circle, with: .color(NB.accent))
                 }
             }
         }
@@ -706,7 +745,7 @@ struct SectionLabel: View {
             CapLabel(title)
             Spacer(minLength: 8)
             if !trailing.isEmpty {
-                Text(trailing).font(.system(size: 11)).foregroundStyle(NB.t3).monospacedDigit().lineLimit(1)
+                Text(trailing).font(NB.caption).foregroundStyle(NB.t3).monospacedDigit().lineLimit(1)
             }
         }
         .frame(height: 30, alignment: .bottom)
@@ -720,7 +759,7 @@ struct RowIcon: View {
 
     var body: some View {
         Image(systemName: name)
-            .font(.system(size: 12.5, weight: .regular))
+            .font(.system(size: 13, weight: .regular))
             .foregroundStyle(color)
             .frame(width: 16, height: 16)
     }
@@ -781,7 +820,7 @@ struct ArcSpinner: View {
         TimelineView(.animation(minimumInterval: 1.0 / 60, paused: Motion.reduce || !panelActive)) { t in
             let angle = Motion.reduce ? 0 : (t.date.timeIntervalSinceReferenceDate * 480).truncatingRemainder(dividingBy: 360)
             ZStack {
-                Circle().stroke(NB.line2, lineWidth: 1.5)
+                Circle().stroke(NB.divider, lineWidth: 1.5)
                 Circle().trim(from: 0, to: 0.25).stroke(NB.t2, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                     .rotationEffect(.degrees(angle))
             }

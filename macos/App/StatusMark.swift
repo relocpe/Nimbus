@@ -197,4 +197,32 @@ enum DotMark {
     static func cells(for state: MarkState, segment: Double = segmentStill) -> [DotKind] {
         (0..<rows).flatMap { row in (0..<columns).map { kind(column: $0, row: row, state: state, segment: segment) } }
     }
+
+    /// The panel mark plays the red segment once when the panel opens, then stays still (no running animation
+    /// in the panel). Off doesn't play. Checking ends at the still frame; on and problem let it run off the end.
+    static let sweepDuration: TimeInterval = 0.9
+
+    static func playsSweep(_ state: MarkState) -> Bool { state != .off }
+
+    /// Segment start `t` seconds into the opening sweep, or nil once it has finished.
+    static func sweepStart(at t: TimeInterval, state: MarkState) -> Double? {
+        guard playsSweep(state), t >= 0, t < sweepDuration else { return nil }
+        let p = t / sweepDuration
+        let eased = state == .checking ? 1 - (1 - p) * (1 - p) : (1 - cos(Double.pi * p)) / 2
+        let end = state == .checking ? segmentStill : 1.0
+        return -segmentLength + (end + segmentLength) * eased
+    }
+
+    static func sweepCells(for state: MarkState, start: Double) -> [DotKind] {
+        if state == .checking { return cells(for: state, segment: start) }
+        let from = 6 + 24 * start, to = 6 + 24 * (start + segmentLength)
+        return (0..<rows).flatMap { row in
+            (0..<columns).map { column -> DotKind in
+                let base = kind(column: column, row: row, state: state)
+                let x = Double(6 + 2 * column + 1), y = Double(4 + 2 * row + 1)
+                let onDiagonal = inside(x, y, diagonal) && !inside(x, y, leftStem) && !inside(x, y, rightStem)
+                return onDiagonal && x >= from && x <= to ? .accent : base
+            }
+        }
+    }
 }
