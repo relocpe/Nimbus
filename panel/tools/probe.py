@@ -54,13 +54,18 @@ x, y = (600, 40) if args.align == "top" else (600, 200)
 ts = time.perf_counter()
 send({"type": "show", "x": x, "y": y, "width": 336, "height": 556, "align": args.align})
 samples.append(sample("first 1 s after show (sweep plays)", 1))
-if args.shot:
+def shot(suffix=""):
+    if not args.shot:
+        return
+    path = args.shot.replace(".png", f"{suffix}.png")
     if sys.platform == "darwin":
-        subprocess.run(["screencapture", "-x", args.shot])
+        subprocess.run(["screencapture", "-x", path])
     else:
         from PIL import ImageGrab
-        ImageGrab.grab(all_screens=True).save(args.shot)
+        ImageGrab.grab(all_screens=True).save(path)
+shot()
 samples.append(sample("shown, at rest", 5))
+shot("-6s")
 checking = dict(state, phase="checking")
 checking["services"] = [dict(s, shape="checking", value="проверка") for s in state["services"]]
 send(checking)
@@ -72,6 +77,7 @@ send(state)
 send({"type": "show", "x": x, "y": y, "width": 336, "height": 556, "align": args.align})
 samples.append(sample("second open, first 1 s", 1))
 samples.append(sample("second open, at rest", 3))
+shot("-reopen")
 send({"type": "hide"})
 samples += [sample(f"hidden after second close, s{i + 1}", 1) for i in range(4)]
 send({"type": "quit"})
