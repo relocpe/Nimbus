@@ -38,16 +38,19 @@ jobs:
             $EXE --snap "shots/$scene.png" --scene "$scene" --scale 2 --size 300x480 --settle 2>&1 | tail -2
           done
           ls shots
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Probe
         working-directory: panel
         shell: bash
         run: |
-          python3 -m pip install --quiet psutil pillow
+          python -m pip install --quiet psutil pillow
           # the tooling build: the same code as shipped plus the --snap flags
           if [ "$RUNNER_OS" = Windows ]; then
-            python3 tools/probe.py target/release/nimbus-panel.exe --align bottom --shot shots/overlay-desktop.png --fixture tests/fixtures/state-win-problem.json --out shots/probe.json
+            python tools/probe.py target/release/nimbus-panel.exe --align bottom --shot shots/overlay-desktop.png --fixture tests/fixtures/state-win-problem.json --out shots/probe.json
           else
-            python3 tools/probe.py target/release/nimbus-panel --align top --shot shots/overlay-desktop.png --out shots/probe.json
+            python tools/probe.py target/release/nimbus-panel --align top --shot shots/overlay-desktop.png --out shots/probe.json
           fi
           ls -l target/release/
       - uses: actions/upload-artifact@v4
