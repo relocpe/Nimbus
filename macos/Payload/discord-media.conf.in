@@ -1,0 +1,16 @@
+--filter-tcp=443,2053,2083,2087,2096,8443
+--ipset="@LISTS@/ipset-discord.txt"
+--ipset-exclude="@LISTS@/ipset-exclude.txt"
+--ipset-exclude="@LISTS@/ipset-exclude-user.txt"
+--dpi-desync=multisplit
+--dpi-desync-split-seqovl=681
+--dpi-desync-split-pos=1
+--dpi-desync-split-seqovl-pattern="@BASE@/bin/tls_clienthello_www_google_com.bin"
+--new
+--filter-udp=443
+--ipset="@LISTS@/ipset-discord.txt"
+--ipset-exclude="@LISTS@/ipset-exclude.txt"
+--ipset-exclude="@LISTS@/ipset-exclude-user.txt"
+--dpi-desync=fake
+--dpi-desync-repeats=6
+--dpi-desync-fake-quic="@BASE@/bin/quic_initial_www_google_com.bin"

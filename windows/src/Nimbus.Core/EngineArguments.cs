@@ -14,10 +14,21 @@ public static class EngineArguments
     /// <summary>Addresses the engine leaves alone (VPN servers found at runtime plus the user's own list); rewritten while the engine runs.</summary>
     public const string LeaveAloneFile = "ipset-exclude-vpn.txt";
 
+    /// <summary>Discord's media servers (i3D.net ranges); the always-on Discord profile and the game profiles both refer to it.</summary>
+    public const string DiscordIpsetFile = "ipset-discord.txt";
+
+    /// <summary>Valve's networks (Steam, CS2 servers): excluded from every profile that has IP excludes, so game traffic is passed through untouched.</summary>
+    public const string ValveIpsetFile = "ipset-valve.txt";
+
+    /// <summary>Lists that ship inside the app and are restored from it when missing.</summary>
+    public static readonly string[] BuiltInIpsets = { DiscordIpsetFile, ValveIpsetFile };
+
     /// <param name="wfIface">Pins the WinDivert filter to one interface (used while a VPN adapter is up, so tunnel traffic is never diverted).</param>
     /// <param name="leaveAlone">Adds <see cref="LeaveAloneFile"/> as an IP exclude to every profile.</param>
+    /// <param name="discordTemplate">macos/Payload/discord-media.conf.in: profiles that reach Discord's media servers by IP, whatever the preset.
+    /// Appended after the strategy and before the game profiles, so the strategy's own profiles still win for hosts it knows.</param>
     public static List<string> Build(string template, string baseDir, string listsDir, string ipsetPath, char separator = '\\', string? gameFilterMode = null,
-        int? wfIface = null, bool leaveAlone = false)
+        int? wfIface = null, bool leaveAlone = false, string? discordTemplate = null)
     {
         var ports = GameFilterModes.Ports(gameFilterMode);
         var args = new List<string>
@@ -28,6 +39,11 @@ public static class EngineArguments
         if (wfIface is { } index) args.Add("--wf-iface=" + index + ".0");
         var profileStart = leaveAlone;
         foreach (var raw in template.Split('\n')) Append(args, raw, baseDir, listsDir, ipsetPath, separator, leaveAlone, ref profileStart);
+        if (!string.IsNullOrWhiteSpace(discordTemplate))
+        {
+            Append(args, "--new", baseDir, listsDir, ipsetPath, separator, leaveAlone, ref profileStart);
+            foreach (var raw in discordTemplate.Split('\n')) Append(args, raw, baseDir, listsDir, ipsetPath, separator, leaveAlone, ref profileStart);
+        }
         if (ports is { } game)
         {
             foreach (var raw in GameProfiles(game.Tcp, game.Udp)) Append(args, raw, baseDir, listsDir, ipsetPath, separator, leaveAlone, ref profileStart);
@@ -47,6 +63,7 @@ public static class EngineArguments
         yield return "--new";
         yield return "--filter-tcp=" + tcp;
         yield return "--ipset=\"@IPSET@\"";
+        yield return "--ipset-exclude=\"@LISTS@/" + DiscordIpsetFile + "\"";
         yield return "--ipset-exclude=\"@LISTS@/ipset-exclude.txt\"";
         yield return "--ipset-exclude=\"@LISTS@/ipset-exclude-user.txt\"";
         yield return "--dpi-desync=fake";
@@ -60,6 +77,7 @@ public static class EngineArguments
         yield return "--new";
         yield return "--filter-udp=" + udp;
         yield return "--ipset=\"@IPSET@\"";
+        yield return "--ipset-exclude=\"@LISTS@/" + DiscordIpsetFile + "\"";
         yield return "--ipset-exclude=\"@LISTS@/ipset-exclude.txt\"";
         yield return "--ipset-exclude=\"@LISTS@/ipset-exclude-user.txt\"";
         yield return "--dpi-desync=fake";
@@ -85,10 +103,11 @@ public static class EngineArguments
             profileStart = false;
         }
         args.Add(line);
-        // Always attach the user IP bypass list to the same profile that already has IP excludes.
+        // The user IP bypass list and the Valve exclude go to every profile that already has IP excludes.
         if (line.StartsWith("--ipset-exclude=", StringComparison.Ordinal) && line.EndsWith("ipset-exclude-user.txt", StringComparison.Ordinal))
         {
             args.Add("--ipset=" + TrimSeparators(listsDir) + separator + "ipset-all-user.txt");
+            args.Add("--ipset-exclude=" + TrimSeparators(listsDir) + separator + ValveIpsetFile);
         }
     }
 

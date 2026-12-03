@@ -74,7 +74,7 @@ internal static class Engine
         var snapshot = network ?? Tunnels.Capture();
         Tunnels.WriteLeaveAloneFile(snapshot.Endpoints);
         var args = EngineArguments.Build(template, Paths.Base, Paths.RuntimeLists, ipset, gameFilterMode: gameFilter,
-            wfIface: snapshot.Plan.PinnedIfIndex, leaveAlone: true);
+            wfIface: snapshot.Plan.PinnedIfIndex, leaveAlone: true, discordTemplate: Payload.ReadText("payload/discord-media.conf.in"));
         File.WriteAllLines(Paths.EngineArgs, args, new UTF8Encoding(false));
         State.Write(Paths.EnginePlanFile, snapshot.Plan.Signature);
         if (snapshot.Plan.TunnelIndexes.Count > 0)
@@ -149,6 +149,12 @@ internal static class Engine
         {
             var source = Path.Combine(Paths.UserLists, name);
             var info = new FileInfo(source);
+            if (!info.Exists && EngineArguments.BuiltInIpsets.Contains(name))
+            {
+                // an older install that has not got the file yet: the one shipped inside the app
+                File.WriteAllBytes(source, Payload.Read("payload/default-lists/" + name));
+                info.Refresh();
+            }
             if (!info.Exists || info.Attributes.HasFlag(FileAttributes.ReparsePoint))
             {
                 throw new InvalidOperationException("Список не найден: " + source);
