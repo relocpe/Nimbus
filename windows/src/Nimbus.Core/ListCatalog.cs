@@ -17,6 +17,8 @@ public static class ListCatalog
         "list-exclude.txt",
         "ipset-exclude.txt",
         "ipset-all.txt",
+        "ipset-discord.txt",
+        "ipset-valve.txt",
     };
 
     public static string Title(string name) => name switch
@@ -26,6 +28,8 @@ public static class ListCatalog
         "list-exclude.txt" or "list-exclude-user.txt" => "Исключения",
         "ipset-all.txt" or "ipset-all-user.txt" => "IP-набор",
         "ipset-exclude.txt" or "ipset-exclude-user.txt" => "IP исключения",
+        "ipset-discord.txt" => "IP Discord",
+        "ipset-valve.txt" => "IP Valve",
         _ => name,
     };
 

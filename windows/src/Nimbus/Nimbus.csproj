@@ -48,6 +48,7 @@
     <EmbeddedResource Include="$(PayloadDir)strategies.tsv" LogicalName="payload/strategies.tsv" />
     <EmbeddedResource Include="$(PayloadDir)ipset-none.txt" LogicalName="payload/ipset-none.txt" />
     <EmbeddedResource Include="$(PayloadDir)ipset-any.txt" LogicalName="payload/ipset-any.txt" />
+    <EmbeddedResource Include="$(PayloadDir)discord-media.conf.in" LogicalName="payload/discord-media.conf.in" />
     <EmbeddedResource Include="$(PayloadDir)strategies\*.conf.in" LogicalName="payload/strategies/%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(PayloadDir)bin\*.bin" LogicalName="payload/bin/%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\payload\ACTIVE_GAME_UDP.bin" LogicalName="payload/bin/ACTIVE_GAME_UDP.bin" />
