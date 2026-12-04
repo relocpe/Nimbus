@@ -7,8 +7,9 @@ end
 HEXDUMP_DLOG_MAX = HEXDUMP_DLOG_MAX or 32
 NOT3=bitnot(3)
 NOT7=bitnot(7)
--- xor pid,tid,sec,nsec
-math.randomseed(bitxor(getpid(),gettid(),clock_gettime()))
+-- xor pid,tid,sec,nsec. gettid is nil on macOS builds that predate pthread_threadid_np.
+local sec, nsec = clock_gettime()
+math.randomseed(bitxor(getpid() or 0, gettid() or 0, sec or 0, nsec or 0))
 
 -- basic desync function
 -- execute given lua code. "desync" is temporary set as global var to be accessible to the code

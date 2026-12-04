@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.8
+
+- Lua больше не падает, если `gettid()` пустой: сид случайных чисел берёт 0.
+- В стратегии ALT5 есть профиль Discord Media, как в остальных.
+
 ## 1.8.7
 
 - macOS: `utunws2` больше не падает на старте Lua (`gettid` был nil, `bitxor` в `zapret-lib.lua`).
