@@ -442,7 +442,7 @@ internal sealed class HudModel : INotifyPropertyChanged
     public bool FullTestEnabled => testing ? (testEnabled && !testIsSmart) : testEnabled;
     public double TestFraction => StrategyOrder.ProgressFraction(testProgress);
     public bool ShowTestBar => testing;
-    public string ApplyBestTitle => testRows.FirstOrDefault(r => r.IsBest) is { } row ? $"Применить {row.Name}" : "Применить лучшую";
+    public string ApplyBestTitle => "Применить лучшую";
     public bool ShowRestart => running;
     public bool CanRestart => !busy;
     public bool ShowUpdateRow => canInstallUpdate || updating;

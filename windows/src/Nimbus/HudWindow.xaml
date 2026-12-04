@@ -616,7 +616,7 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <!-- action button 130×36 (4 margin = 8 gap in the 2×2 grid): glyph 16 + 8 + label 13 Medium -->
+        <!-- bordered action (settings update row); leftover from the old 2×2 tiles -->
         <Style x:Key="Tile" TargetType="Button" BasedOn="{StaticResource Plain}">
             <Setter Property="Height" Value="36" />
             <Setter Property="Margin" Value="4" />
@@ -717,56 +717,66 @@
                 </Border>
 
                 <Grid x:Name="Pages">
-                    <!-- ===== Главная: r12 A «Сигнал», Windows 11 (r12/png/A-win-*-main-*.png) ===== -->
+                    <!-- ===== Главная: «Сигнал» — hero with the switch, two cards, overflow only ===== -->
                     <DockPanel x:Name="MainPage" Visibility="{Binding IsMain, Converter={StaticResource Vis}}">
-                        <!-- shared header (signal-spec §5): NIMBUS … проверено … ⋯ ⚙; it stays put while the rest scrolls -->
+                        <!-- header: NIMBUS … проверено … ⋯; it stays put while the rest scrolls -->
                         <DockPanel x:Name="MainHeader" DockPanel.Dock="Top" Height="24" Margin="16,16,16,12" LastChildFill="False">
                             <TextBlock DockPanel.Dock="Left" Text="NIMBUS" Style="{StaticResource Overline}" />
-                            <Button DockPanel.Dock="Right" Style="{StaticResource HeadIcon}" Click="Settings_Click" ToolTip="Настройки (Ctrl+,)">
-                                <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="16" />
-                            </Button>
                             <Button DockPanel.Dock="Right" Style="{StaticResource HeadIcon}" Click="More_Click" ToolTip="Ещё (Ctrl+E)">
                                 <TextBlock Text="&#xE712;" FontFamily="{StaticResource IconFont}" FontSize="16" />
                             </Button>
                             <TextBlock DockPanel.Dock="Right" Text="{Binding SinceText}" Style="{StaticResource Caption}" Foreground="{DynamicResource T3Brush}"
                                        MaxWidth="150" Margin="0,0,4,0" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular" />
                         </DockPanel>
+                        <Button DockPanel.Dock="Top" Style="{StaticResource Plain}" Height="36" Margin="16,0,16,12"
+                                Click="InstallUpdate_Click" IsEnabled="{Binding UpdateRowEnabled}"
+                                Visibility="{Binding ShowUpdateRow, Converter={StaticResource Vis}}"
+                                ToolTip="Установить обновление">
+                            <Border Background="{DynamicResource CardBrush}" CornerRadius="8" Padding="14,0" Height="36">
+                                <DockPanel>
+                                    <local:ArcSpinner DockPanel.Dock="Right" Visibility="{Binding Updating, Converter={StaticResource Vis}}" />
+                                    <Border DockPanel.Dock="Right" Style="{StaticResource TagAccent}" Margin="8,0,0,0"
+                                            Visibility="{Binding Updating, Converter={StaticResource NotVis}}">
+                                        <TextBlock Text="Установить" />
+                                    </Border>
+                                    <TextBlock Text="{Binding UpdateRowTitle}" Style="{StaticResource Label}" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                            </Border>
+                        </Button>
                         <ScrollViewer Style="{StaticResource PageScroll}">
                         <StackPanel x:Name="MainRows" Width="268" Margin="16,0,16,16">
-                            <!-- hero: mark 36×42, 12 gap, title one line, subtitle up to two -->
+                            <!-- mark + title on the full column; switch on the status row so titles never clip -->
                             <DockPanel MinHeight="44">
                                 <local:DotMarkView DockPanel.Dock="Left" State="{Binding Phase}" Margin="0,0,12,0" VerticalAlignment="Center" />
                                 <StackPanel VerticalAlignment="Center">
                                     <local:SwapText Text="{Binding HeroTitle}" Height="26" ToolTip="{Binding HeroTitle}"
                                                     TextElement.FontFamily="{StaticResource DisplayFont}" TextElement.FontSize="20" TextElement.FontWeight="SemiBold" />
-                                    <local:SwapText Wrap="True" Text="{Binding HeroSubtitle}" MaxHeight="36" ToolTip="{Binding HeroSubtitle}"
-                                                    TextOptions.TextFormattingMode="Display"
-                                                    TextElement.FontSize="13" TextElement.Foreground="{DynamicResource T2Brush}" />
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding SwitchOn}" IsEnabled="{Binding NotBusy}"
+                                                Click="ToggleService_Click" ToolTip="Включить / выключить (Ctrl+Enter)" Margin="8,0,0,0"
+                                                AutomationProperties.Name="Обход" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <local:SwapText Wrap="True" Text="{Binding HeroSubtitle}" MaxHeight="36" ToolTip="{Binding HeroSubtitle}"
+                                                            TextOptions.TextFormattingMode="Display"
+                                                            TextElement.FontSize="13" TextElement.Foreground="{DynamicResource T2Brush}" />
+                                            <TextBlock Text="{Binding ToggleDetail}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+                                                        <Setter Property="Foreground" Value="{DynamicResource T2Brush}" />
+                                                        <Style.Triggers>
+                                                            <Trigger Property="Text" Value="">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </Trigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </DockPanel>
                                 </StackPanel>
                             </DockPanel>
-                            <!-- toggle card 56: «Обход» + uptime, the switch alone on the right -->
-                            <Border Style="{StaticResource WCard}" Height="56" Margin="0,16,0,0" Padding="14,0">
-                                <DockPanel>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding SwitchOn}" IsEnabled="{Binding NotBusy}" Click="ToggleService_Click" ToolTip="Включить / выключить (Ctrl+Enter)" />
-                                    <StackPanel VerticalAlignment="Center" MinWidth="120" Margin="0,0,8,0">
-                                        <TextBlock Text="Обход" Style="{StaticResource Title}" />
-                                        <TextBlock Text="{Binding ToggleDetail}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
-                                                    <Setter Property="Foreground" Value="{DynamicResource T2Brush}" />
-                                                    <Style.Triggers>
-                                                        <Trigger Property="Text" Value="">
-                                                            <Setter Property="Visibility" Value="Collapsed" />
-                                                        </Trigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                    </StackPanel>
-                                </DockPanel>
-                            </Border>
                             <!-- services: one card, two 40 rows, a solid divider inset 26 -->
-                            <Border Style="{StaticResource WCard}" Margin="0,8,0,0">
+                            <Border Style="{StaticResource WCard}" Margin="0,14,0,0">
                                 <StackPanel>
                                     <DockPanel Height="40" Margin="14,0">
                                         <local:StateShape DockPanel.Dock="Left" Kind="{Binding DiscordShape}" Width="16" Height="16" Margin="0,0,10,0" />
@@ -798,21 +808,6 @@
                                 <Button Style="{StaticResource PickBtn}" Content="{Binding AutoTitle}" Click="FindAndApply_Click" IsEnabled="{Binding FindEnabled}"
                                         HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,14,0" ToolTip="Подобрать стратегию (Ctrl+F)" />
                             </Grid>
-                            <!-- actions: 2×2, 130×36, 8 gap; the same on both platforms -->
-                            <UniformGrid Columns="2" Rows="2" Margin="-4,8,-4,-4">
-                                <Button Style="{StaticResource Tile}" Click="TestStrategies_Click" IsEnabled="{Binding FullTestEnabled}" ToolTip="Тест стратегий (Ctrl+T)">
-                                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xEC4A;" Style="{StaticResource TileGlyph}" /><TextBlock Text="Тест" Style="{StaticResource Label}" /></StackPanel>
-                                </Button>
-                                <Button Style="{StaticResource Tile}" Click="Lists_Click" ToolTip="Какие сайты идут через обход (Ctrl+L)">
-                                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8FD;" Style="{StaticResource TileGlyph}" /><TextBlock Text="Списки" Style="{StaticResource Label}" /></StackPanel>
-                                </Button>
-                                <Button Style="{StaticResource Tile}" Click="Diagnostics_Click" ToolTip="Проверить сеть и службы (Ctrl+D)">
-                                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D9;" Style="{StaticResource TileGlyph}" /><TextBlock Text="Диагностика" Style="{StaticResource Label}" /></StackPanel>
-                                </Button>
-                                <Button Style="{StaticResource Tile}" Click="UpdateLists_Click" IsEnabled="{Binding CanUpdateLists}" ToolTip="Обновить списки (Ctrl+U)">
-                                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72C;" Style="{StaticResource TileGlyph}" /><TextBlock Text="Обновить" Style="{StaticResource Label}" /></StackPanel>
-                                </Button>
-                            </UniformGrid>
                         </StackPanel>
                         </ScrollViewer>
                     </DockPanel>
@@ -912,12 +907,6 @@
                             </Border>
 
                             <DockPanel Style="{StaticResource Section}" Tag="actions"><TextBlock Style="{StaticResource SectionText}" Text="Действия" /></DockPanel>
-                            <Button ToolTip="Ctrl+F" Style="{StaticResource Row}" Tag="sel" Click="FindAndApply_Click" IsEnabled="{Binding FindEnabled}" local:Search.Keywords="найти применить подобрать стратегию">
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE945;" />
-                                    <TextBlock Text="{Binding FindTitle}" VerticalAlignment="Center" />
-                                </DockPanel>
-                            </Button>
                             <Button ToolTip="Ctrl+T" Style="{StaticResource Row}" Click="TestStrategies_Click" IsEnabled="{Binding FullTestEnabled}" local:Search.Keywords="тест всех стратегий повторить">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE9D9;" />

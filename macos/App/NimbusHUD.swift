@@ -139,7 +139,7 @@ final class HUDModel: ObservableObject {
     @Published var testIsSmart = false
     @Published var switchIntent: Bool?
     /// True after «Авто» or a test result picked the strategy. A manual choice clears it.
-    /// Where Esc returns from Settings: the gear opens it from the main page, the row from «Ещё».
+    /// Settings open from «Ещё»; Esc returns to that page.
     var settingsReturn: HUDPage = .main
     @Published var paletteOpen = false
     @Published var paletteQuery = ""
@@ -1229,9 +1229,8 @@ struct MainPage: View {
             ScrollView(.vertical) {
                 VStack(spacing: 0) {
                     hero.reveal(1)
-                    toggle.padding(.top, 16).reveal(2)
-                    services.padding(.top, 8).reveal(3)
-                    strategy.padding(.top, 8).reveal(4)
+                    services.padding(.top, 14).reveal(2)
+                    strategy.padding(.top, 8).reveal(3)
                 }
                 .frame(width: NB.column)
                 .padding(.horizontal, NB.padding)
@@ -1262,54 +1261,53 @@ struct MainPage: View {
 
     private var heroKey: String { model.heroTitle + "|" + model.heroSubtitle }
 
+    /// Mark + title on the full 220 pt column; switch sits on the status row so titles never clip.
     private var hero: some View {
         HStack(alignment: .center, spacing: 12) {
             DotMarkView(state: model.phase, openEpoch: model.openEpoch)
-            ZStack(alignment: .leading) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(model.heroTitle)
-                        .font(NB.display)
-                        .foregroundStyle(NB.t1)
-                        .lineLimit(1)
-                        .frame(height: 26, alignment: .leading)
-                        .help(model.heroTitle)
-                    Text(model.heroSubtitle)
-                        .font(NB.body)
-                        .foregroundStyle(NB.t2)
-                        .lineLimit(2)
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .help(model.heroSubtitle)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(model.heroTitle)
+                    .font(NB.display)
+                    .foregroundStyle(NB.t1)
+                    .lineLimit(1)
+                    .frame(height: 26, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .help(model.heroTitle)
+                    .id("t" + model.heroTitle)
+                    .transition(.textSwap)
+                HStack(alignment: .center, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(model.heroSubtitle)
+                            .font(NB.body)
+                            .foregroundStyle(NB.t2)
+                            .lineLimit(2)
+                            .lineSpacing(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .help(model.heroSubtitle)
+                            .id("s" + model.heroSubtitle)
+                            .transition(.textSwap)
+                        heroMeta
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    NimbusSwitch(isOn: model.switchOn, enabled: !model.busy, action: model.performToggle)
+                        .help(model.running ? "Выключить (⌘↩)" : "Включить (⌘↩)")
+                        .accessibilityLabel("Обход")
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .id(heroKey)
-                .transition(.textSwap)
             }
             .animation(Motion.snappy, value: heroKey)
         }
         .frame(minHeight: 44)
-        .accessibilityElement(children: .combine)
     }
 
-    private var toggle: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Обход").font(NB.title).foregroundStyle(NB.t1).lineLimit(1).frame(height: 20)
-                if model.running {
-                    RunningText(started: model.engineStarted)
-                } else if model.phase == .checking {
-                    Text("Запускается…").font(NB.caption).foregroundStyle(NB.t2).lineLimit(1)
-                }
-            }
-            .frame(minWidth: 120, alignment: .leading)
-            Spacer(minLength: 0)
-            KeyHint(text: "⌘↩")
-            NimbusSwitch(isOn: model.switchOn, enabled: !model.busy, action: model.performToggle)
-                .help(model.running ? "Выключить (⌘↩)" : "Включить (⌘↩)")
+    @ViewBuilder private var heroMeta: some View {
+        if model.running {
+            RunningText(started: model.engineStarted)
+        } else if model.phase == .checking && !model.running {
+            Text("Запускается…")
+                .font(NB.caption)
+                .foregroundStyle(NB.t2)
+                .lineLimit(1)
         }
-        .padding(.horizontal, NB.cardPadding)
-        .frame(height: 56)
-        .background(NB.card, in: RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous))
     }
 
     private var services: some View {
@@ -1325,13 +1323,19 @@ struct MainPage: View {
 
     private var strategy: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 4) {
-                Text("Стратегия").font(NB.caption).foregroundStyle(NB.t2)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(NB.t2)
-                    .frame(width: 12, height: 12)
-                Spacer(minLength: 8)
+            HStack(spacing: 8) {
+                HStack(spacing: 4) {
+                    Text("Стратегия").font(NB.caption).foregroundStyle(NB.t2)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(NB.t2)
+                        .frame(width: 12, height: 12)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+                .overlay { StrategyMenu(model: model).help("Выбрать стратегию") }
+                PickButton(title: model.autoTitle, hint: "⌘F", accent: model.phase == .problem, enabled: model.findEnabled, action: model.findAndApply)
+                    .help("Подобрать стратегию (⌘F)")
             }
             .frame(height: 28)
             Text(model.strategyName)
@@ -1339,23 +1343,17 @@ struct MainPage: View {
                 .foregroundStyle(NB.t1)
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .frame(maxWidth: 240, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(height: 20)
                 .help(model.strategyName)
+                .contentShape(Rectangle())
+                .overlay { StrategyMenu(model: model).help("Выбрать стратегию") }
         }
         .padding(.vertical, 12)
         .padding(.horizontal, NB.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(NB.card, in: RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous))
-        // the whole card except the button opens the strategy menu
-        .overlay { StrategyMenu(model: model).help("Выбрать стратегию") }
-        .overlay(alignment: .topTrailing) {
-            PickButton(title: model.autoTitle, hint: "⌘F", accent: model.phase == .problem, enabled: model.findEnabled, action: model.findAndApply)
-                .help("Подобрать стратегию (⌘F)")
-                .padding(.top, 12)
-                .padding(.trailing, NB.cardPadding)
-        }
     }
 }
 
@@ -1426,43 +1424,6 @@ struct ServiceRow: View {
         case .off: Text(value).font(NB.body).foregroundStyle(NB.t3)
         case .checking, .unknown: Text(value).font(NB.body).foregroundStyle(NB.t2)
         }
-    }
-}
-
-/// Action button, 130×36: 16 pt icon, 8 gap, 13/500 label; card fill, radius 8.
-struct ActionTile: View {
-    let icon: String
-    let title: String
-    var help = ""
-    var busy = false
-    var enabled = true
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Group {
-                    if busy {
-                        ArcSpinner()
-                    } else {
-                        Image(systemName: icon).font(.system(size: 14, weight: .regular))
-                    }
-                }
-                .frame(width: 16, height: 16)
-                Text(title).font(NB.label).lineLimit(1).fixedSize()
-            }
-            .foregroundStyle(NB.t1)
-            .padding(.horizontal, 10)
-            .frame(width: 130, height: 36)
-            .background(hovering ? NB.hover : NB.card, in: RoundedRectangle(cornerRadius: NB.controlRadius, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: NB.controlRadius, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .disabled(!enabled)
-        .opacity(enabled || busy ? 1 : 0.45)
-        .help(help)
     }
 }
 

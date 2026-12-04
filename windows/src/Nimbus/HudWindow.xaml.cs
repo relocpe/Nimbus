@@ -143,9 +143,12 @@ internal partial class HudWindow : Window
                 break;
             case nameof(HudModel.Testing):
             case nameof(HudModel.Running):
+                ApplyMoreFilter();
+                break;
             case nameof(HudModel.CanInstallUpdate):
             case nameof(HudModel.Updating):
                 ApplyMoreFilter();
+                Refit();
                 break;
         }
     }
@@ -272,7 +275,8 @@ internal partial class HudWindow : Window
         if (model.Page != HudPage.Main) return PageHeight;
         MainRows.Measure(new Size(Root.Width > 0 ? Root.Width : 300, double.PositiveInfinity));
         var banner = NoticeBanner.IsVisible ? NoticeBanner.ActualHeight : 0;
-        return Math.Min(MaxPanelHeight, MainHeaderBlock + MainRows.DesiredSize.Height + banner);
+        var update = model.ShowUpdateRow ? 36 + 12 : 0;
+        return Math.Min(MaxPanelHeight, MainHeaderBlock + MainRows.DesiredSize.Height + banner + update);
     }
 
     private void FitHeight()
