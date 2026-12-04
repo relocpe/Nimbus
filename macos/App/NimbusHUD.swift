@@ -1179,8 +1179,32 @@ struct MainPage: View {
             header
                 .padding(.horizontal, NB.padding)
                 .padding(.top, NB.padding)
-                .padding(.bottom, 12)
+                .padding(.bottom, model.canInstallUpdate || model.updating ? 8 : 12)
                 .reveal(0)
+            if model.canInstallUpdate || model.updating {
+                Button(action: model.installUpdate) {
+                    HStack(spacing: 8) {
+                        Text(model.updating ? "Установка обновления…" : model.versionTitle)
+                            .font(NB.label)
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                        if model.updating {
+                            ArcSpinner()
+                        } else {
+                            Tag(text: "новое", accent: true)
+                        }
+                    }
+                    .foregroundStyle(NB.t1)
+                    .padding(.horizontal, NB.cardPadding)
+                    .frame(height: 36)
+                    .frame(maxWidth: .infinity)
+                    .background(NB.card, in: RoundedRectangle(cornerRadius: NB.controlRadius, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .disabled(!model.canInstallUpdate || model.updating)
+                .padding(.horizontal, NB.padding)
+                .padding(.bottom, 12)
+            }
             ScrollView(.vertical) {
                 VStack(spacing: 0) {
                     hero.reveal(1)

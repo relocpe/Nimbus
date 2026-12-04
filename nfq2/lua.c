@@ -21,6 +21,10 @@
 
 #include <sys/syscall.h>
 
+#elif defined(__APPLE__)
+
+#include <pthread.h>
+
 #elif defined(__CYGWIN__)
 
 #include <processthreadsapi.h>
@@ -796,8 +800,15 @@ static int luacall_gettid(lua_State *L)
 	lua_pushinteger(L, syscall(SYS_gettid));
 #elif defined(__CYGWIN__)
 	lua_pushinteger(L, GetCurrentThreadId());
+#elif defined(__APPLE__)
+	{
+		uint64_t tid = 0;
+		if (pthread_threadid_np(NULL, &tid))
+			lua_pushinteger(L, getpid());
+		else
+			lua_pushinteger(L, (lua_Integer)tid);
+	}
 #else
-	// unsupported OS ?
 	lua_pushnil(L);
 #endif
 	return 1;

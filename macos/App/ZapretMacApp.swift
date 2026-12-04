@@ -1009,7 +1009,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 alert.runModal()
                 return
             }
-            let compact = message.split(whereSeparator: \.isNewline).prefix(6).joined(separator: "\n")
+            let lines = message.split(whereSeparator: \.isNewline)
+            let compact = lines.suffix(8).joined(separator: "\n")
             self.showNotice(compact, error: true)
             if let button = self.statusItem.button, !self.hud.isVisible {
                 self.hud.show(relativeTo: button)
