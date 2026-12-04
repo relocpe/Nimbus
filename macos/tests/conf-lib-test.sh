@@ -55,6 +55,12 @@ done
 OUT=$(conf_assemble "$BASE" "$LISTS" "$IPSET" "$PAYLOAD/strategies/general-simple-fake.conf.in" disabled)
 check 'YouTube WS can be disabled' "$(printf '%s\n' "$OUT" | grep -c 'GooglevideoWS')" 0
 
+IPSET_NONE="$BASE/ipset-none.txt"
+OUT_NONE=$(conf_assemble "$BASE" "$LISTS" "$IPSET_NONE" "$PAYLOAD/strategies/general-simple-fake.conf.in" ws-disorder)
+check 'ipset-none: unquoted --ipset paths with spaces' "$(printf '%s\n' "$OUT_NONE" | grep -cE '^--ipset=/[^"]*[[:space:]]')" 0
+N_IPSET=$(printf '%s\n' "$OUT_NONE" | grep -c '^--ipset=')
+check 'ipset-none: every --ipset path is quoted' "$(printf '%s\n' "$OUT_NONE" | grep -cE '^--ipset="')" "$N_IPSET"
+
 LIST="$PAYLOAD/default-lists/ipset-discord.txt"
 check 'Discord list is not tiny' "$([ "$(grep -c . "$LIST")" -ge 20 ] && echo yes || echo no)" yes
 VALVE="$PAYLOAD/default-lists/ipset-valve.txt"

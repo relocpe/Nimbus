@@ -16,7 +16,7 @@ conf_assemble() {
         -e "s|@IPSET@|$IPSET|g" \
         -e "s|@GAME_FILTER_TCP@|12|g" \
         -e "s|@GAME_FILTER_UDP@|12|g" \
-        -e "s|\"$LISTS/ipset-all.txt\"|$IPSET|g" \
+        -e "s|\"$LISTS/ipset-all.txt\"|\"$IPSET\"|g" \
         -e "s|$LISTS/ipset-all.txt|$IPSET|g" \
         "$TEMPLATE" | /usr/bin/awk -v ytws="$YTWS" -v lists="$LISTS" '
 function ytws_profile() {
