@@ -39,8 +39,12 @@ for FILE in "$PAYLOAD"/strategies/*.conf.in; do
     check "$NAME: no unfilled placeholders" "$(printf '%s\n' "$OUT" | grep -v 'lua-init=@' | grep -cE '@BASE@|@LISTS@|@LUA@|@IPSET@|@YOUTUBE')" 0
     check "$NAME: every profile line is an option" "$(printf '%s\n' "$OUT" | grep -v '^[[:space:]]*$' | grep -vc '^--')" 0
     LUA_N=$(printf '%s\n' "$OUT" | grep -c 'lua-init')
-  [ "$LUA_N" -ge 3 ]; ok "$NAME: lua init is present ($LUA_N)" $?
-    printf '%s\n' "$OUT" | grep -qi 'discord'; ok "$NAME: Discord profile in template" $?
+    LUA_RC=1
+    [ "$LUA_N" -ge 3 ] && LUA_RC=0
+    ok "$NAME: lua init is present ($LUA_N)" "$LUA_RC"
+    DISC_RC=1
+    printf '%s\n' "$OUT" | grep -qi 'discord' && DISC_RC=0
+    ok "$NAME: Discord profile in template" "$DISC_RC"
     check "$NAME: Googlevideo WS profile injected" "$(printf '%s\n' "$OUT" | grep -c 'GooglevideoWS')" 1
 
     EXCL=$(printf '%s\n' "$OUT" | grep -c 'ipset-exclude-user\.txt')
@@ -64,7 +68,9 @@ check 'ipset-none: every --ipset path is quoted' "$(printf '%s\n' "$OUT_NONE" | 
 LIST="$PAYLOAD/default-lists/ipset-discord.txt"
 check 'Discord list is not tiny' "$([ "$(grep -c . "$LIST")" -ge 20 ] && echo yes || echo no)" yes
 VALVE="$PAYLOAD/default-lists/ipset-valve.txt"
-grep -q '^155\.133\.' "$VALVE"; ok 'Valve list has the 155.133.x server ranges' $?
+VALVE_RC=1
+grep -q '^155\.133\.' "$VALVE" && VALVE_RC=0
+ok 'Valve list has the 155.133.x server ranges' "$VALVE_RC"
 
 printf '%s passed, %s failed\n' "$PASSED" "$FAILED"
 [ "$FAILED" -eq 0 ]
