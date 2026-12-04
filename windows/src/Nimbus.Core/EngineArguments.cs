@@ -83,27 +83,44 @@ public static class EngineArguments
         line = line.TrimEnd('^').Trim();
         if (line.Length == 0) yield break;
 
-        var parts = new List<string>();
         var i = 0;
+        var found = false;
         while (i < line.Length)
         {
             while (i < line.Length && char.IsWhiteSpace(line[i])) i++;
             if (i >= line.Length) break;
-            if (line.AsSpan(i).StartsWith("--"))
+            if (!line.AsSpan(i).StartsWith("--")) { i++; continue; }
+
+            var start = i;
+            i += 2;
+            while (i < line.Length && line[i] != '=') i++;
+            if (i >= line.Length || line[i] != '=')
             {
-                var start = i;
-                i += 2;
                 while (i < line.Length && line[i] != ' ') i++;
-                parts.Add(line[start..i]);
+                yield return line[start..i];
+                found = true;
                 continue;
             }
             i++;
+            if (i < line.Length && line[i] == '"')
+            {
+                i++;
+                while (i < line.Length)
+                {
+                    if (line[i] == '\\' && i + 1 < line.Length) { i += 2; continue; }
+                    if (line[i] == '"') { i++; break; }
+                    i++;
+                }
+            }
+            else
+            {
+                while (i < line.Length && !char.IsWhiteSpace(line[i])) i++;
+            }
+            yield return line[start..i];
+            found = true;
         }
-        if (parts.Count == 0)
+        if (!found)
             yield return line;
-        else
-            foreach (var p in parts)
-                yield return p;
     }
 
     private static void Append(List<string> args, string raw, string baseDir, string listsDir, string luaDir, string ipsetPath, char separator,
@@ -161,12 +178,15 @@ public static class EngineArguments
         {
             var key = line[..eq];
             var value = line[(eq + 1)..];
-            if (value.Length >= 2 && value.StartsWith("@\"") && value.EndsWith("\""))
+            var atFile = value.Length >= 2 && value.StartsWith("@\"") && value.EndsWith("\"");
+            if (atFile)
                 value = value[2..^1];
             else if (value.Length >= 2 && value[0] == '"' && value[^1] == '"')
                 value = value[1..^1];
             if (hasPath)
                 value = value.Replace('/', separator).Replace('\\', separator);
+            if (atFile)
+                value = "@" + value;
             line = key + "=" + value;
         }
         return line;

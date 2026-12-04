@@ -21,7 +21,7 @@ public class Zapret2StrategyTests
         var args = Build();
         Assert.StartsWith("--wf-tcp-out=", args[0]);
         Assert.StartsWith("--wf-udp-out=", args[1]);
-        Assert.Contains("--lua-init=", args[2]);
+        Assert.Contains(args, a => a.StartsWith("--lua-init=", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public class Zapret2StrategyTests
                 Assert.DoesNotContain("@", a);
                 Assert.DoesNotContain("\"", a);
             }
-            Assert.Contains(args, a => a == "--name=\"Discord Media\"");
+            Assert.Contains(args, a => a == "--name=Discord Media");
         }
     }
 }

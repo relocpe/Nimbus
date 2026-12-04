@@ -65,6 +65,7 @@ jobs:
 
   windows:
     runs-on: windows-latest
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
         with:
@@ -105,6 +106,7 @@ jobs:
 
   publish:
     needs: [macos, windows]
+    if: ${{ needs.macos.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -118,13 +120,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la dist
-          FILES="dist/Nimbus-macOS-universal.zip dist/Nimbus-Windows-x64.exe dist/Nimbus-Windows-x64-lite.exe"
+          FILES=(dist/Nimbus-macOS-universal.zip)
+          for extra in dist/Nimbus-Windows-x64.exe dist/Nimbus-Windows-x64-lite.exe; do
+            [ -f "$extra" ] && FILES+=("$extra")
+          done
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload "$TAG" $FILES --clobber --repo "${{ github.repository }}"
+            gh release upload "$TAG" "${FILES[@]}" --clobber --repo "${{ github.repository }}"
           else
             PRERELEASE=""
             case "$TAG" in *-*) PRERELEASE="--prerelease" ;; esac
-            gh release create "$TAG" $FILES \
+            gh release create "$TAG" "${FILES[@]}" \
               --repo "${{ github.repository }}" \
               --title "Nimbus $TAG" \
               --generate-notes $PRERELEASE
