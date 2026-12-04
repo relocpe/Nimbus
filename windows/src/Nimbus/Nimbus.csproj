@@ -15,7 +15,7 @@
     <ApplicationIcon>Assets\nimbus.ico</ApplicationIcon>
     <!-- Keep in sync with macos/Info.plist NimbusVersion and the release tag without "v" (CI checks this).
          FileVersion drops the "-beta.1" part, ProductVersion keeps it. -->
-    <Version>1.8.8</Version>
+    <Version>1.8.9</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Nimbus</Product>
     <Company>Nimbus</Company>
@@ -51,7 +51,6 @@
     <EmbeddedResource Include="$(PayloadDir)strategies\*.conf.in" LogicalName="payload/strategies/%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(PayloadDir)bin\**\*" LogicalName="payload/bin/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(PayloadDir)lua\*.lua" LogicalName="payload/lua/%(Filename)%(Extension)" />
-    <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\payload\ACTIVE_GAME_UDP.bin" LogicalName="payload/bin/ACTIVE_GAME_UDP.bin" />
     <EmbeddedResource Include="$(PayloadDir)default-lists\*.txt" LogicalName="payload/default-lists/%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(EngineDir)*.exe;$(EngineDir)*.dll;$(EngineDir)*.sys" LogicalName="engine/%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(EngineDir)VERSION" LogicalName="engine/VERSION" Condition="Exists('$(EngineDir)VERSION')" />
