@@ -18,16 +18,63 @@ env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
 
 jobs:
+  utunws2:
+    strategy:
+      matrix:
+        include:
+          - runner: macos-15
+            target: arch-arm64
+            artifact: utunws2a
+          - runner: macos-15-intel
+            target: arch-x86_64
+            artifact: utunws2x
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Install LuaJIT
+        run: brew install luajit
+
+      - name: Build utunws2 slice
+        run: |
+          SDK=$(xcrun --sdk macosx --show-sdk-path)
+          make -C nfq2 -f Makefile.mac clean "${{ matrix.target }}" \
+            CC="$(xcrun -f clang)" SDKROOT="$SDK" LUA_PREFIX="$(brew --prefix luajit)"
+          test -f "nfq2/${{ matrix.artifact }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: nfq2/${{ matrix.artifact }}
+          if-no-files-found: error
+
   macos:
+    needs: [utunws2]
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.TAG }}
 
-      - name: Install LuaJIT for universal utunws2
-        run: bash ./macos/Payload/ci-install-luajit-universal.sh
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: utunws2*
+          path: nfq2
+          merge-multiple: true
+
+      - name: Lipo universal utunws2
+        run: |
+          test -f nfq2/utunws2a && test -f nfq2/utunws2x
+          lipo -create nfq2/utunws2a nfq2/utunws2x -output nfq2/utunws2
+          chmod +x nfq2/utunws2
+          lipo nfq2/utunws2 -verify_arch x86_64
+          lipo nfq2/utunws2 -verify_arch arm64
+
       - name: Build
+        env:
+          NIMBUS_PREBUILT_UTUNWS2: "1"
         run: bash ./macos/build.sh
 
       - name: Check archive

@@ -48,15 +48,14 @@ jobs:
           sudo pfctl -a com.apple/nimbus-ci -sr
           test "$(sudo pfctl -a com.apple/nimbus-ci -sr | wc -l | tr -d ' ')" -ge 7
           sudo pfctl -a com.apple/nimbus-ci -F all
-      - name: Install LuaJIT for universal utunws2
-        run: bash ./macos/Payload/ci-install-luajit-universal.sh
+      - name: Install LuaJIT for utunws2
+        run: brew install luajit
       - name: Build
         run: bash ./macos/build.sh
       - name: Verify architectures
         run: |
           lipo -archs build/macos/Nimbus.app/Contents/MacOS/Nimbus
-          lipo build/macos/Nimbus.app/Contents/Resources/Payload/bin/utunws2 -verify_arch x86_64
-          lipo build/macos/Nimbus.app/Contents/Resources/Payload/bin/utunws2 -verify_arch arm64
+          lipo -archs build/macos/Nimbus.app/Contents/Resources/Payload/bin/utunws2
           APP_RES=build/macos/Nimbus.app/Contents/Resources
           test "$(ls macos/Resources/nimbus-menubar-*.png | wc -l | tr -d ' ')" -eq 32
           test "$(ls "$APP_RES"/nimbus-menubar-*.png | wc -l | tr -d ' ')" -eq 32

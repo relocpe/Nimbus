@@ -9,5 +9,7 @@
 /nfq2/utunws2
 /nfq2/utunws2a
 /nfq2/utunws2x
+/nfq2/ci-luajit-x86
+/nfq2/.x86-luajit-prefix
 /.local/
 obj/

@@ -16,10 +16,14 @@ SWIFT_FLAGS="-O -parse-as-library -sdk $SDK -framework AppKit -framework SwiftUI
 
 /bin/rm -rf "$BUILD"
 /bin/mkdir -p "$MACOS" "$RESOURCES" "$DIST"
-/usr/bin/make -C "$ROOT/nfq2" -f Makefile.mac clean mac CC="$CLANG" SDKROOT="$SDK" 2>/dev/null || {
-    echo "nfq2 build failed (need: brew install luajit)" >&2
-    exit 1
-}
+if [ -n "${NIMBUS_PREBUILT_UTUNWS2:-}" ]; then
+    test -x "$ROOT/nfq2/utunws2" || { echo "prebuilt utunws2 missing" >&2; exit 1; }
+else
+    /usr/bin/make -C "$ROOT/nfq2" -f Makefile.mac clean mac CC="$CLANG" SDKROOT="$SDK" 2>/dev/null || {
+        echo "nfq2 build failed (need: brew install luajit)" >&2
+        exit 1
+    }
+fi
 # shellcheck disable=SC2086
 "$SWIFTC" $SWIFT_FLAGS -target x86_64-apple-macos14.0 $SWIFT_SOURCES -o "$BUILD/Nimbus-x86_64"
 # shellcheck disable=SC2086

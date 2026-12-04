@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.3
+
+- macOS: CI собирает `utunws2` отдельно на arm64 и x86_64 и склеивает lipo (исправление релиза 1.8.2).
+
 ## 1.8.2
 
 - macOS: `utunws2` в релизе снова universal (arm64 + x86_64) — на Apple Silicon движок больше не падает с «Bad CPU type».
