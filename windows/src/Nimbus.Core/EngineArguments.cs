@@ -24,10 +24,12 @@ public static class EngineArguments
         var lua = TrimSeparators(luaDir);
         var basePath = TrimSeparators(baseDir);
 
+        var tcpOut = game == null ? WinDivertTcp : WinDivertTcp + "," + gameTcp;
+        var udpOut = game == null ? WinDivertUdp : WinDivertUdp + "," + gameUdp;
         var args = new List<string>
         {
-            "--wf-tcp-out=" + WinDivertTcp + "," + gameTcp,
-            "--wf-udp-out=" + WinDivertUdp + "," + gameUdp,
+            "--wf-tcp-out=" + tcpOut,
+            "--wf-udp-out=" + udpOut,
         };
         foreach (var flag in YoutubeWsModes.EngineFlags(youtubeWsMode))
             args.Add(TranslateFlag(flag, basePath, lists, lua, ipsetPath, separator));

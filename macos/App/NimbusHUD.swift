@@ -285,6 +285,21 @@ final class HUDModel: ObservableObject {
         }
     }
 
+    /// Opens «Ещё» and starts the strategy test only after the page push has finished.
+    func openMoreThenTest() {
+        guard fullTestEnabled || testing else { return }
+        if page == .more {
+            testStrategies()
+            return
+        }
+        withAnimation(Motion.smooth) { page = .more }
+        let start = testStrategies
+        let delay = Motion.reduce ? 0.14 : 0.34
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            start()
+        }
+    }
+
     func goBack() {
         switch page {
         case .editor: page = .lists
@@ -307,14 +322,13 @@ final class HUDModel: ObservableObject {
         var items: [PaletteItem] = [
             PaletteItem(id: "toggle", group: "Nimbus", icon: "power", title: running ? "Выключить обход" : "Включить обход", keys: ["⌘", "⏎"], enabled: !busy) { [weak self] in self?.performToggle() },
             PaletteItem(id: "find", group: "Nimbus", icon: "bolt", title: testing && testIsSmart ? findTitle : "Подобрать стратегию", keys: ["⌘", "F"], enabled: findEnabled) { [weak self] in self?.findAndApply() },
-            PaletteItem(id: "test", group: "Nimbus", icon: "flask", title: testing && !testIsSmart ? testTitle : "Тест всех стратегий", keys: ["⌘", "T"], enabled: fullTestEnabled) { [weak self] in
-                self?.page = .more
-                self?.testStrategies()
+            PaletteItem(id: "test", group: "Nimbus", icon: "flask", title: testing && !testIsSmart ? testTitle : "Тест стратегий", keys: ["⌘", "T"], enabled: fullTestEnabled) { [weak self] in
+                self?.openMoreThenTest()
             },
             PaletteItem(id: "lists-update", group: "Nimbus", icon: "arrow.triangle.2.circlepath", title: updatingLists ? "Обновление списков…" : "Обновить списки", keys: ["⌘", "U"], enabled: canUpdateLists) { [weak self] in self?.updateLists() },
         ]
         if running {
-            items.append(PaletteItem(id: "restart", group: "Nimbus", icon: "arrow.clockwise", title: "Перезапустить движок", keys: ["⌘", "R"], enabled: !busy) { [weak self] in self?.restartService() })
+            items.append(PaletteItem(id: "restart", group: "Nimbus", icon: "arrow.clockwise", title: "Перезапустить", keys: ["⌘", "R"], enabled: !busy) { [weak self] in self?.restartService() })
         }
         items += [
             PaletteItem(id: "go-more", group: "Перейти", icon: "ellipsis", title: "Ещё", keys: ["⌘", "E"]) { [weak self] in self?.page = .more },
@@ -422,10 +436,7 @@ final class HUDModel: ObservableObject {
             case Key.returnKey, Key.enter: performToggle()
             case Key.f: if findEnabled { findAndApply() }
             case Key.t:
-                if fullTestEnabled {
-                    page = .more
-                    testStrategies()
-                }
+                if fullTestEnabled { openMoreThenTest() }
             case Key.u: if canUpdateLists { updateLists() }
             case Key.r:
                 if page == .diagnostics {
@@ -1176,7 +1187,6 @@ struct MainPage: View {
                     toggle.padding(.top, 16).reveal(2)
                     services.padding(.top, 8).reveal(3)
                     strategy.padding(.top, 8).reveal(4)
-                    actions.padding(.top, 12).reveal(5)
                 }
                 .frame(width: NB.column)
                 .padding(.horizontal, NB.padding)
@@ -1201,9 +1211,6 @@ struct MainPage: View {
                 .padding(.trailing, 4)
             HeaderIcon(symbol: "ellipsis", help: "Ещё (⌘E)", label: "Ещё") {
                 withAnimation(Motion.smooth) { model.page = .more }
-            }
-            HeaderIcon(symbol: "gearshape", help: "Настройки (⌘,)", label: "Настройки") {
-                withAnimation(Motion.smooth) { model.openSettings() }
             }
         }
         .frame(height: 24)
@@ -1305,21 +1312,6 @@ struct MainPage: View {
                 .padding(.top, 12)
                 .padding(.trailing, NB.cardPadding)
         }
-    }
-
-    private var actions: some View {
-        let columns = [GridItem(.fixed(130), spacing: 8), GridItem(.fixed(130), spacing: 8)]
-        return LazyVGrid(columns: columns, spacing: 8) {
-            ActionTile(icon: "flask", title: "Тест", help: "Тест стратегий (⌘T)") {
-                withAnimation(Motion.smooth) { model.page = .more }
-                if !model.testing, model.fullTestEnabled { model.testStrategies() }
-            }
-            ActionTile(icon: "list.bullet", title: "Списки", help: "Списки (⌘L)", action: model.openLists)
-            ActionTile(icon: "waveform.path.ecg", title: "Диагностика", help: "Диагностика (⌘D)", action: model.openDiagnostics)
-            ActionTile(icon: "arrow.triangle.2.circlepath", title: "Обновить", help: "Обновить списки (⌘U)",
-                       busy: model.updatingLists, enabled: model.canUpdateLists, action: model.updateLists)
-        }
-        .frame(width: NB.column)
     }
 }
 
@@ -1440,27 +1432,23 @@ struct MorePage: View {
             SubHeader(model: model, title: "Ещё")
             PageScroll {
                 VStack(spacing: 0) {
-                    MoreRow(icon: "scope", title: model.findTitle, detail: "Подобрать стратегию сейчас",
-                            enabled: model.findEnabled, action: model.findAndApply)
-                        .reveal(0)
-                    Hairline()
-                    MoreRow(icon: "flask", title: model.testTitle, detail: "Сравнить по задержке",
+                    MoreRow(icon: "flask", title: "Тест стратегий", detail: "Сравнить по задержке",
                             enabled: model.fullTestEnabled, action: model.testStrategies)
-                        .reveal(1)
+                        .reveal(0)
                     if model.hasTestPanel {
                         TestPanel(model: model)
                             .padding(.bottom, 8)
-                            .transition(.textSwap)
+                            .transition(.opacity)
                     } else if !model.testing {
                         CapsuleField(placeholder: "Доп. домен для проверки", text: $model.extraHost)
                             .padding(.bottom, 8)
                     }
                     Hairline()
                     MoreRow(icon: "list.bullet", title: "Списки", detail: "Какие сайты идут через обход", action: model.openLists)
-                        .reveal(2)
+                        .reveal(1)
                     Hairline()
                     MoreRow(icon: "waveform.path.ecg", title: "Диагностика", detail: "Проверить сеть и службы", action: model.openDiagnostics)
-                        .reveal(3)
+                        .reveal(2)
                     Hairline()
                     VStack(spacing: 0) {
                         ActionRow(icon: "arrow.triangle.2.circlepath", title: model.updatingLists ? "Обновление списков…" : "Обновить списки",
@@ -1468,13 +1456,13 @@ struct MorePage: View {
                             if model.updatingLists { ArcSpinner() }
                         }
                         if model.running {
-                            ActionRow(icon: "power", title: "Перезапустить движок", enabled: !model.busy, action: model.restartService)
+                            ActionRow(icon: "power", title: "Перезапустить", enabled: !model.busy, action: model.restartService)
                         }
                         ActionRow(icon: "terminal", title: "Логи", action: model.openLogs)
                         ActionRow(icon: "gearshape", title: "Настройки", action: { model.openSettings() })
                     }
                     .padding(.vertical, 6)
-                    .reveal(4)
+                    .reveal(3)
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -2246,15 +2234,15 @@ struct DiagnosticRow: View {
     private var color: Color { item.isFail ? NB.err : item.isWarn ? NB.warn : NB.t1 }
     private var icon: String { item.isFail ? "xmark.circle" : item.isWarn ? "exclamationmark.triangle" : "checkmark" }
 
-    /// "Name: detail · hint" → (value on the right, optional second line)
-    private var parts: (value: String, more: String) {
+    /// Short healthy values stay on the name line. Failures, warnings, and long text wrap underneath.
+    private var parts: (inline: String, body: String) {
         let pieces = item.detail.components(separatedBy: "\n")
-        let first = pieces.first ?? ""
+        let first = (pieces.first ?? "").trimmingCharacters(in: .whitespaces)
         let rest = pieces.dropFirst().joined(separator: " ").trimmingCharacters(in: .whitespaces)
-        if rest.isEmpty, (item.isFail || item.isWarn), first.count > 34 {
-            return ("", first)
-        }
-        return (first, rest)
+        let sentence = rest.isEmpty ? first : first + " " + rest
+        let shortOk = !item.isFail && !item.isWarn && first.count <= 16 && rest.isEmpty
+        if shortOk { return (first, "") }
+        return ("", sentence)
     }
 
     var body: some View {
@@ -2269,14 +2257,23 @@ struct DiagnosticRow: View {
                     }
                 }
                 .frame(width: 16, height: 16)
-                Text(item.name).font(NB.body)
+                Text(item.name).font(NB.body).lineLimit(1)
                 Spacer(minLength: 8)
-                Text(parts.value).font(NB.small).foregroundStyle(NB.t2).monospacedDigit().lineLimit(1).truncationMode(.middle)
+                if !parts.inline.isEmpty {
+                    Text(parts.inline)
+                        .font(NB.small)
+                        .foregroundStyle(NB.t2)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
             }
-            if !parts.more.isEmpty {
-                Text(parts.more)
+            if !parts.body.isEmpty {
+                Text(parts.body)
                     .font(NB.small)
                     .foregroundStyle(NB.t2)
+                    .lineLimit(3)
+                    .truncationMode(.tail)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                     .padding(.leading, 26)

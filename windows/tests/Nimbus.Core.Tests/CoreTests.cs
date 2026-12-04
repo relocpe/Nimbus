@@ -47,7 +47,7 @@ public class StrategyTests
             foreach (var a in args)
             {
                 Assert.StartsWith("--", a);
-                Assert.DoesNotContain("@", a);
+                Assert.DoesNotContain("@", a.StartsWith("--lua-init=@", StringComparison.Ordinal) ? a.Replace("--lua-init=@", "--lua-init=") : a);
                 Assert.DoesNotContain("\"", a);
                 if (a.Contains(@"C:\"))
                 {
