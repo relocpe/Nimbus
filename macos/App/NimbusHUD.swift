@@ -202,12 +202,7 @@ final class HUDModel: ObservableObject {
     var editorDirty: Bool { editorText != editorOriginal }
     var switchOn: Bool { switchIntent ?? running }
 
-    var applyBestTitle: String {
-        if let name = testRows.first(where: \.isBest)?.name {
-            return "Применить \(name)"
-        }
-        return "Применить лучшую"
-    }
+    var applyBestTitle: String { "Применить лучшую" }
 
     /// off · checking (starting, testing, probing) · on · problem (a probe failed).
     var phase: MarkState {
@@ -963,7 +958,9 @@ struct NoticeBanner: View {
                 Text(model.notice)
                     .font(NB.small)
                     .foregroundStyle(NB.t1)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(2)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 4)
                 Button(action: model.dismissNotice) {
                     Image(systemName: "xmark")
@@ -1041,7 +1038,7 @@ struct PanelButton: View {
             Text(title)
                 .font(NB.caption.weight(.semibold))
                 .lineLimit(1)
-                .fixedSize()
+                .truncationMode(.tail)
                 .foregroundStyle(primary ? NB.onAccent : NB.t1)
                 .padding(.horizontal, 10)
                 .frame(height: height)
@@ -1184,14 +1181,15 @@ struct MainPage: View {
             if model.canInstallUpdate || model.updating {
                 Button(action: model.installUpdate) {
                     HStack(spacing: 8) {
-                        Text(model.updating ? "Установка обновления…" : model.versionTitle)
+                        Text(model.updating ? "Установка…" : model.versionTitle)
                             .font(NB.label)
                             .lineLimit(1)
+                            .truncationMode(.tail)
                         Spacer(minLength: 8)
                         if model.updating {
                             ArcSpinner()
                         } else {
-                            Tag(text: "новое", accent: true)
+                            Tag(text: "Установить", accent: true)
                         }
                     }
                     .foregroundStyle(NB.t1)
@@ -1231,7 +1229,6 @@ struct MainPage: View {
             CapLabel("Nimbus")
             Spacer(minLength: 8)
             SinceText(date: model.lastProbe, placeholder: model.probePlaceholder)
-                .frame(maxWidth: 150, alignment: .trailing)
                 .padding(.trailing, 4)
             HeaderIcon(symbol: "ellipsis", help: "Ещё (⌘E)", label: "Ещё") {
                 withAnimation(Motion.smooth) { model.page = .more }
@@ -1569,7 +1566,12 @@ struct SettingsPage: View {
     var body: some View {
         VStack(spacing: 0) {
             SubHeader(model: model, title: "Настройки") {
-                if !model.appVersion.isEmpty { CapLabel("v" + model.appVersion) }
+                if !model.appVersion.isEmpty {
+                    Text(model.appVersion)
+                        .font(NB.caption)
+                        .foregroundStyle(NB.t3)
+                        .lineLimit(1)
+                }
             }
             PageScroll {
                 VStack(alignment: .leading, spacing: 12) {
@@ -1579,7 +1581,7 @@ struct SettingsPage: View {
                             Text("Адреса обхода")
                             ChipPicker(options: SegmentOption.presets, selection: model.ipsetMode, enabled: !model.busy, select: model.selectIPSet)
                             if model.ipsetMode == "any" {
-                                Text("Могут перестать открываться банки и Госуслуги")
+                                Text("Банки и Госуслуги могут не открыться")
                                     .font(NB.caption)
                                     .foregroundStyle(NB.t2)
                                     .fixedSize(horizontal: false, vertical: true)
@@ -1618,9 +1620,9 @@ struct SettingsPage: View {
                             Hairline()
                             Button(action: model.installUpdate) {
                                 SettingsRow {
-                                    Text(model.updating ? "Установка обновления…" : model.versionTitle).lineLimit(1)
+                                    Text(model.updating ? "Установка…" : model.versionTitle).lineLimit(1).truncationMode(.tail)
                                     Spacer(minLength: 8)
-                                    if model.updating { ArcSpinner() } else { Tag(text: "новое", accent: true) }
+                                    if model.updating { ArcSpinner() } else { Tag(text: "Установить", accent: true) }
                                 }
                                 .contentShape(Rectangle())
                             }
@@ -1705,7 +1707,11 @@ struct TestPanel: View {
             if !model.testProgress.isEmpty {
                 HStack(spacing: 8) {
                     if model.testing { ArcSpinner() }
-                    RollingText(text: model.testProgress, font: NB.caption, color: NB.t2)
+                    Text(model.testProgress)
+                        .font(NB.caption)
+                        .foregroundStyle(NB.t2)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                     Spacer(minLength: 0)
                 }
             }
@@ -2143,19 +2149,26 @@ struct DiagnosticsPage: View {
     var body: some View {
         VStack(spacing: 0) {
             SubHeader(model: model, title: "Диагностика") {
-                PanelButton(title: "Повторить", height: 24, enabled: !model.diagnosticsRunning, action: model.openDiagnostics)
+                HStack(spacing: 8) {
+                    if !model.diagnosticsRunning, model.diagnosticsElapsed > 0 {
+                        Text(String(format: "%.1f с", model.diagnosticsElapsed).replacingOccurrences(of: ".", with: ","))
+                            .font(NB.caption)
+                            .foregroundStyle(NB.t3)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                    }
+                    PanelButton(title: "Повторить", height: 24, enabled: !model.diagnosticsRunning, action: model.openDiagnostics)
+                }
             }
             PageScroll {
                 VStack(spacing: 0) {
-                    HStack(spacing: 16) {
+                    HStack(spacing: 10) {
                         counter(okCount, "в норме", NB.t1)
                         counter(warnCount, "внимание", NB.warn)
                         counter(failCount, "ошибка", NB.err)
                         Spacer(minLength: 8)
                         if model.diagnosticsRunning {
                             ArcSpinner()
-                        } else if model.diagnosticsElapsed > 0 {
-                            RollingText(text: String(format: "%.1f с", model.diagnosticsElapsed).replacingOccurrences(of: ".", with: ","), font: NB.caption, color: NB.t3)
                         }
                     }
                     .padding(.horizontal, 16)
@@ -2260,13 +2273,14 @@ struct DiagnosticRow: View {
 
     /// Short healthy values stay on the name line. Failures, warnings, and long text wrap underneath.
     private var parts: (inline: String, body: String) {
-        let pieces = item.detail.components(separatedBy: "\n")
-        let first = (pieces.first ?? "").trimmingCharacters(in: .whitespaces)
-        let rest = pieces.dropFirst().joined(separator: " ").trimmingCharacters(in: .whitespaces)
-        let sentence = rest.isEmpty ? first : first + " " + rest
-        let shortOk = !item.isFail && !item.isWarn && first.count <= 16 && rest.isEmpty
+        let pieces = item.detail.components(separatedBy: "\n").map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }.filter { !$0.isEmpty }
+        let first = pieces.first ?? ""
+        let last = pieces.last ?? first
+        let shortOk = !item.isFail && !item.isWarn && pieces.count == 1 && first.count <= 16
         if shortOk { return (first, "") }
-        return ("", sentence)
+        return ("", last)
     }
 
     var body: some View {

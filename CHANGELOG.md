@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.11
+
+- Панель на ширине 300 pt больше не обрезает ошибку движка, часы, счётчики диагностики и кнопку «Применить».
+
 ## 1.8.10
 
 - macOS: режим YouTube WS подгружает `wssize-retry.lua` и `wssize-compensate.lua`, иначе движок падает с «wssize_first_retry does not exist».

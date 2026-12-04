@@ -296,7 +296,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hudModel.update(\.versionTitle, "Установка обновления…")
             hudModel.update(\.canInstallUpdate, false)
         } else if let release = availableRelease {
-            hudModel.update(\.versionTitle, "Доступна \(displayVersion(release.tagName)) · Установить")
+            hudModel.update(\.versionTitle, "Версия \(displayVersion(release.tagName))")
             hudModel.update(\.canInstallUpdate, !busy && !testing)
         } else {
             hudModel.update(\.versionTitle, "Версия \(currentVersion)")
@@ -998,6 +998,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Two lines for the banner: a short title, then the failure itself, not the engine log.
+    private static func noticeText(_ message: String) -> String {
+        let lines = message.split(whereSeparator: \.isNewline).map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }.filter { !$0.isEmpty }
+        let last = lines.last ?? message.trimmingCharacters(in: .whitespacesAndNewlines)
+        let detail: String
+        if let colon = last.lastIndex(of: ":"), last.distance(from: colon, to: last.endIndex) > 2 {
+            let after = last[last.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            detail = after.isEmpty ? last : after
+        } else {
+            detail = last
+        }
+        let engine = message.contains("utunws2") || message.contains("desync") || message.contains("LUA")
+        return engine ? "Движок не запустился\n\(detail)" : detail
+    }
+
     private func showError(_ message: String) {
         DispatchQueue.main.async {
             if self.statusItem == nil || self.hud == nil {
@@ -1009,9 +1026,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 alert.runModal()
                 return
             }
-            let lines = message.split(whereSeparator: \.isNewline)
-            let compact = lines.suffix(8).joined(separator: "\n")
-            self.showNotice(compact, error: true)
+            self.showNotice(Self.noticeText(message), error: true)
             if let button = self.statusItem.button, !self.hud.isVisible {
                 self.hud.show(relativeTo: button)
             }
