@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.5
+
+- macOS: `utunws2` больше не требует divert `--port` (на Apple `BSD` тоже определён). Без этого движок сразу писал «Need divert port» и выходил.
+
 ## 1.8.4
 
 - macOS: кавычки в путях `--ipset` для `/Library/Application Support/…` (режим «Только списки»), иначе `utunws2` не стартует.

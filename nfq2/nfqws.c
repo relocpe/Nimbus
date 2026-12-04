@@ -3336,7 +3336,7 @@ fmark_err:
 			DLOG_ERR("Need queue number (--qnum)\n");
 			exit_clean(1);
 		}
-#elif defined(BSD)
+#elif defined(BSD) && !defined(__APPLE__)
 		if (!params.port)
 		{
 			DLOG_ERR("Need divert port (--port)\n");
