@@ -176,7 +176,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let engineBinary = payloadURL.appendingPathComponent("bin/utunws2")
         guard fileManager.fileExists(atPath: engineBinary.path) else { return }
         if bundled == appliedEngineGeneration() { return }
-        runPrivileged(script: "upgrade-payload.sh", arguments: [dataRoot.path]) { [weak self] failure in
+        runPrivileged(script: "upgrade-payload.sh", arguments: [dataRoot.path], suppressErrorUI: true) { [weak self] failure in
             guard failure == nil else { return }
             self?.showNotice("Движок обновлён")
         }
@@ -863,7 +863,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.terminate(nil)
     }
 
-    private func runPrivileged(script: String, arguments: [String], completion: ((String?) -> Void)? = nil) {
+    private func runPrivileged(script: String, arguments: [String], suppressErrorUI: Bool = false, completion: ((String?) -> Void)? = nil) {
         if busy { return }
         busy = true
         refreshHUD()
@@ -909,7 +909,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async {
                 self.busy = false
                 self.refreshHUD()
-                if let failure { self.showError(failure) }
+                if let failure, !suppressErrorUI { self.showError(failure) }
                 completion?(failure)
             }
         }

@@ -15,6 +15,7 @@ case "$DATA_ROOT" in
 esac
 [ -d "$SOURCE" ]
 [ -x "$SOURCE/bin/utunws2" ] || { echo 'bundled utunws2 missing'; exit 1; }
+/bin/mkdir -p "$DATA_ROOT"
 
 /usr/bin/rsync -a --delete "$SOURCE/" "$DEST/"
 /usr/bin/touch "$DEST/ipset-any.txt"
