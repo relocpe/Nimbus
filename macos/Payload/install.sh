@@ -30,12 +30,19 @@ for plist in /Library/LaunchDaemons/*.plist; do
     esac
 done
 /sbin/pfctl -a "$ANCHOR" -F all >/dev/null 2>&1 || true
+/usr/bin/pkill -9 -x utunws2 >/dev/null 2>&1 || true
 /usr/bin/pkill -9 -x utunws >/dev/null 2>&1 || true
 /bin/mkdir -p "$DEST"
 /usr/bin/rsync -a --delete "$SOURCE/" "$DEST/"
 /usr/bin/touch "$DEST/ipset-any.txt"
 /usr/sbin/chown -R root:wheel "$DEST"
-/bin/chmod 755 "$DEST/install.sh" "$DEST/run.sh" "$DEST/restart.sh" "$DEST/stop.sh" "$DEST/test-strategies.sh" "$DEST/update-app.sh" "$DEST/watchdog.sh" "$DEST/diagnose.sh" "$DEST/bin/utunws"
+/bin/chmod 755 "$DEST/install.sh" "$DEST/run.sh" "$DEST/restart.sh" "$DEST/stop.sh" "$DEST/test-strategies.sh" "$DEST/update-app.sh" "$DEST/watchdog.sh" "$DEST/diagnose.sh" "$DEST/upgrade-payload.sh" "$DEST/bin/utunws2"
+/usr/bin/find "$DEST/lua" -type f -name '*.lua' -exec /bin/chmod 644 {} + 2>/dev/null || true
+if [ -f "$SOURCE/engine-generation" ]; then
+    /usr/bin/install -m 0644 "$SOURCE/engine-generation" "$DATA_ROOT/engine-generation"
+    OWNER_UID=$(/usr/bin/stat -f %u "$DATA_ROOT")
+    /usr/sbin/chown "$OWNER_UID" "$DATA_ROOT/engine-generation" 2>/dev/null || true
+fi
 /usr/bin/sed "s|@DATA_ROOT@|$DATA_ROOT|g" "$DEST/io.github.nimbus.engine.plist.in" > "$PLIST"
 /usr/sbin/chown root:wheel "$PLIST"
 /bin/chmod 644 "$PLIST"
@@ -61,7 +68,7 @@ while ! /sbin/ifconfig utun50 >/dev/null 2>&1; do
     I=$((I + 1))
     if [ "$I" -gt 100 ]; then
         /bin/sh "$DEST/stop.sh"
-        echo 'utunws did not stay running' >&2
+        echo 'utunws2 did not stay running' >&2
         /usr/bin/tail -40 "$DEST/engine.log" >&2 2>/dev/null || true
         exit 1
     fi

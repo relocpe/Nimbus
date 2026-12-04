@@ -97,7 +97,7 @@ internal static class SystemDiagnostics
         {
             var ours = 0;
             var others = new List<string>();
-            foreach (var process in Process.GetProcessesByName("winws"))
+            foreach (var process in Process.GetProcessesByName("winws2"))
             {
                 using (process)
                 {

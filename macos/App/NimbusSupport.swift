@@ -441,7 +441,7 @@ enum EngineClock {
         let text = String(data: data, encoding: .utf8) ?? ""
         for line in text.split(whereSeparator: \.isNewline) {
             let parts = line.split(maxSplits: 1, whereSeparator: \.isWhitespace)
-            guard parts.count == 2, parts[1].hasSuffix("utunws") else { continue }
+            guard parts.count == 2, (parts[1].hasSuffix("utunws2") || parts[1].hasSuffix("utunws")) else { continue }
             if let elapsed = parseElapsed(String(parts[0])) {
                 return Date().addingTimeInterval(-elapsed)
             }

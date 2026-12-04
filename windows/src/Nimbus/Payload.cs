@@ -26,7 +26,7 @@ internal static class Payload
 
     public static string ReadText(string name) => Encoding.UTF8.GetString(Read(name));
 
-    public static bool HasEngine => Assembly.GetManifestResourceInfo("engine/winws.exe") != null;
+    public static bool HasEngine => Assembly.GetManifestResourceInfo("engine/winws2.exe") != null;
 
     /// <summary>Writes every resource under <paramref name="prefix"/> into <paramref name="dir"/> when its content differs.</summary>
     public static void Extract(string prefix, string dir, bool overwrite = true)

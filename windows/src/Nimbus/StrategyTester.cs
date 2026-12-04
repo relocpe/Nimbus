@@ -65,7 +65,7 @@ internal sealed class StrategyTester
                 Progress?.Invoke($"Стратегия {number}/{strategies.Count}: {strategy.Name}");
                 try
                 {
-                    await Task.Run(() => Engine.Start(strategy.Id, IpsetModes.Any, prepare: false, gameFilterMode: GameFilterModes.Off), cancel);
+                    await Task.Run(() => Engine.Start(strategy.Id, IpsetModes.Any, prepare: false, gameFilterMode: GameFilterModes.Off, youtubeWsMode: YoutubeWsModes.DefaultId), cancel);
                 }
                 catch (Exception) when (!cancel.IsCancellationRequested)
                 {
@@ -123,7 +123,7 @@ internal sealed class StrategyTester
             {
                 try
                 {
-                    if (originalRunning) Engine.Start(originalStrategy, originalIpset, gameFilterMode: originalGameFilter);
+                    if (originalRunning) Engine.Start(originalStrategy, originalIpset, gameFilterMode: originalGameFilter, youtubeWsMode: YoutubeWsModes.DefaultId);
                     else Engine.Stop();
                 }
                 catch (Exception ex)

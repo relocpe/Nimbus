@@ -5,5 +5,9 @@
 /nfq/utunwsa
 /nfq/utunwsx
 /windows/engine
-bin/
+/bin/
+/nfq2/utunws2
+/nfq2/utunws2a
+/nfq2/utunws2x
+/.local/
 obj/

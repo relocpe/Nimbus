@@ -52,7 +52,9 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 143' INT TERM HUP
 clear_intercept
+/usr/bin/pkill -9 -x utunws2 >/dev/null 2>&1 || true
 /usr/bin/pkill -9 -x utunws >/dev/null 2>&1 || true
+# legacy zapret1 engine from older installs
 
 # The interface and gateway the engine sends on. While a VPN owns the default route the physical one is still
 # in the table as a scoped entry, so look for the first default route that is not a tunnel.
@@ -110,13 +112,15 @@ case "$IPSET_MODE" in
     *) IPSET="$BASE/ipset-none.txt" ;;
 esac
 
-conf_assemble "$BASE" "$RUNTIME_LISTS" "$IPSET" "$BASE/strategies/$STRATEGY.conf.in" "$BASE/discord-media.conf.in" > /var/run/zapret-macos.conf
+YTWS=$(/usr/bin/tr -d '[:space:]' <"$DATA_ROOT/youtube-ws-mode" 2>/dev/null || true)
+[ -z "$YTWS" ] && YTWS=ws-disorder
+conf_assemble "$BASE" "$RUNTIME_LISTS" "$IPSET" "$BASE/strategies/$STRATEGY.conf.in" "$YTWS" > /var/run/zapret-macos.conf
 
 export ZAPRET_IFACE="$PHYSICAL_IFACE"
 export ZAPRET_GATEWAY_MAC="$GATEWAY_MAC"
 export ZAPRET_GATEWAY6_MAC="$GATEWAY6_MAC"
 export ZAPRET_UTUN_UNIT=51
-"$BASE/bin/utunws" @/var/run/zapret-macos.conf >>"$BASE/engine.log" 2>&1 &
+"$BASE/bin/utunws2" @/var/run/zapret-macos.conf >>"$BASE/engine.log" 2>&1 &
 ENGINE_PID=$!
 
 I=0

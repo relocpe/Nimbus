@@ -52,15 +52,15 @@ if /sbin/ifconfig utun50 >/dev/null 2>&1; then
     else
         DETAIL="$DETAIL, IPv4 10.77.0.1"
     fi
-    if /usr/bin/pgrep -x utunws >/dev/null 2>&1; then
-        DETAIL="$DETAIL, utunws запущен"
+    if /usr/bin/pgrep -x utunws2 >/dev/null 2>&1; then
+        DETAIL="$DETAIL, utunws2 запущен"
         row OK 'utun50' "$DETAIL"
     else
-        row WARN 'utun50' "$DETAIL, но процесс utunws не найден"
+        row WARN 'utun50' "$DETAIL, но процесс utunws2 не найден"
     fi
 else
-    if /usr/bin/pgrep -x utunws >/dev/null 2>&1; then
-        row WARN 'utun50' 'интерфейса нет, но utunws ещё жив'
+    if /usr/bin/pgrep -x utunws2 >/dev/null 2>&1 || /usr/bin/pgrep -x utunws >/dev/null 2>&1; then
+        row WARN 'utun50' 'интерфейса нет, но движок ещё жив'
     else
         row WARN 'utun50' 'интерфейс не создан (движок выключен)'
     fi

@@ -28,12 +28,13 @@ stop_once() {
     done
     /usr/bin/pkill -9 -f 'ZapretMac/run\.sh' >/dev/null 2>&1 || true
     /usr/bin/pkill -9 -f 'ZapretMac/watchdog\.sh' >/dev/null 2>&1 || true
+    /usr/bin/pkill -9 -x utunws2 >/dev/null 2>&1 || true
     /usr/bin/pkill -9 -x utunws >/dev/null 2>&1 || true
     /sbin/pfctl -a "$ANCHOR" -F all >/dev/null 2>&1 || true
 }
 
 alive() {
-    /usr/bin/pgrep -x utunws >/dev/null 2>&1 || /usr/bin/pgrep -f 'ZapretMac/run\.sh' >/dev/null 2>&1
+    /usr/bin/pgrep -x utunws2 >/dev/null 2>&1 || /usr/bin/pgrep -x utunws >/dev/null 2>&1 || /usr/bin/pgrep -f 'ZapretMac/run\.sh' >/dev/null 2>&1
 }
 
 ROUND=0
@@ -62,7 +63,7 @@ if [ -s "$KEEPINIT_FILE" ]; then
 fi
 
 if alive; then
-    echo 'utunws is still running after stop' >&2
+    echo 'utunws2 is still running after stop' >&2
     exit 1
 fi
 exit 0

@@ -1,53 +1,46 @@
 namespace Nimbus.Core;
 
 /// <summary>
-/// Turns a Mac strategy template (macos/Payload/strategies/*.conf.in, nfqws syntax) into a winws.exe argument list.
-/// winws shares the nfqws option parser; the only addition is the WinDivert filter (--wf-tcp/--wf-udp),
-/// which mirrors the ports the Mac app redirects through pf. On Windows, an optional Game Filter can
-/// widen those ports and append two any-protocol desync profiles for game traffic.
+/// Builds winws2 (zapret2) arguments from Flowseal-style strategy templates in macos/Payload/strategies/*.conf.in.
 /// </summary>
 public static class EngineArguments
 {
     public const string WinDivertTcp = "80,443,2053,2083,2087,2096,8443";
     public const string WinDivertUdp = "443,19294-19344,50000-50100";
+    private const string DisabledGamePort = "12";
 
-    /// <summary>Addresses the engine leaves alone (VPN servers found at runtime plus the user's own list); rewritten while the engine runs.</summary>
     public const string LeaveAloneFile = "ipset-exclude-vpn.txt";
-
-    /// <summary>Discord's media servers (i3D.net ranges); the always-on Discord profile and the game profiles both refer to it.</summary>
     public const string DiscordIpsetFile = "ipset-discord.txt";
-
-    /// <summary>Valve's networks (Steam, CS2 servers): excluded from every profile that has IP excludes, so game traffic is passed through untouched.</summary>
     public const string ValveIpsetFile = "ipset-valve.txt";
-
-    /// <summary>Lists that ship inside the app and are restored from it when missing.</summary>
     public static readonly string[] BuiltInIpsets = { DiscordIpsetFile, ValveIpsetFile };
 
-    /// <param name="wfIface">Pins the WinDivert filter to one interface (used while a VPN adapter is up, so tunnel traffic is never diverted).</param>
-    /// <param name="leaveAlone">Adds <see cref="LeaveAloneFile"/> as an IP exclude to every profile.</param>
-    /// <param name="discordTemplate">macos/Payload/discord-media.conf.in: profiles that reach Discord's media servers by IP, whatever the preset.
-    /// Appended after the strategy and before the game profiles, so the strategy's own profiles still win for hosts it knows.</param>
-    public static List<string> Build(string template, string baseDir, string listsDir, string ipsetPath, char separator = '\\', string? gameFilterMode = null,
-        int? wfIface = null, bool leaveAlone = false, string? discordTemplate = null)
+    public static List<string> Build(string template, string baseDir, string listsDir, string luaDir, string ipsetPath, char separator = '\\',
+        string? gameFilterMode = null, string? youtubeWsMode = null, int? wfIface = null, bool leaveAlone = false)
     {
-        var ports = GameFilterModes.Ports(gameFilterMode);
+        var game = GameFilterModes.Ports(gameFilterMode);
+        var gameTcp = game?.Tcp ?? DisabledGamePort;
+        var gameUdp = game?.Udp ?? DisabledGamePort;
+        var lists = TrimSeparators(listsDir);
+        var lua = TrimSeparators(luaDir);
+        var basePath = TrimSeparators(baseDir);
+
         var args = new List<string>
         {
-            "--wf-tcp=" + WinDivertTcp + (ports == null ? "" : "," + ports.Value.Tcp),
-            "--wf-udp=" + WinDivertUdp + (ports == null ? "" : "," + ports.Value.Udp),
+            "--wf-tcp-out=" + WinDivertTcp + "," + gameTcp,
+            "--wf-udp-out=" + WinDivertUdp + "," + gameUdp,
         };
-        if (wfIface is { } index) args.Add("--wf-iface=" + index + ".0");
+        foreach (var flag in YoutubeWsModes.EngineFlags(youtubeWsMode))
+            args.Add(TranslateFlag(flag, basePath, lists, lua, ipsetPath, separator));
+
+        if (wfIface is { } index)
+            args.Add("--wf-iface=" + index + ".0");
+
         var profileStart = leaveAlone;
-        foreach (var raw in template.Split('\n')) Append(args, raw, baseDir, listsDir, ipsetPath, separator, leaveAlone, ref profileStart);
-        if (!string.IsNullOrWhiteSpace(discordTemplate))
-        {
-            Append(args, "--new", baseDir, listsDir, ipsetPath, separator, leaveAlone, ref profileStart);
-            foreach (var raw in discordTemplate.Split('\n')) Append(args, raw, baseDir, listsDir, ipsetPath, separator, leaveAlone, ref profileStart);
-        }
-        if (ports is { } game)
-        {
-            foreach (var raw in GameProfiles(game.Tcp, game.Udp)) Append(args, raw, baseDir, listsDir, ipsetPath, separator, leaveAlone, ref profileStart);
-        }
+        var ipsetAll = IpsetPathForProfiles(ipsetPath, lists, separator);
+        foreach (var raw in ExpandTemplate(template, youtubeWsMode))
+            foreach (var token in SplitCliTokens(raw))
+                Append(args, token, basePath, lists, lua, ipsetAll, separator, leaveAlone, gameTcp, gameUdp, ref profileStart);
+
         return args;
     }
 
@@ -58,52 +51,79 @@ public static class EngineArguments
         _ => TrimSeparators(baseDir) + separator + "ipset-none.txt",
     };
 
-    private static IEnumerable<string> GameProfiles(string tcp, string udp)
+    private static string IpsetPathForProfiles(string ipsetPath, string listsDir, char separator)
     {
-        yield return "--new";
-        yield return "--filter-tcp=" + tcp;
-        yield return "--ipset=\"@IPSET@\"";
-        yield return "--ipset-exclude=\"@LISTS@/" + DiscordIpsetFile + "\"";
-        yield return "--ipset-exclude=\"@LISTS@/ipset-exclude.txt\"";
-        yield return "--ipset-exclude=\"@LISTS@/ipset-exclude-user.txt\"";
-        yield return "--dpi-desync=fake";
-        yield return "--dpi-desync-repeats=6";
-        yield return "--dpi-desync-any-protocol=1";
-        yield return "--dpi-desync-cutoff=n4";
-        yield return "--dpi-desync-fooling=ts";
-        yield return "--dpi-desync-fake-tls=\"@BASE@/bin/tls_clienthello_www_google_com.bin\"";
-        yield return "--dpi-desync-fake-http=\"@BASE@/bin/tls_clienthello_max_ru.bin\"";
-        yield return "--dpi-desync-fake-unknown=\"@BASE@/bin/stun2.bin\"";
-        yield return "--new";
-        yield return "--filter-udp=" + udp;
-        yield return "--ipset=\"@IPSET@\"";
-        yield return "--ipset-exclude=\"@LISTS@/" + DiscordIpsetFile + "\"";
-        yield return "--ipset-exclude=\"@LISTS@/ipset-exclude.txt\"";
-        yield return "--ipset-exclude=\"@LISTS@/ipset-exclude-user.txt\"";
-        yield return "--dpi-desync=fake";
-        yield return "--dpi-desync-repeats=12";
-        yield return "--dpi-desync-any-protocol=1";
-        yield return "--dpi-desync-fake-unknown-udp=\"@BASE@/bin/ACTIVE_GAME_UDP.bin\"";
-        yield return "--dpi-desync-cutoff=n3";
+        var loaded = TrimSeparators(listsDir) + separator + "ipset-all.txt";
+        return string.Equals(NormalizePath(ipsetPath), NormalizePath(loaded), StringComparison.OrdinalIgnoreCase)
+            ? ipsetPath
+            : ipsetPath;
     }
 
-    private static void Append(List<string> args, string raw, string baseDir, string listsDir, string ipsetPath, char separator, bool leaveAlone, ref bool profileStart)
+    private static string NormalizePath(string path) => path.Replace('/', '\\');
+
+    private static IEnumerable<string> ExpandTemplate(string template, string? youtubeWsMode)
     {
-        var line = Translate(raw, baseDir, listsDir, ipsetPath, separator);
+        foreach (var raw in template.Split('\n'))
+        {
+            var line = raw.TrimEnd('\r');
+            if (line.Trim() == "@YOUTUBE_WS_PROFILE@")
+            {
+                foreach (var ws in YoutubeWsModes.ProfileLines(youtubeWsMode))
+                    yield return ws;
+                continue;
+            }
+            yield return line;
+        }
+    }
+
+    private static IEnumerable<string> SplitCliTokens(string raw)
+    {
+        var line = raw.Trim();
+        if (line.Length == 0 || line.StartsWith('#')) yield break;
+        line = line.TrimEnd('^').Trim();
+        if (line.Length == 0) yield break;
+
+        var parts = new List<string>();
+        var i = 0;
+        while (i < line.Length)
+        {
+            while (i < line.Length && char.IsWhiteSpace(line[i])) i++;
+            if (i >= line.Length) break;
+            if (line.AsSpan(i).StartsWith("--"))
+            {
+                var start = i;
+                i += 2;
+                while (i < line.Length && line[i] != ' ') i++;
+                parts.Add(line[start..i]);
+                continue;
+            }
+            i++;
+        }
+        if (parts.Count == 0)
+            yield return line;
+        else
+            foreach (var p in parts)
+                yield return p;
+    }
+
+    private static void Append(List<string> args, string raw, string baseDir, string listsDir, string luaDir, string ipsetPath, char separator,
+        bool leaveAlone, string gameTcp, string gameUdp, ref bool profileStart)
+    {
+        var line = Translate(raw, baseDir, listsDir, luaDir, ipsetPath, separator, gameTcp, gameUdp);
         if (line == null) return;
+
         if (line == "--new")
         {
             args.Add(line);
             profileStart = leaveAlone;
             return;
         }
-        if (profileStart)
-        {
-            args.Add("--ipset-exclude=" + TrimSeparators(listsDir) + separator + LeaveAloneFile);
-            profileStart = false;
-        }
+
         args.Add(line);
-        // The user IP bypass list and the Valve exclude go to every profile that already has IP excludes.
+
+        if (leaveAlone && line == "--template=i")
+            args.Add("--ipset-exclude=" + TrimSeparators(listsDir) + separator + LeaveAloneFile);
+
         if (line.StartsWith("--ipset-exclude=", StringComparison.Ordinal) && line.EndsWith("ipset-exclude-user.txt", StringComparison.Ordinal))
         {
             args.Add("--ipset=" + TrimSeparators(listsDir) + separator + "ipset-all-user.txt");
@@ -111,28 +131,42 @@ public static class EngineArguments
         }
     }
 
-    private static string? Translate(string raw, string baseDir, string listsDir, string ipsetPath, char separator)
+    private static string TranslateFlag(string line, string baseDir, string listsDir, string luaDir, string ipsetPath, char separator) =>
+        Translate(line, baseDir, listsDir, luaDir, ipsetPath, separator, DisabledGamePort, DisabledGamePort) ?? line;
+
+    private static string? Translate(string raw, string baseDir, string listsDir, string luaDir, string ipsetPath, char separator,
+        string gameTcp, string gameUdp)
     {
         var line = raw.Trim();
         if (line.Length == 0 || line.StartsWith('#')) return null;
-        var hasPath = line.Contains("@BASE@") || line.Contains("@LISTS@") || line.Contains("@IPSET@");
+
+        var lists = TrimSeparators(listsDir);
+        var lua = TrimSeparators(luaDir);
+        var hasPath = line.Contains('@');
         line = line
             .Replace("@BASE@", TrimSeparators(baseDir))
-            .Replace("@LISTS@", TrimSeparators(listsDir))
-            .Replace("@IPSET@", ipsetPath);
+            .Replace("@LISTS@", lists)
+            .Replace("@LUA@", lua)
+            .Replace("@IPSET@", ipsetPath)
+            .Replace("@GAME_FILTER_TCP@", gameTcp)
+            .Replace("@GAME_FILTER_UDP@", gameUdp);
+
+        // Flowseal IP profiles always name ipset-all.txt; honor Nimbus ipset preset.
+        var loadedIpset = lists + separator + "ipset-all.txt";
+        if (!string.Equals(NormalizePath(ipsetPath), NormalizePath(loadedIpset), StringComparison.OrdinalIgnoreCase))
+            line = line.Replace(lists + separator + "ipset-all.txt", ipsetPath, StringComparison.OrdinalIgnoreCase);
+
         var eq = line.IndexOf('=');
         if (eq > 0)
         {
             var key = line[..eq];
             var value = line[(eq + 1)..];
-            if (value.Length >= 2 && value[0] == '"' && value[^1] == '"')
-            {
+            if (value.Length >= 2 && value.StartsWith("@\"") && value.EndsWith("\""))
+                value = value[2..^1];
+            else if (value.Length >= 2 && value[0] == '"' && value[^1] == '"')
                 value = value[1..^1];
-            }
             if (hasPath)
-            {
                 value = value.Replace('/', separator).Replace('\\', separator);
-            }
             line = key + "=" + value;
         }
         return line;

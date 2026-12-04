@@ -111,6 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         buildStatusItem()
         refreshHUD()
+        migrateBundledPayloadIfNeeded()
         showPendingUpdateError()
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             self?.refreshHUD()
@@ -145,9 +146,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !fileManager.fileExists(atPath: ipsetFile.path) {
             try writeState("none", to: ipsetFile)
         }
+        let youtubeWsFile = dataRoot.appendingPathComponent("youtube-ws-mode")
+        if !fileManager.fileExists(atPath: youtubeWsFile.path) {
+            try writeState("ws-disorder", to: youtubeWsFile)
+        }
         let autoPauseFile = dataRoot.appendingPathComponent("vpn-autopause")
         if !fileManager.fileExists(atPath: autoPauseFile.path) {
             try writeState("0", to: autoPauseFile)
+        }
+    }
+
+    private func bundledEngineGeneration() -> String? {
+        let url = payloadURL.appendingPathComponent("engine-generation")
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private func appliedEngineGeneration() -> String? {
+        let url = dataRoot.appendingPathComponent("engine-generation")
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// After installing a newer .app, sync bundled Payload (zapret2 / lists / lua) into the system location.
+    private func migrateBundledPayloadIfNeeded() {
+        guard let bundled = bundledEngineGeneration() else { return }
+        let engineBinary = payloadURL.appendingPathComponent("bin/utunws2")
+        guard fileManager.fileExists(atPath: engineBinary.path) else { return }
+        if bundled == appliedEngineGeneration() { return }
+        runPrivileged(script: "upgrade-payload.sh", arguments: [dataRoot.path]) { [weak self] failure in
+            guard failure == nil else { return }
+            self?.showNotice("Движок обновлён")
         }
     }
 
@@ -368,10 +399,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func isRunning() -> Bool {
         // read the process table in place; spawning pgrep every second stalled the main thread
+        if let found = ProcessTable.contains("utunws2") { return found }
         if let found = ProcessTable.contains("utunws") { return found }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
-        process.arguments = ["-x", "utunws"]
+        process.arguments = ["-x", "utunws2"]
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         do {
@@ -849,12 +881,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 for name in shFiles where name.hasSuffix(".sh") {
                     try? self.fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: stagedPayload.appendingPathComponent(name).path)
                 }
-                let utunwsPath = stagedPayload.appendingPathComponent("bin/utunws").path
+                let utunwsPath = stagedPayload.appendingPathComponent("bin/utunws2").path
                 if self.fileManager.fileExists(atPath: utunwsPath) {
                     try? self.fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: utunwsPath)
                 }
                 var commandArguments = [stagedPayload.path]
-                if script == "install.sh" || script == "test-strategies.sh" {
+                if script == "install.sh" || script == "test-strategies.sh" || script == "upgrade-payload.sh" {
                     commandArguments = [stagedPayload.path] + dataArguments
                 } else {
                     commandArguments = dataArguments

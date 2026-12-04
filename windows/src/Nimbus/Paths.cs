@@ -20,7 +20,8 @@ internal static class Paths
 
     public static string BinDir => Path.Combine(Base, "bin");
     public static string RuntimeLists => Path.Combine(Base, "lists");
-    public static string Winws => Path.Combine(BinDir, "winws.exe");
+    public static string LuaDir => Path.Combine(Base, "lua");
+    public static string Winws => Path.Combine(BinDir, "winws2.exe");
     public static string EngineArgs => Path.Combine(Base, "winws-args.txt");
     public static string EngineLog => Path.Combine(Base, "engine.log");
     public static string AppLog => Path.Combine(Base, "nimbus.log");
@@ -28,6 +29,7 @@ internal static class Paths
     public static string SelectedStrategy => Path.Combine(DataRoot, "selected-strategy");
     public static string IpsetMode => Path.Combine(DataRoot, "ipset-mode");
     public static string GameFilterMode => Path.Combine(DataRoot, "game-filter-mode");
+    public static string YoutubeWsMode => Path.Combine(DataRoot, "youtube-ws-mode");
     /// <summary>1.7.x kept a panel theme id here; deleted at start (<see cref="Nimbus.Core.LegacyPanelTheme"/>).</summary>
     public static string PanelTheme => Path.Combine(DataRoot, "panel-theme");
     public static string VpnAutoPause => Path.Combine(DataRoot, "vpn-autopause");

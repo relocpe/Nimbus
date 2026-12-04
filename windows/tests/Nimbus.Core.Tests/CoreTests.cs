@@ -10,7 +10,7 @@ public class StrategyTests
     public void ParsesSharedStrategyList()
     {
         var list = StrategyCatalog.Parse(File.ReadAllText(Path.Combine(PayloadDir, "strategies.tsv")));
-        Assert.True(list.Count >= 20);
+        Assert.True(list.Count >= 24);
         Assert.Contains(list, s => s.Id == StrategyCatalog.DefaultId);
         foreach (var s in list)
         {
@@ -41,9 +41,9 @@ public class StrategyTests
         foreach (var file in Directory.GetFiles(Path.Combine(PayloadDir, "strategies"), "*.conf.in"))
         {
             var args = EngineArguments.Build(File.ReadAllText(file), @"C:\ProgramData\Nimbus", @"C:\ProgramData\Nimbus\lists",
-                EngineArguments.IpsetPath("none", @"C:\ProgramData\Nimbus", @"C:\ProgramData\Nimbus\lists"));
-            Assert.Equal("--wf-tcp=" + EngineArguments.WinDivertTcp, args[0]);
-            Assert.Equal("--wf-udp=" + EngineArguments.WinDivertUdp, args[1]);
+                @"C:\ProgramData\Nimbus\lua", EngineArguments.IpsetPath("none", @"C:\ProgramData\Nimbus", @"C:\ProgramData\Nimbus\lists"));
+            Assert.StartsWith("--wf-tcp-out=" + EngineArguments.WinDivertTcp, args[0]);
+            Assert.StartsWith("--wf-udp-out=" + EngineArguments.WinDivertUdp, args[1]);
             foreach (var a in args)
             {
                 Assert.StartsWith("--", a);
@@ -62,12 +62,12 @@ public class StrategyTests
     public void SubstitutesPlaceholders()
     {
         var args = EngineArguments.Build(
-            "--hostlist=\"@LISTS@/list-general.txt\"\n--dpi-desync-fake-quic=\"@BASE@/bin/quic.bin\"\n--ipset=\"@IPSET@\"\n--dpi-desync=fake\n",
-            @"C:\PD\Nimbus\", @"C:\PD\Nimbus\lists", @"C:\PD\Nimbus\ipset-any.txt");
+            "--hostlist=\"@LISTS@/list-general.txt\"\n--lua-init=@\"@LUA@/blobs.lua\"\n--ipset=\"@IPSET@\"\n",
+            @"C:\PD\Nimbus\", @"C:\PD\Nimbus\lists", @"C:\PD\Nimbus\lua", @"C:\PD\Nimbus\ipset-any.txt",
+            youtubeWsMode: YoutubeWsModes.Disabled);
         Assert.Equal(@"--hostlist=C:\PD\Nimbus\lists\list-general.txt", args[2]);
-        Assert.Equal(@"--dpi-desync-fake-quic=C:\PD\Nimbus\bin\quic.bin", args[3]);
+        Assert.Equal(@"--lua-init=@" + "C:\\PD\\Nimbus\\lua\\blobs.lua", args[3]);
         Assert.Equal(@"--ipset=C:\PD\Nimbus\ipset-any.txt", args[4]);
-        Assert.Equal("--dpi-desync=fake", args[5]);
     }
 
     [Theory]
@@ -116,36 +116,19 @@ public class StrategyTests
     [InlineData("wide", "80,443,2053,2083,2087,2096,8443,1024-65535", "443,19294-19344,50000-50100,1024-65535", true)]
     public void GameFilterModesChangeWinDivertAndProfiles(string mode, string tcp, string udp, bool active)
     {
-        var args = EngineArguments.Build(
-            "--dpi-desync=fake\n--new\n--filter-tcp=443\n--ipset=\"@IPSET@\"\n",
-            @"C:\PD\Nimbus", @"C:\PD\Nimbus\lists", @"C:\PD\Nimbus\lists\ipset-all.txt",
-            gameFilterMode: mode);
-        Assert.Equal("--wf-tcp=" + tcp, args[0]);
-        Assert.Equal("--wf-udp=" + udp, args[1]);
-        Assert.DoesNotContain(args, a => a == "--filter-tcp=12" || a == "--filter-udp=12");
+        var template = "--filter-tcp=@GAME_FILTER_TCP@\n--filter-udp=@GAME_FILTER_UDP@\n";
+        var args = EngineArguments.Build(template, @"C:\PD\Nimbus", @"C:\PD\Nimbus\lists", @"C:\PD\Nimbus\lua",
+            @"C:\PD\Nimbus\lists\ipset-all.txt", gameFilterMode: mode, youtubeWsMode: YoutubeWsModes.Disabled);
+        Assert.Equal("--wf-tcp-out=" + tcp, args[0]);
+        Assert.Equal("--wf-udp-out=" + udp, args[1]);
         if (!active)
         {
-            Assert.DoesNotContain(args, a => a.Contains("dpi-desync-any-protocol"));
-            Assert.DoesNotContain(args, a => a.Contains("ACTIVE_GAME_UDP.bin"));
+            Assert.Contains("--filter-tcp=12", args);
+            Assert.Contains("--filter-udp=12", args);
             return;
         }
-        Assert.Contains("--dpi-desync-any-protocol=1", args);
-        Assert.Contains("--dpi-desync-cutoff=n4", args);
-        Assert.Contains("--dpi-desync-cutoff=n3", args);
-        Assert.Contains("--dpi-desync-repeats=6", args);
-        Assert.Contains("--dpi-desync-repeats=12", args);
-        Assert.Contains("--dpi-desync-fooling=ts", args);
-        Assert.Contains(@"--dpi-desync-fake-unknown-udp=C:\PD\Nimbus\bin\ACTIVE_GAME_UDP.bin", args);
-        Assert.Contains(@"--ipset=C:\PD\Nimbus\lists\ipset-all.txt", args);
-        Assert.Contains(@"--ipset-exclude=C:\PD\Nimbus\lists\ipset-exclude-user.txt", args);
         Assert.Contains("--filter-tcp=" + (mode == "wide" ? GameFilterModes.WidePorts : GameFilterModes.GamesTcp), args);
         Assert.Contains("--filter-udp=" + (mode == "wide" ? GameFilterModes.WidePorts : GameFilterModes.GamesUdp), args);
-        foreach (var a in args)
-        {
-            Assert.StartsWith("--", a);
-            Assert.DoesNotContain("@", a);
-            Assert.DoesNotContain("\"", a);
-        }
     }
 }
 

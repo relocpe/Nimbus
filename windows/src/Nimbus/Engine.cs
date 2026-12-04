@@ -15,7 +15,7 @@ namespace Nimbus;
 /// </summary>
 internal static class Engine
 {
-    private const string ProcessName = "winws";
+    private const string ProcessName = "winws2";
 
     public static bool IsRunning
     {
@@ -51,10 +51,11 @@ internal static class Engine
     }
 
     /// <summary>Starts winws with the given strategy; throws with the engine log tail when it does not stay up.</summary>
-    public static void Start(string strategyId, string ipsetMode, bool prepare = true, string? gameFilterMode = null, NetworkSnapshot? network = null)
+    public static void Start(string strategyId, string ipsetMode, bool prepare = true, string? gameFilterMode = null, string? youtubeWsMode = null, NetworkSnapshot? network = null)
     {
         if (!StrategyCatalog.IsValidId(strategyId)) strategyId = StrategyCatalog.DefaultId;
         var gameFilter = GameFilterModes.Normalize(gameFilterMode);
+        var youtubeWs = YoutubeWsModes.Normalize(youtubeWsMode);
         Stop();
         if (prepare) PrepareFiles();
         CopyLists();
@@ -73,8 +74,10 @@ internal static class Engine
         var ipset = EngineArguments.IpsetPath(ipsetMode, Paths.Base, Paths.RuntimeLists);
         var snapshot = network ?? Tunnels.Capture();
         Tunnels.WriteLeaveAloneFile(snapshot.Endpoints);
-        var args = EngineArguments.Build(template, Paths.Base, Paths.RuntimeLists, ipset, gameFilterMode: gameFilter,
-            wfIface: snapshot.Plan.PinnedIfIndex, leaveAlone: true, discordTemplate: Payload.ReadText("payload/discord-media.conf.in"));
+        Directory.CreateDirectory(Paths.LuaDir);
+        Payload.Extract("payload/lua/", Paths.LuaDir);
+        var args = EngineArguments.Build(template, Paths.Base, Paths.RuntimeLists, Paths.LuaDir, ipset, gameFilterMode: gameFilter,
+            youtubeWsMode: youtubeWs, wfIface: snapshot.Plan.PinnedIfIndex, leaveAlone: true);
         File.WriteAllLines(Paths.EngineArgs, args, new UTF8Encoding(false));
         State.Write(Paths.EnginePlanFile, snapshot.Plan.Signature);
         if (snapshot.Plan.TunnelIndexes.Count > 0)
@@ -85,7 +88,7 @@ internal static class Engine
         }
 
         Log.TrimIfLarge(Paths.EngineLog);
-        Log.Append(Paths.EngineLog, $"— запуск: {strategyId}, пресет {IpsetModes.Normalize(ipsetMode)}, игровой фильтр {GameFilterModes.Title(gameFilter)} —");
+        Log.Append(Paths.EngineLog, $"— запуск: {strategyId}, пресет {IpsetModes.Normalize(ipsetMode)}, игровой фильтр {GameFilterModes.Title(gameFilter)}, YouTube WS {YoutubeWsModes.Title(youtubeWs)} —");
 
         var host = new ProcessStartInfo(Paths.ExecutablePath)
         {
@@ -111,7 +114,7 @@ internal static class Engine
         }
         if (!started)
         {
-            throw new InvalidOperationException("winws не запустился.\n\n" + Log.Tail(Paths.EngineLog, 12));
+            throw new InvalidOperationException("winws2 не запустился.\n\n" + Log.Tail(Paths.EngineLog, 12));
         }
     }
 
@@ -119,7 +122,7 @@ internal static class Engine
     {
         if (!Payload.HasEngine)
         {
-            throw new InvalidOperationException("В этой сборке нет winws.exe. Скачайте Nimbus-Windows-x64.exe из релизов.");
+            throw new InvalidOperationException("В этой сборке нет winws2.exe. Скачайте Nimbus-Windows-x64.exe из релизов.");
         }
         Directory.CreateDirectory(Paths.Base);
         foreach (var prefix in new[] { "engine/", "payload/bin/" })
@@ -203,13 +206,13 @@ internal static class EngineHost
                 StandardErrorEncoding = Encoding.UTF8,
             };
             foreach (var arg in File.ReadAllLines(argsFile).Where(l => l.Length > 0)) psi.ArgumentList.Add(arg);
-            using var process = Process.Start(psi) ?? throw new InvalidOperationException("winws.exe не запустился");
+            using var process = Process.Start(psi) ?? throw new InvalidOperationException("winws2.exe не запустился");
             process.OutputDataReceived += (_, e) => { if (e.Data != null) Log.Append(Paths.EngineLog, e.Data); };
             process.ErrorDataReceived += (_, e) => { if (e.Data != null) Log.Append(Paths.EngineLog, e.Data); };
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
             process.WaitForExit();
-            Log.Append(Paths.EngineLog, $"winws завершился, код {process.ExitCode}");
+            Log.Append(Paths.EngineLog, $"winws2 завершился, код {process.ExitCode}");
             return process.ExitCode;
         }
         catch (Exception ex)

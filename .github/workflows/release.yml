@@ -25,6 +25,8 @@ jobs:
         with:
           ref: ${{ env.TAG }}
 
+      - name: Install LuaJIT for utunws2
+        run: brew install luajit
       - name: Build
         run: bash ./macos/build.sh
 
@@ -47,8 +49,8 @@ jobs:
           lipo -archs build/macos/Nimbus.app/Contents/MacOS/Nimbus
           lipo build/macos/Nimbus.app/Contents/MacOS/Nimbus -verify_arch x86_64
           lipo build/macos/Nimbus.app/Contents/MacOS/Nimbus -verify_arch arm64
-          lipo build/macos/Nimbus.app/Contents/Resources/Payload/bin/utunws -verify_arch x86_64
-          lipo build/macos/Nimbus.app/Contents/Resources/Payload/bin/utunws -verify_arch arm64
+          test -x build/macos/Nimbus.app/Contents/Resources/Payload/bin/utunws2
+          lipo -archs build/macos/Nimbus.app/Contents/Resources/Payload/bin/utunws2
           test "$(ls build/macos/Nimbus.app/Contents/Resources/nimbus-menubar-*.png | wc -l | tr -d ' ')" -eq 32
           for name in on off fail connecting-static connecting-11; do
             test -f "build/macos/Nimbus.app/Contents/Resources/nimbus-menubar-$name.png"

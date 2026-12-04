@@ -17,7 +17,7 @@
     <!-- Strategy files are shared with the Mac app; tests run against the real ones. -->
     <None Include="..\..\..\macos\Payload\strategies.tsv" Link="payload\strategies.tsv" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\macos\Payload\strategies\*.conf.in" Link="payload\strategies\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\macos\Payload\discord-media.conf.in" Link="payload\discord-media.conf.in" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\macos\Payload\lua\*.lua" Link="payload\lua\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\macos\Payload\default-lists\*.txt" Link="payload\default-lists\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- Tray icons, to check every state maps to a real multi-size ICO. -->
     <None Include="..\..\src\Nimbus\Assets\tray\**\*.ico" Link="tray\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

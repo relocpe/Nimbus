@@ -1,0 +1,47 @@
+# macOS utunws2 (zapret2 + LuaJIT). Invoked from macos/build.sh.
+CC ?= cc
+SDKROOT ?= $(shell xcrun --sdk macosx --show-sdk-path)
+export MACOSX_DEPLOYMENT_TARGET ?= 14.0
+OPTIMIZE ?= -Os
+CFLAGS += -std=gnu99 $(OPTIMIZE) -flto=auto -ffunction-sections -fdata-sections -Wno-address-of-packed-member
+LDFLAGS += -flto=auto -Wl,-dead_strip
+LIBS = -lz -lm
+SRC_FILES = *.c crypto/*.c
+
+BREW_LUA_PREFIX := $(shell brew --prefix luajit 2>/dev/null)
+X86_LUA_PREFIX ?= /usr/local/opt/luajit
+UNAME_M := $(shell uname -m)
+
+.PHONY: mac clean arch-arm64 arch-x86_64
+
+mac:
+	@test -n "$(BREW_LUA_PREFIX)" || (echo "Install LuaJIT: brew install luajit" >&2; exit 1)
+ifeq ($(UNAME_M),arm64)
+	$(MAKE) -f Makefile.mac arch-arm64 LUA_PREFIX="$(BREW_LUA_PREFIX)"
+	@if [ -d "$(X86_LUA_PREFIX)/lib" ]; then \
+		$(MAKE) -f Makefile.mac arch-x86_64 LUA_PREFIX="$(X86_LUA_PREFIX)" && \
+		lipo -create -output utunws2 utunws2x utunws2a && rm -f utunws2x utunws2a; \
+	else \
+		echo "note: no x86_64 luajit at $(X86_LUA_PREFIX) — shipping arm64-only utunws2" >&2; \
+		cp utunws2a utunws2; \
+	fi
+else
+	$(MAKE) -f Makefile.mac arch-x86_64 LUA_PREFIX="$(BREW_LUA_PREFIX)"
+	cp utunws2x utunws2
+	rm -f utunws2a
+endif
+
+arch-arm64:
+	$(CC) $(CFLAGS) -DLUAJIT -I$(LUA_PREFIX)/include/luajit-2.1 -isysroot "$(SDKROOT)" \
+		-o utunws2a $(SRC_FILES) -target arm64-apple-macos$(MACOSX_DEPLOYMENT_TARGET) \
+		$(LIBS) "$(LUA_PREFIX)/lib/libluajit-5.1.a" $(LDFLAGS)
+	strip utunws2a
+
+arch-x86_64:
+	$(CC) $(CFLAGS) -DLUAJIT -I$(LUA_PREFIX)/include/luajit-2.1 -isysroot "$(SDKROOT)" \
+		-o utunws2x $(SRC_FILES) -target x86_64-apple-macos$(MACOSX_DEPLOYMENT_TARGET) \
+		$(LIBS) "$(LUA_PREFIX)/lib/libluajit-5.1.a" $(LDFLAGS)
+	strip utunws2x
+
+clean:
+	rm -f utunws2 utunws2a utunws2x

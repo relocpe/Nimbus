@@ -1,20 +1,66 @@
 #!/bin/sh
-# Builds the utunws config run.sh starts the engine with. Sourced, not executed.
-# macos/tests/conf-lib-test.sh checks it without root or the engine.
+# Builds zapret2 engine config for run.sh.
 
-# $1 base dir, $2 lists dir, $3 ipset file, $4 strategy template, $5 Discord media template
-# stdout: the strategy, then the always-on Discord media profile, with paths filled in.
-# The user's bypass ipset and the Valve exclude are attached right after every "ipset-exclude-user" line.
+# $1 base, $2 lists, $3 ipset file, $4 strategy template, $5 youtube ws mode
 conf_assemble() {
-    {
-        /usr/bin/sed -e "s|@BASE@|$1|g" -e "s|@LISTS@|$2|g" -e "s|@IPSET@|$3|g" "$4"
-        printf '\n--new\n'
-        /usr/bin/sed -e "s|@BASE@|$1|g" -e "s|@LISTS@|$2|g" -e "s|@IPSET@|$3|g" "$5"
-    } | /usr/bin/awk -v lists="$2" '
-        NF { print }
-        /--ipset-exclude=.*ipset-exclude-user\.txt/ {
-            print "--ipset=\"" lists "/ipset-all-user.txt\""
-            print "--ipset-exclude=\"" lists "/ipset-valve.txt\""
-        }
-    '
+    BASE=$1
+    LISTS=$2
+    IPSET=$3
+    TEMPLATE=$4
+    YTWS=${5:-ws-disorder}
+    LUA="$BASE/lua"
+
+    /usr/bin/sed -e "s|@BASE@|$BASE|g" \
+        -e "s|@LISTS@|$LISTS|g" \
+        -e "s|@LUA@|$LUA|g" \
+        -e "s|@IPSET@|$IPSET|g" \
+        -e "s|@GAME_FILTER_TCP@|12|g" \
+        -e "s|@GAME_FILTER_UDP@|12|g" \
+        -e "s|\"$LISTS/ipset-all.txt\"|$IPSET|g" \
+        -e "s|$LISTS/ipset-all.txt|$IPSET|g" \
+        "$TEMPLATE" | /usr/bin/awk -v ytws="$YTWS" -v lists="$LISTS" '
+function ytws_profile() {
+    if (ytws == "disabled") return
+    print "--name=GooglevideoWS"
+    print "--filter-tcp=443"
+    print "--hostlist-domains=googlevideo.com"
+    print "--payload=all"
+    print "--in-range=-s1"
+    print "--lua-desync=wssize_first_retry"
+    print "--lua-desync=wssize_compensate"
+    print "--in-range=x"
+    print "--lua-desync=wssize:wsize=1:scale=1"
+    print "--payload=tls_client_hello"
+    if (ytws == "ws-fake") {
+        print "--lua-desync=fake:blob=gz:tcp_seq=-10000:tcp_ack=-66000:ip_id=zero:repeats=5"
+        print "--lua-desync=multidisorder:pos=1,midsld:ip_id=zero"
+    } else if (ytws == "ws-disorder2") {
+        print "--lua-desync=multidisorder:pos=1,sld+2,midsld+2,endhost-3:ip_id=zero"
+    } else {
+        print "--lua-desync=multidisorder:pos=1,midsld-1:ip_id=zero"
+    }
+    print "--new"
+}
+function emit_token(tok) {
+    sub(/[ \t\r]+$/, "", tok)
+    if (tok == "") return
+    print tok
+    if (tok ~ /ipset-exclude-user\.txt/) {
+        print "--ipset=\"" lists "/ipset-all-user.txt\""
+        print "--ipset-exclude=\"" lists "/ipset-valve.txt\""
+    }
+}
+function emit_line(line,    i, n, parts) {
+    sub(/^[ \t]+/, "", line)
+    sub(/[ \t]+$/, "", line)
+    if (line == "" || line ~ /^#/) return
+    if (line ~ /^@YOUTUBE_WS_PROFILE@/) { ytws_profile(); return }
+    n = split(line, parts, / --/)
+    for (i = 1; i <= n; i++) {
+        if (i == 1) emit_token(parts[i])
+        else emit_token("--" parts[i])
+    }
+}
+{ emit_line($0) }
+'
 }

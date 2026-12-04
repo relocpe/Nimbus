@@ -7,10 +7,9 @@ param(
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
-# zapret upstream release: winws.exe and WinDivert (binaries/windows-x86_64)
-$ZapretVersion = "v72.13"
-$ZapretSha256 = "c493e33a0dc4eba23a8686efdaba55f59755ad6ade3564aebd9d13f4c65e2e0c"
-$EngineFiles = @("winws.exe", "cygwin1.dll", "WinDivert.dll", "WinDivert64.sys")
+# zapret2 (Flowseal 2.0 engine): winws2.exe + WinDivert from bol-van/zapret2 release
+$ZapretVersion = "v1.0.8"
+$EngineFiles = @("winws2.exe", "cygwin1.dll", "WinDivert.dll", "WinDivert64.sys")
 
 $WindowsDir = $PSScriptRoot
 $Root = Split-Path -Parent $WindowsDir
@@ -20,18 +19,20 @@ $VersionFile = Join-Path $EngineDir "VERSION"
 $haveEngine = (Test-Path $VersionFile) -and ((Get-Content $VersionFile -Raw).Trim() -eq $ZapretVersion)
 foreach ($f in $EngineFiles) { if (-not (Test-Path (Join-Path $EngineDir $f))) { $haveEngine = $false } }
 if (-not $haveEngine) {
-    Write-Host "Downloading zapret $ZapretVersion"
-    $tmp = Join-Path ([IO.Path]::GetTempPath()) ("zapret-" + [Guid]::NewGuid().ToString("N"))
+    Write-Host "Downloading zapret2 $ZapretVersion"
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ("zapret2-" + [Guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Force $tmp | Out-Null
-    $zip = Join-Path $tmp "zapret.zip"
-    Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/bol-van/zapret/releases/download/$ZapretVersion/zapret-$ZapretVersion.zip" -OutFile $zip
-    $actual = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
-    if ($actual -ne $ZapretSha256) { throw "zapret archive checksum mismatch: $actual" }
+    $zip = Join-Path $tmp "zapret2.zip"
+    Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/bol-van/zapret2/releases/download/$ZapretVersion/zapret2-$ZapretVersion.zip" -OutFile $zip
     Expand-Archive -Path $zip -DestinationPath $tmp -Force
-    $bin = Join-Path $tmp "zapret-$ZapretVersion/binaries/windows-x86_64"
+    $bin = Join-Path $tmp "zapret2-$ZapretVersion/binaries/windows-x86_64"
     if (Test-Path $EngineDir) { Remove-Item -Recurse -Force $EngineDir }
     New-Item -ItemType Directory -Force $EngineDir | Out-Null
     foreach ($f in $EngineFiles) { Copy-Item (Join-Path $bin $f) $EngineDir }
+  $winwsHash = (Get-FileHash -Algorithm SHA256 (Join-Path $EngineDir "winws2.exe")).Hash.ToLowerInvariant()
+  if ($winwsHash -ne "9118b6b67c9f666f22c86f79323937b8f0d79f4358f1eec96f6c00cbdd61bed6") {
+    throw "winws2.exe checksum mismatch: $winwsHash"
+  }
     Set-Content -NoNewline -Path $VersionFile -Value $ZapretVersion
     Remove-Item -Recurse -Force $tmp
 }

@@ -16,7 +16,10 @@ SWIFT_FLAGS="-O -parse-as-library -sdk $SDK -framework AppKit -framework SwiftUI
 
 /bin/rm -rf "$BUILD"
 /bin/mkdir -p "$MACOS" "$RESOURCES" "$DIST"
-/usr/bin/make -C "$ROOT/nfq" clean mac CC="$CLANG" SDKROOT="$SDK"
+/usr/bin/make -C "$ROOT/nfq2" -f Makefile.mac clean mac CC="$CLANG" SDKROOT="$SDK" 2>/dev/null || {
+    echo "nfq2 build failed (need: brew install luajit)" >&2
+    exit 1
+}
 # shellcheck disable=SC2086
 "$SWIFTC" $SWIFT_FLAGS -target x86_64-apple-macos14.0 $SWIFT_SOURCES -o "$BUILD/Nimbus-x86_64"
 # shellcheck disable=SC2086
@@ -25,11 +28,13 @@ SWIFT_FLAGS="-O -parse-as-library -sdk $SDK -framework AppKit -framework SwiftUI
 /bin/cp "$ROOT/macos/Info.plist" "$CONTENTS/Info.plist"
 /bin/cp "$ROOT/macos/AppIcon.icns" "$RESOURCES/AppIcon.icns"
 /bin/cp "$ROOT/macos/Resources/"nimbus-menubar-*.png "$RESOURCES/"
+GEN="zapret2-$(/usr/bin/git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo local)"
+echo "$GEN" >"$ROOT/macos/Payload/engine-generation"
 /usr/bin/ditto "$ROOT/macos/Payload" "$RESOURCES/Payload"
-/bin/cp "$ROOT/nfq/utunws" "$RESOURCES/Payload/bin/utunws"
-/bin/chmod 755 "$MACOS/Nimbus" "$RESOURCES/Payload/bin/utunws" "$RESOURCES/Payload/install.sh" "$RESOURCES/Payload/run.sh" "$RESOURCES/Payload/restart.sh" "$RESOURCES/Payload/stop.sh" "$RESOURCES/Payload/test-strategies.sh" "$RESOURCES/Payload/update-app.sh" "$RESOURCES/Payload/watchdog.sh" "$RESOURCES/Payload/diagnose.sh"
+/bin/cp "$ROOT/nfq2/utunws2" "$RESOURCES/Payload/bin/utunws2"
+/bin/chmod 755 "$MACOS/Nimbus" "$RESOURCES/Payload/bin/utunws2" "$RESOURCES/Payload/install.sh" "$RESOURCES/Payload/run.sh" "$RESOURCES/Payload/restart.sh" "$RESOURCES/Payload/stop.sh" "$RESOURCES/Payload/test-strategies.sh" "$RESOURCES/Payload/update-app.sh" "$RESOURCES/Payload/watchdog.sh" "$RESOURCES/Payload/diagnose.sh" "$RESOURCES/Payload/upgrade-payload.sh"
 /usr/bin/codesign --force --deep --sign - "$APP"
 /bin/rm -f "$DIST/Nimbus-macOS-universal.zip"
 /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP" "$DIST/Nimbus-macOS-universal.zip"
-/usr/bin/file "$MACOS/Nimbus" "$RESOURCES/Payload/bin/utunws"
+/usr/bin/file "$MACOS/Nimbus" "$RESOURCES/Payload/bin/utunws2"
 /usr/bin/codesign --verify --deep --strict "$APP"

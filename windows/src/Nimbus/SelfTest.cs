@@ -36,9 +36,10 @@ internal static class SelfTest
             {
                 foreach (var mode in new[] { IpsetModes.None, IpsetModes.Loaded, IpsetModes.Any })
                 {
+                    Directory.CreateDirectory(Paths.LuaDir);
+                    Payload.Extract("payload/lua/", Paths.LuaDir);
                     var args = EngineArguments.Build(Payload.ReadText($"payload/strategies/{strategy.Id}.conf.in"), Paths.Base, Paths.RuntimeLists,
-                        EngineArguments.IpsetPath(mode, Paths.Base, Paths.RuntimeLists), leaveAlone: true,
-                        discordTemplate: Payload.ReadText("payload/discord-media.conf.in"));
+                        Paths.LuaDir, EngineArguments.IpsetPath(mode, Paths.Base, Paths.RuntimeLists), leaveAlone: true);
                     var psi = new ProcessStartInfo(Paths.Winws) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = Paths.BinDir };
                     psi.ArgumentList.Add("--dry-run");
                     foreach (var a in args) psi.ArgumentList.Add(a);
@@ -59,8 +60,7 @@ internal static class SelfTest
             var loaded = EngineArguments.IpsetPath(IpsetModes.Loaded, Paths.Base, Paths.RuntimeLists);
             foreach (var game in new[] { GameFilterModes.Games, GameFilterModes.Wide })
             {
-                var args = EngineArguments.Build(defaultTemplate, Paths.Base, Paths.RuntimeLists, loaded, gameFilterMode: game, wfIface: 1, leaveAlone: true,
-                    discordTemplate: Payload.ReadText("payload/discord-media.conf.in"));
+                var args = EngineArguments.Build(defaultTemplate, Paths.Base, Paths.RuntimeLists, Paths.LuaDir, loaded, gameFilterMode: game, wfIface: 1, leaveAlone: true);
                 var psi = new ProcessStartInfo(Paths.Winws) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = Paths.BinDir };
                 psi.ArgumentList.Add("--dry-run");
                 foreach (var a in args) psi.ArgumentList.Add(a);

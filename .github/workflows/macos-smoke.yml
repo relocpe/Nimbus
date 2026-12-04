@@ -23,6 +23,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - name: Install LuaJIT for utunws2
+        run: brew install luajit
       - name: Build
         run: bash ./macos/build.sh
       - name: Smoke

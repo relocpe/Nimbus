@@ -39,7 +39,7 @@ case "$TEST_UID:$TEST_GID" in
     *[!0-9:]*|:|*:|:*) exit 1 ;;
 esac
 
-if /usr/bin/pgrep -x utunws >/dev/null 2>&1; then ORIGINAL_RUNNING=1; fi
+if /usr/bin/pgrep -x utunws2 >/dev/null 2>&1; then ORIGINAL_RUNNING=1; fi
 
 restore() {
     trap - EXIT INT TERM HUP
@@ -173,7 +173,7 @@ wait_for_engine() {
     I=0
     while [ "$I" -lt 80 ]; do
         if cancel_requested; then return 2; fi
-        NEW_PID=$(/usr/bin/pgrep -x utunws 2>/dev/null | /usr/bin/head -1)
+        NEW_PID=$(/usr/bin/pgrep -x utunws2 2>/dev/null | /usr/bin/head -1)
         if [ -n "$NEW_PID" ] && [ "$NEW_PID" != "$OLD_PID" ] && /sbin/ifconfig utun50 >/dev/null 2>&1 && /sbin/pfctl -a com.apple/zapret-macos -sr 2>/dev/null | /usr/bin/grep -q route-to; then
             return 0
         fi
@@ -185,7 +185,7 @@ wait_for_engine() {
 
 start_strategy() {
     STRATEGY=$1
-    OLD_PID=$(/usr/bin/pgrep -x utunws 2>/dev/null | /usr/bin/head -1)
+    OLD_PID=$(/usr/bin/pgrep -x utunws2 2>/dev/null | /usr/bin/head -1)
     printf '%s\n' "$STRATEGY" >"$DATA_ROOT/selected-strategy"
     printf 'any\n' >"$DATA_ROOT/ipset-mode"
     if [ "$INSTALLED" -eq 0 ]; then

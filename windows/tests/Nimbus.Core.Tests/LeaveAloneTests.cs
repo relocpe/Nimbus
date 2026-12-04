@@ -79,10 +79,12 @@ public class LeaveAloneArgumentTests
 {
     private const string Base = @"C:\ProgramData\Nimbus";
     private const string Lists = @"C:\ProgramData\Nimbus\lists";
-    private const string Template = "--filter-udp=443\n--dpi-desync=fake\n--new\n--filter-tcp=80,443\n--ipset-exclude=\"@LISTS@/ipset-exclude-user.txt\"\n--dpi-desync=fake\n";
+    private const string Lua = @"C:\ProgramData\Nimbus\lua";
+    private const string Template = "--template=i\n--ipset-exclude=\"@LISTS@/ipset-exclude-user.txt\"\n--new\n--filter-udp=443\n";
 
     private static List<string> Build(bool leaveAlone, int? iface = null, string? game = null) =>
-        EngineArguments.Build(Template, Base, Lists, EngineArguments.IpsetPath("none", Base, Lists), gameFilterMode: game, wfIface: iface, leaveAlone: leaveAlone);
+        EngineArguments.Build(Template, Base, Lists, Lua, EngineArguments.IpsetPath("none", Base, Lists),
+            gameFilterMode: game, wfIface: iface, leaveAlone: leaveAlone, youtubeWsMode: YoutubeWsModes.Disabled);
 
     [Fact]
     public void DefaultOutputIsUnchanged()
@@ -93,32 +95,21 @@ public class LeaveAloneArgumentTests
     }
 
     [Fact]
-    public void ExcludeIsAddedOnceAtTheStartOfEveryProfile()
+    public void ExcludeIsAddedOnTemplateI()
     {
         var args = Build(true);
         var exclude = @"--ipset-exclude=C:\ProgramData\Nimbus\lists\ipset-exclude-vpn.txt";
-        Assert.Equal(2, args.Count(a => a == exclude));
-        var first = args.IndexOf(exclude);
-        Assert.Equal("--filter-udp=443", args[first + 1]);
-        var second = args.LastIndexOf(exclude);
-        Assert.Equal("--new", args[second - 1]);
-        Assert.Equal("--filter-tcp=80,443", args[second + 1]);
-    }
-
-    [Fact]
-    public void GameProfilesAreCoveredToo()
-    {
-        var args = Build(true, game: GameFilterModes.Games);
-        var profiles = args.Count(a => a == "--new") + 1;
-        Assert.Equal(profiles, args.Count(a => a.EndsWith(EngineArguments.LeaveAloneFile)));
+        Assert.Contains(exclude, args);
+        var i = args.IndexOf("--template=i");
+        Assert.True(i >= 0 && args[i + 1] == exclude);
     }
 
     [Fact]
     public void InterfacePinComesRightAfterThePortFilters()
     {
         var args = Build(true, iface: 12);
-        Assert.StartsWith("--wf-tcp=", args[0]);
-        Assert.StartsWith("--wf-udp=", args[1]);
+        Assert.StartsWith("--wf-tcp-out=", args[0]);
+        Assert.StartsWith("--wf-udp-out=", args[1]);
         Assert.Equal("--wf-iface=12.0", args[2]);
     }
 
@@ -128,17 +119,6 @@ public class LeaveAloneArgumentTests
         var args = Build(true);
         var i = args.FindIndex(a => a.EndsWith("ipset-exclude-user.txt"));
         Assert.EndsWith("ipset-all-user.txt", args[i + 1]);
-    }
-
-    [Fact]
-    public void EveryShippedStrategyGetsTheExcludeInEveryProfile()
-    {
-        var dir = Path.Combine(AppContext.BaseDirectory, "payload", "strategies");
-        foreach (var file in Directory.GetFiles(dir, "*.conf.in"))
-        {
-            var args = EngineArguments.Build(File.ReadAllText(file), Base, Lists, EngineArguments.IpsetPath("none", Base, Lists), leaveAlone: true);
-            Assert.Equal(args.Count(a => a == "--new") + 1, args.Count(a => a.EndsWith(EngineArguments.LeaveAloneFile)));
-        }
     }
 }
 

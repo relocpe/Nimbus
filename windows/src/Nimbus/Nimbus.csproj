@@ -15,7 +15,7 @@
     <ApplicationIcon>Assets\nimbus.ico</ApplicationIcon>
     <!-- Keep in sync with macos/Info.plist NimbusVersion and the release tag without "v" (CI checks this).
          FileVersion drops the "-beta.1" part, ProductVersion keeps it. -->
-    <Version>1.7.2</Version>
+    <Version>1.8.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Nimbus</Product>
     <Company>Nimbus</Company>
@@ -48,9 +48,9 @@
     <EmbeddedResource Include="$(PayloadDir)strategies.tsv" LogicalName="payload/strategies.tsv" />
     <EmbeddedResource Include="$(PayloadDir)ipset-none.txt" LogicalName="payload/ipset-none.txt" />
     <EmbeddedResource Include="$(PayloadDir)ipset-any.txt" LogicalName="payload/ipset-any.txt" />
-    <EmbeddedResource Include="$(PayloadDir)discord-media.conf.in" LogicalName="payload/discord-media.conf.in" />
     <EmbeddedResource Include="$(PayloadDir)strategies\*.conf.in" LogicalName="payload/strategies/%(Filename)%(Extension)" />
-    <EmbeddedResource Include="$(PayloadDir)bin\*.bin" LogicalName="payload/bin/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(PayloadDir)bin\**\*" LogicalName="payload/bin/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(PayloadDir)lua\*.lua" LogicalName="payload/lua/%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\payload\ACTIVE_GAME_UDP.bin" LogicalName="payload/bin/ACTIVE_GAME_UDP.bin" />
     <EmbeddedResource Include="$(PayloadDir)default-lists\*.txt" LogicalName="payload/default-lists/%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(EngineDir)*.exe;$(EngineDir)*.dll;$(EngineDir)*.sys" LogicalName="engine/%(Filename)%(Extension)" />
@@ -62,7 +62,7 @@
   </ItemGroup>
 
   <Target Name="CheckEngine" BeforeTargets="Build" Condition="'$(AllowMissingEngine)' != 'true'">
-    <Error Condition="!Exists('$(EngineDir)winws.exe') Or !Exists('$(EngineDir)WinDivert64.sys') Or !Exists('$(EngineDir)WinDivert.dll') Or !Exists('$(EngineDir)cygwin1.dll')"
-           Text="windows/engine is missing winws.exe/WinDivert. Run windows/build.ps1 (or pass -p:AllowMissingEngine=true for a UI-only build)." />
+    <Error Condition="!Exists('$(EngineDir)winws2.exe') Or !Exists('$(EngineDir)WinDivert64.sys') Or !Exists('$(EngineDir)WinDivert.dll') Or !Exists('$(EngineDir)cygwin1.dll')"
+           Text="windows/engine is missing winws2.exe/WinDivert. Run windows/build.ps1 (or pass -p:AllowMissingEngine=true for a UI-only build)." />
   </Target>
 </Project>

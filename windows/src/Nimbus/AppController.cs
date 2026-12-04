@@ -68,7 +68,7 @@ internal sealed class AppController
         // Resume after reboot/update, like the Mac LaunchDaemon that keeps running without the app
         if (State.Read(Paths.EngineEnabled) == "1" && !Engine.IsRunning)
         {
-            RunEngineOperation(() => Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter));
+            RunEngineOperation(() => Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter, youtubeWsMode: SelectedYoutubeWs));
         }
         if (showOnLaunch) hud.ShowHud();
     }
@@ -103,7 +103,7 @@ internal sealed class AppController
             try { Clipboard.SetText(text); ShowNotice("Логи скопированы"); }
             catch (Exception ex) { ShowError(ex.Message); }
         };
-        model.RestartService = () => { if (Engine.IsRunning) { RunEngineOperation(() => Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter)); } };
+        model.RestartService = () => { if (Engine.IsRunning) { RunEngineOperation(() => Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter, youtubeWsMode: SelectedYoutubeWs)); } };
         model.OpenGitHub = () => OpenShell(Updater.RepoUrl);
         model.InstallUpdate = InstallUpdate;
         model.Quit = () => Application.Current.Shutdown();
@@ -134,6 +134,8 @@ internal sealed class AppController
 
     private string SelectedGameFilter => GameFilterModes.Normalize(State.Read(Paths.GameFilterMode));
 
+    private string SelectedYoutubeWs => YoutubeWsModes.Normalize(State.Read(Paths.YoutubeWsMode));
+
     private static void InitializeUserData()
     {
         Directory.CreateDirectory(Paths.UserLists);
@@ -141,6 +143,7 @@ internal sealed class AppController
         if (!File.Exists(Paths.SelectedStrategy)) State.Write(Paths.SelectedStrategy, StrategyCatalog.DefaultId);
         if (!File.Exists(Paths.IpsetMode)) State.Write(Paths.IpsetMode, IpsetModes.None);
         if (!File.Exists(Paths.GameFilterMode)) State.Write(Paths.GameFilterMode, GameFilterModes.Off);
+        if (!File.Exists(Paths.YoutubeWsMode)) State.Write(Paths.YoutubeWsMode, YoutubeWsModes.DefaultId);
         if (!File.Exists(Paths.VpnAutoPause)) State.Write(Paths.VpnAutoPause, "0");
     }
 
@@ -224,7 +227,7 @@ internal sealed class AppController
     {
         try
         {
-            return Process.GetProcessesByName("winws").Select(p => { using (p) return p.StartTime; }).OrderBy(t => t).FirstOrDefault() is { } t && t != default ? t : null;
+            return Process.GetProcessesByName("winws2").Select(p => { using (p) return p.StartTime; }).OrderBy(t => t).FirstOrDefault() is { } t && t != default ? t : null;
         }
         catch
         {
@@ -300,7 +303,7 @@ internal sealed class AppController
         {
             RunEngineOperation(() =>
             {
-                Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter);
+                Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter, youtubeWsMode: SelectedYoutubeWs);
                 State.Write(Paths.EngineEnabled, "1");
             });
         }
@@ -369,7 +372,7 @@ internal sealed class AppController
     {
         if (Engine.IsRunning)
         {
-            RunEngineOperation(() => Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter));
+            RunEngineOperation(() => Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter, youtubeWsMode: SelectedYoutubeWs));
         }
     }
 
@@ -594,7 +597,7 @@ internal sealed class AppController
                 }
                 catch
                 {
-                    if (wasRunning) Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter);
+                    if (wasRunning) Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter, youtubeWsMode: SelectedYoutubeWs);
                     throw;
                 }
             });
@@ -683,7 +686,7 @@ internal sealed class AppController
         pendingPlan = "";
         lastPlanRestart = DateTime.UtcNow;
         Log.Write($"network changed ({running} → {wanted}), restarting the engine");
-        RunEngineOperation(() => Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter, network: snapshot));
+        RunEngineOperation(() => Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter, youtubeWsMode: SelectedYoutubeWs, network: snapshot));
     }
 
     private void SaveLeaveAlone(string text)
@@ -732,7 +735,7 @@ internal sealed class AppController
             pausedByVpn = false;
             RunEngineOperation(() =>
             {
-                Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter);
+                Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter, youtubeWsMode: SelectedYoutubeWs);
                 State.Write(Paths.EngineEnabled, "1");
             }, failure =>
             {
