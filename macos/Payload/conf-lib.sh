@@ -18,7 +18,13 @@ conf_assemble() {
         -e "s|@GAME_FILTER_UDP@|12|g" \
         -e "s|\"$LISTS/ipset-all.txt\"|\"$IPSET\"|g" \
         -e "s|$LISTS/ipset-all.txt|$IPSET|g" \
-        "$TEMPLATE" | /usr/bin/awk -v ytws="$YTWS" -v lists="$LISTS" '
+        "$TEMPLATE" | /usr/bin/awk -v ytws="$YTWS" -v lists="$LISTS" -v lua="$LUA" '
+BEGIN {
+    if (ytws != "disabled") {
+        print "--lua-init=@\"" lua "/wssize-compensate.lua\""
+        print "--lua-init=@\"" lua "/wssize-retry.lua\""
+    }
+}
 function ytws_profile() {
     if (ytws == "disabled") return
     print "--name=GooglevideoWS"

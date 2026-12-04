@@ -58,6 +58,11 @@ done
 
 OUT=$(conf_assemble "$BASE" "$LISTS" "$IPSET" "$PAYLOAD/strategies/general-simple-fake.conf.in" disabled)
 check 'YouTube WS can be disabled' "$(printf '%s\n' "$OUT" | grep -c 'GooglevideoWS')" 0
+check 'YouTube WS off does not load wssize scripts' "$(printf '%s\n' "$OUT" | grep -c 'wssize-retry.lua')" 0
+
+OUT_WS=$(conf_assemble "$BASE" "$LISTS" "$IPSET" "$PAYLOAD/strategies/general-simple-fake.conf.in" ws-disorder)
+check 'YouTube WS loads wssize retry' "$(printf '%s\n' "$OUT_WS" | grep -c 'wssize-retry.lua')" 1
+check 'YouTube WS loads wssize compensate' "$(printf '%s\n' "$OUT_WS" | grep -c 'wssize-compensate.lua')" 1
 
 IPSET_NONE="$BASE/ipset-none.txt"
 OUT_NONE=$(conf_assemble "$BASE" "$LISTS" "$IPSET_NONE" "$PAYLOAD/strategies/general-simple-fake.conf.in" ws-disorder)

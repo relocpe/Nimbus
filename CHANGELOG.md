@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.10
+
+- macOS: режим YouTube WS подгружает `wssize-retry.lua` и `wssize-compensate.lua`, иначе движок падает с «wssize_first_retry does not exist».
+
 ## 1.8.9
 
 - Windows-сборки снова попадают в релиз: `ACTIVE_GAME_UDP.bin` больше не встраивается дважды.
