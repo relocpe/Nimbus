@@ -48,7 +48,9 @@ internal static class SelfTest
                     var stderr = p.StandardError.ReadToEndAsync();
                     if (!p.WaitForExit(20000)) { p.Kill(); }
                     var output = (stdout.Result + stderr.Result).Trim();
-                    var last = output.Length == 0 ? "" : output.Split('\n')[^1].Trim();
+                    var last = output.Length == 0
+                        ? (p.HasExited ? $"exit {p.ExitCode}" : "timed out")
+                        : output.Split('\n')[^1].Trim();
                     var ok = p.HasExited && p.ExitCode == 0;
                     if (!ok) failures++;
                     Line($"{(ok ? "ok  " : "FAIL")} dry-run {strategy.Id} ipset={mode}: {last}");
