@@ -26,6 +26,20 @@ internal static class SelfTest
             Directory.CreateDirectory(Paths.UserLists);
             Payload.Extract("payload/default-lists/", Paths.UserLists, overwrite: false);
             Engine.PrepareFiles();
+            if (Payload.HasEngine)
+            {
+                var expected = Payload.ReadText("engine/VERSION").Trim();
+                var vpsi = new ProcessStartInfo(Paths.Winws) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = Paths.BinDir };
+                vpsi.ArgumentList.Add("--version");
+                using var vp = Process.Start(vpsi)!;
+                var vout = vp.StandardOutput.ReadToEndAsync();
+                var verr = vp.StandardError.ReadToEndAsync();
+                if (!vp.WaitForExit(10000)) { vp.Kill(); }
+                var version = (vout.Result + verr.Result).Trim();
+                var vok = version.Contains(expected, StringComparison.Ordinal);
+                if (!vok) failures++;
+                Line($"{(vok ? "ok  " : "FAIL")} winws2 --version: {version.Split('\n')[0].Trim()} (expected {expected})");
+            }
             Directory.CreateDirectory(Paths.RuntimeLists);
             foreach (var name in ListCatalog.Names) File.Copy(Path.Combine(Paths.UserLists, name), Path.Combine(Paths.RuntimeLists, name), true);
             // documentation addresses stand in for VPN servers; the file has to exist before winws parses its arguments
