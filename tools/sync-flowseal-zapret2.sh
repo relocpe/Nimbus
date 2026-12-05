@@ -2,13 +2,12 @@
 # Sync Flowseal zapret-discord-youtube (zapret2 strategies) into macos/Payload.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
-FLOWSEAL_REF="${FLOWSEAL_REF:-main}"
+FLOWSEAL_REF="${FLOWSEAL_REF:-2.0.0}"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
 echo "Cloning Flowseal ($FLOWSEAL_REF)..."
-git clone --depth 1 --branch "$FLOWSEAL_REF" https://github.com/Flowseal/zapret-discord-youtube.git "$TMP/flow" 2>/dev/null \
-  || git clone --depth 1 https://github.com/Flowseal/zapret-discord-youtube.git "$TMP/flow"
+git clone --depth 1 --branch "$FLOWSEAL_REF" https://github.com/Flowseal/zapret-discord-youtube.git "$TMP/flow"
 
 PAYLOAD="$ROOT/macos/Payload"
 /bin/mkdir -p "$PAYLOAD/lua" "$PAYLOAD/strategies" "$PAYLOAD/bin"
@@ -16,6 +15,8 @@ PAYLOAD="$ROOT/macos/Payload"
 echo "Copying lua/ and bin/..."
 /usr/bin/ditto "$TMP/flow/lua" "$PAYLOAD/lua"
 /usr/bin/ditto "$TMP/flow/bin" "$PAYLOAD/bin"
+# winws2 and WinDivert come from the zapret2 release (windows/build.ps1), not from Flowseal
+/bin/rm -f "$PAYLOAD"/bin/*.exe "$PAYLOAD"/bin/*.dll "$PAYLOAD"/bin/*.sys
 
 echo "Updating default lists from Flowseal lists/..."
 for f in list-general.txt list-google.txt list-exclude.txt ipset-all.txt ipset-exclude.txt; do
