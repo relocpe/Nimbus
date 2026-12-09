@@ -15,7 +15,8 @@ public static class EngineArguments
     public static readonly string[] BuiltInIpsets = { DiscordIpsetFile, ValveIpsetFile };
 
     public static List<string> Build(string template, string baseDir, string listsDir, string luaDir, string ipsetPath, char separator = '\\',
-        string? gameFilterMode = null, string? youtubeWsMode = null, int? wfIface = null, bool leaveAlone = false)
+        string? gameFilterMode = null, string? youtubeWsMode = null, int? wfIface = null, bool leaveAlone = false,
+        IReadOnlyList<string>? gamePresetIpsets = null)
     {
         var game = GameFilterModes.Ports(gameFilterMode);
         var gameTcp = game?.Tcp ?? DisabledGamePort;
@@ -38,10 +39,12 @@ public static class EngineArguments
             args.Add("--wf-iface=" + index + ".0");
 
         var profileStart = leaveAlone;
+        // preset subnets only matter while Game Filter is on
+        var presetIpsets = game == null ? Array.Empty<string>() : (gamePresetIpsets ?? Array.Empty<string>());
         var ipsetAll = IpsetPathForProfiles(ipsetPath, lists, separator);
         foreach (var raw in ExpandTemplate(template, youtubeWsMode))
             foreach (var token in SplitCliTokens(raw))
-                Append(args, token, basePath, lists, lua, ipsetAll, separator, leaveAlone, gameTcp, gameUdp, ref profileStart);
+                Append(args, token, basePath, lists, lua, ipsetAll, separator, leaveAlone, gameTcp, gameUdp, presetIpsets, ref profileStart);
 
         return args;
     }
@@ -126,7 +129,7 @@ public static class EngineArguments
     }
 
     private static void Append(List<string> args, string raw, string baseDir, string listsDir, string luaDir, string ipsetPath, char separator,
-        bool leaveAlone, string gameTcp, string gameUdp, ref bool profileStart)
+        bool leaveAlone, string gameTcp, string gameUdp, IReadOnlyList<string> presetIpsets, ref bool profileStart)
     {
         var line = Translate(raw, baseDir, listsDir, luaDir, ipsetPath, separator, gameTcp, gameUdp);
         if (line == null) return;
@@ -146,6 +149,8 @@ public static class EngineArguments
         if (line.StartsWith("--ipset-exclude=", StringComparison.Ordinal) && line.EndsWith("ipset-exclude-user.txt", StringComparison.Ordinal))
         {
             args.Add("--ipset=" + TrimSeparators(listsDir) + separator + "ipset-all-user.txt");
+            foreach (var file in presetIpsets)
+                args.Add("--ipset=" + TrimSeparators(listsDir) + separator + file);
             args.Add("--ipset-exclude=" + TrimSeparators(listsDir) + separator + ValveIpsetFile);
         }
     }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -59,6 +60,7 @@ internal static class Engine
         Stop();
         if (prepare) PrepareFiles();
         CopyLists();
+        var presetIpsets = CopyGamePresets();
 
         string template;
         try
@@ -77,7 +79,7 @@ internal static class Engine
         Directory.CreateDirectory(Paths.LuaDir);
         Payload.Extract("payload/lua/", Paths.LuaDir);
         var args = EngineArguments.Build(template, Paths.Base, Paths.RuntimeLists, Paths.LuaDir, ipset, gameFilterMode: gameFilter,
-            youtubeWsMode: youtubeWs, wfIface: snapshot.Plan.PinnedIfIndex, leaveAlone: true);
+            youtubeWsMode: youtubeWs, wfIface: snapshot.Plan.PinnedIfIndex, leaveAlone: true, gamePresetIpsets: presetIpsets);
         File.WriteAllLines(Paths.EngineArgs, args, new UTF8Encoding(false));
         State.Write(Paths.EnginePlanFile, snapshot.Plan.Signature);
         if (snapshot.Plan.TunnelIndexes.Count > 0)
@@ -164,6 +166,19 @@ internal static class Engine
             }
             File.Copy(source, Path.Combine(Paths.RuntimeLists, name), true);
         }
+    }
+
+    public static IReadOnlyList<GamePreset> GameCatalog() => GamePresets.Parse(Payload.ReadText("payload/games/games.tsv"));
+
+    /// <summary>Writes the built-in preset ipsets next to the other runtime lists; returns the ones the user turned on.</summary>
+    private static IReadOnlyList<string> CopyGamePresets()
+    {
+        foreach (var name in Payload.Names("payload/games/").Where(n => n.EndsWith(".txt", StringComparison.Ordinal)))
+        {
+            var file = Path.Combine(Paths.RuntimeLists, name["payload/games/".Length..]);
+            File.WriteAllBytes(file, Payload.Read(name));
+        }
+        return GamePresets.IpsetFiles(GameCatalog(), GamePresets.ParseSelection(State.Read(Paths.GamePresets)));
     }
 
     /// <summary>Strategies use --dpi-desync-fooling=ts, which needs TCP timestamps (off by default on Windows).</summary>

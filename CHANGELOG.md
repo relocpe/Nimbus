@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Списки: кнопка «Выбрать файл…» (Windows и macOS) и вставка сразу нескольких записей, домены и IP раскладываются по файлам сами. Windows: в Game Filter появились пресеты игр, первый — Battlefield 6.
 - Стратегии, Lua и списки сверены с Flowseal zapret-discord-youtube 2.0.0 (тег `2.0.0`): изменений относительно 1.8.12 нет, `tools/sync-flowseal-zapret2.sh` закреплён на теге.
 - Windows: запускается `winws2.exe` из zapret2 v1.0.8, как и заявлено. Раньше его при каждом старте перезаписывала копия v1.0.7 из общего пейлоада. WinDivert не менялся.
 - macOS: из пейлоада убраны ненужные на Mac `winws2.exe`, `cygwin1.dll` и WinDivert.

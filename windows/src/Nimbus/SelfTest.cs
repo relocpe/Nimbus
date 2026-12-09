@@ -93,6 +93,17 @@ internal static class SelfTest
                 if (!ok) Line(output);
             }
 
+            foreach (var preset in Engine.GameCatalog())
+            {
+                File.WriteAllBytes(Path.Combine(Paths.RuntimeLists, preset.IpsetFile), Payload.Read("payload/games/" + preset.IpsetFile));
+                var args = EngineArguments.Build(defaultTemplate, Paths.Base, Paths.RuntimeLists, Paths.LuaDir, loaded, gameFilterMode: GameFilterModes.Wide, wfIface: 1,
+                    leaveAlone: true, gamePresetIpsets: new[] { preset.IpsetFile });
+                var (ok, last, output) = DryRun(args);
+                if (!ok) failures++;
+                Line($"{(ok ? "ok  " : "FAIL")} dry-run {StrategyCatalog.DefaultId} preset={preset.Id}: {last}");
+                if (!ok) Line(output);
+            }
+
             Line("");
             // the same engine pinned to a real interface, with exclusions loaded: winws has to accept the filter and stay up
             var nicIndex = RealInterfaceIndex();

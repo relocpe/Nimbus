@@ -28,6 +28,8 @@ internal sealed record UserEntryRow(string File, string Value)
     public bool IsBypass => Badge == "обход";
 }
 
+internal sealed record GamePresetRow(string Id, string Name, bool On);
+
 internal sealed record DiagnosticViewRow(string Level, string Name, string Detail, bool ShowSeparator)
 {
     public bool IsFail => Level == "FAIL";
@@ -101,6 +103,7 @@ internal sealed class HudModel : INotifyPropertyChanged
     private IReadOnlyList<TestRow> testRows = Array.Empty<TestRow>();
     private IReadOnlyList<ListRow> lists = Array.Empty<ListRow>();
     private IReadOnlyList<UserEntryRow> userEntries = Array.Empty<UserEntryRow>();
+    private IReadOnlyList<GamePresetRow> gamePresetRows = Array.Empty<GamePresetRow>();
     private IReadOnlyList<DiagnosticViewRow> diagnostics = Array.Empty<DiagnosticViewRow>();
     private int? discordMs, youTubeMs;
     private IReadOnlyList<double> latencySamples = Array.Empty<double>();
@@ -157,7 +160,7 @@ internal sealed class HudModel : INotifyPropertyChanged
     }
     public string Logs { get => logs; set { if (Set(ref logs, value)) Raise(nameof(LogsText), nameof(HasLogs)); } }
     public IReadOnlyList<ListRow> Lists { get => lists; set => Set(ref lists, value); }
-    public string EditorName { get => editorName; set => Set(ref editorName, value); }
+    public string EditorName { get => editorName; set { if (Set(ref editorName, value)) Raise(nameof(EditorIsUserList)); } }
     public string EditorTitle { get => editorTitle; set => Set(ref editorTitle, value); }
     public string EditorText { get => editorText; set => Set(ref editorText, value); }
     public string Notice { get => notice; set { if (Set(ref notice, value)) Raise(nameof(HasNotice)); } }
@@ -365,7 +368,7 @@ internal sealed class HudModel : INotifyPropertyChanged
         foreach (var id in IpsetModes.Menu)
             items.Add(new("p:" + id, IpsetModes.MenuTitle, "\uE81E", IpsetModes.MenuTitle + ": " + IpsetModes.Title(id), "", () => SelectIpset(id), ipsetMode == id, !busy));
         foreach (var (id, title) in new[] { (GameFilterModes.Off, "Выкл"), (GameFilterModes.Games, "Игры"), (GameFilterModes.Wide, "Широкий") })
-            items.Add(new("g:" + id, "Игровой фильтр", "\uE7FC", "Игровой фильтр: " + title, "", () => SelectGameFilter(id), gameFilterMode == id, !busy));
+            items.Add(new("g:" + id, "Game Filter", "\uE7FC", "Game Filter: " + title, "", () => SelectGameFilter(id), gameFilterMode == id, !busy));
         items.Add(new("autopause", "Параметры", "\uE769", "Автопауза при VPN", "", () => ToggleAutoPause(), autoPauseVpn));
         items.Add(new("login", "Параметры", "\uE8FA", "Открывать при входе", "", () => ToggleLogin(), loginEnabled));
         items.Add(new("github", "Параметры", "\uE8A7", "GitHub", "", () => OpenGitHub()));
@@ -381,7 +384,7 @@ internal sealed class HudModel : INotifyPropertyChanged
             var q = paletteQuery.Trim().ToLowerInvariant();
             var all = PaletteItems().Where(i => i.Enabled);
             var list = (q.Length == 0
-                ? all.Where(i => i.Group is not (IpsetModes.MenuTitle or "Игровой фильтр") && (i.Group != "Параметры" || i.Id == "quit"))
+                ? all.Where(i => i.Group is not (IpsetModes.MenuTitle or "Game Filter") && (i.Group != "Параметры" || i.Id == "quit"))
                 : all.Where(i => i.Title.ToLowerInvariant().Contains(q) || i.Group.ToLowerInvariant().Contains(q))).ToList();
             for (var i = 0; i < list.Count; i++)
             {
@@ -426,6 +429,8 @@ internal sealed class HudModel : INotifyPropertyChanged
     public string LiveTestText => testProgress.Length == 0 ? "Идёт тест" : testProgress;
     public bool HasVpnWarning => vpnWarning.Length > 0;
     public bool HasUserEntries => userEntries.Count > 0;
+    public bool EditorIsUserList => editorName.EndsWith("-user.txt", StringComparison.Ordinal);
+    public IReadOnlyList<GamePresetRow> GamePresetRows { get => gamePresetRows; set => Set(ref gamePresetRows, value); }
     public bool HasDiagnosticText => diagnosticText.Length > 0;
     public bool CanSubmitList => !busy && listInput.Trim().Length > 0;
     public bool CanUpdateLists => !busy && !testing && !updatingLists;
@@ -465,6 +470,9 @@ internal sealed class HudModel : INotifyPropertyChanged
     public Action<string> SelectStrategy = _ => { };
     public Action<string> SelectIpset = _ => { };
     public Action<string> SelectGameFilter = _ => { };
+    public Action<string> ToggleGamePreset = _ => { };
+    public Action<bool> ImportListFile = _ => { };
+    public Action ImportEditorFile = () => { };
     public Action ToggleLogin = () => { };
     public Action TestStrategies = () => { };
     public Action ApplyBest = () => { };
