@@ -1022,11 +1022,24 @@
                                     <Button x:Name="GameFilterRow" DockPanel.Dock="Right" Style="{StaticResource Combo}" MinWidth="128" Click="GameFilterRow_Click" IsEnabled="{Binding NotBusy}" Content="{Binding GameFilterTitle}"
                                             ToolTip="Расширяет обход на игровые порты (CoD, Steam, Battle.net). Если выбраны «Только списки», адреса переключатся на «Стандартные»." />
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="Игровой фильтр" FontSize="14" />
+                                        <TextBlock Text="Game Filter" FontSize="14" />
                                         <TextBlock Text="Игровые порты через обход" FontSize="12" Style="{StaticResource T2}" />
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
+                            <ItemsControl ItemsSource="{Binding GamePresetRows}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource SetCard}">
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding On}" Click="GamePreset_Click"
+                                                        IsEnabled="{Binding DataContext.NotBusy, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                                <TextBlock Text="{Binding Name}" FontSize="14" VerticalAlignment="Center" />
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                             <Border Style="{StaticResource SetCard}">
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding AutoPauseVpn}" Click="ToggleAutoPause_Click" IsEnabled="{Binding NotBusy}" />
@@ -1191,10 +1204,16 @@
                                 <Border Style="{StaticResource InputBox}">
                                     <Grid>
                                         <TextBlock Text="домен или IP" Style="{StaticResource Placeholder}" Typography.NumeralAlignment="Tabular" FontSize="12.5" Visibility="{Binding Text, ElementName=ListInputBox, Converter={StaticResource EmptyVis}}" />
-                                        <TextBox x:Name="ListInputBox" Style="{StaticResource Field}" Typography.NumeralAlignment="Tabular" FontSize="12.5" Text="{Binding ListInput, UpdateSourceTrigger=PropertyChanged}" KeyDown="ListInput_KeyDown" />
+                                        <TextBox x:Name="ListInputBox" Style="{StaticResource Field}" Typography.NumeralAlignment="Tabular" FontSize="12.5" Text="{Binding ListInput, UpdateSourceTrigger=PropertyChanged}" KeyDown="ListInput_KeyDown" DataObject.Pasting="ListInput_Pasting" />
                                     </Grid>
                                 </Border>
                             </DockPanel>
+                            <Button x:Name="ImportFileButton" Style="{StaticResource Plain}" HorizontalAlignment="Left" Margin="16,0,16,8" Click="ImportFile_Click" IsEnabled="{Binding NotBusy}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE8E5;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{DynamicResource T2Brush}" Width="18" VerticalAlignment="Center" />
+                                    <TextBlock Text="Выбрать файл…" FontSize="12.5" Style="{StaticResource T2}" />
+                                </StackPanel>
+                            </Button>
                             <DockPanel Style="{StaticResource Section}" Visibility="{Binding HasUserEntries, Converter={StaticResource Vis}}">
                                 <TextBlock Style="{StaticResource SectionMeta}" Text="{Binding UserEntriesCountText}" />
                                 <TextBlock Style="{StaticResource SectionText}" Text="Мои домены" />
@@ -1258,7 +1277,12 @@
                         </Border>
                         <Border Style="{StaticResource Footer}">
                             <DockPanel LastChildFill="False">
-                                <TextBlock DockPanel.Dock="Left" Text="{Binding CaretText}" Style="{StaticResource Num}" FontSize="11.5" />
+                                <Button DockPanel.Dock="Left" Style="{StaticResource FooterAction}" Click="ImportEditorFile_Click" IsEnabled="{Binding NotBusy}"
+                                        Visibility="{Binding EditorIsUserList, Converter={StaticResource Vis}}">
+                                    <TextBlock Text="Выбрать файл…" VerticalAlignment="Center" />
+                                </Button>
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding CaretText}" Style="{StaticResource Num}" FontSize="11.5"
+                                           Visibility="{Binding EditorIsUserList, Converter={StaticResource NotVis}}" />
                                 <Button DockPanel.Dock="Right" Style="{StaticResource FooterPrimary}" Click="SaveList_Click" IsEnabled="{Binding CanSave}">
                                     <StackPanel Orientation="Horizontal"><TextBlock Text="Сохранить" Margin="0,0,6,0" VerticalAlignment="Center" /><local:KeyCaps Keys="Ctrl S" /></StackPanel>
                                 </Button>

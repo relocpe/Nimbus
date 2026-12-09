@@ -36,6 +36,7 @@
     <NoWarn>$(NoWarn);CA1416;WFAC010</NoWarn>
     <!-- Engine binaries (winws.exe, WinDivert) are downloaded by build.ps1 into windows/engine. -->
     <EngineDir>$(MSBuildThisFileDirectory)..\..\engine\</EngineDir>
+    <GamesDir>$(MSBuildThisFileDirectory)..\..\games\</GamesDir>
     <PayloadDir>$(MSBuildThisFileDirectory)..\..\..\macos\Payload\</PayloadDir>
   </PropertyGroup>
 
@@ -52,6 +53,7 @@
     <EmbeddedResource Include="$(PayloadDir)bin\**\*" LogicalName="payload/bin/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(PayloadDir)lua\*.lua" LogicalName="payload/lua/%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(PayloadDir)default-lists\*.txt" LogicalName="payload/default-lists/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(GamesDir)*" LogicalName="payload/games/%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(EngineDir)*.exe;$(EngineDir)*.dll;$(EngineDir)*.sys" LogicalName="engine/%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(EngineDir)VERSION" LogicalName="engine/VERSION" Condition="Exists('$(EngineDir)VERSION')" />
     <Resource Include="Assets\nimbus.ico" />

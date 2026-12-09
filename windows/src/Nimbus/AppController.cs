@@ -85,6 +85,9 @@ internal sealed class AppController
         model.SelectStrategy = SelectStrategy;
         model.SelectIpset = SelectIpset;
         model.SelectGameFilter = SelectGameFilter;
+        model.ToggleGamePreset = ToggleGamePreset;
+        model.ImportListFile = ImportListFile;
+        model.ImportEditorFile = ImportEditorFile;
         model.ToggleLogin = ToggleLogin;
         model.TestStrategies = TestStrategies;
         model.ApplyBest = () =>
@@ -173,6 +176,7 @@ internal sealed class AppController
         model.StrategyName = strategies.FirstOrDefault(s => s.Id == selected)?.Name ?? selected;
         model.IpsetMode = SelectedIpset;
         model.GameFilterMode = SelectedGameFilter;
+        model.GamePresetRows = GamePresetRows();
         if (testing || hud.IsVisible) ProbeServices(force: false, running);
         model.ApplyBestEnabled = !testing && !busy && model.TestRows.Any(r => r.IsBest);
         if (testing)
@@ -361,6 +365,41 @@ internal sealed class AppController
             {
                 ShowNotice("Адреса обхода переключены на «Стандартные»: без списка IP игровой фильтр не сработает.");
             }
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex.Message);
+        }
+    }
+
+    private IReadOnlyList<GamePresetRow> GamePresetRows()
+    {
+        var selected = GamePresets.ParseSelection(State.Read(Paths.GamePresets));
+        var gameFilter = GameFilterModes.IsOn(SelectedGameFilter);
+        return Engine.GameCatalog().Select(p => new GamePresetRow(p.Id, p.Name, gameFilter && selected.Contains(p.Id))).ToList();
+    }
+
+    /// <summary>A preset needs Game Filter on all ports and the ipset loaded; turning it off only drops its subnets.</summary>
+    private void ToggleGamePreset(string id)
+    {
+        if (testing) return;
+        try
+        {
+            var row = GamePresetRows().FirstOrDefault(r => r.Id == id);
+            if (row == null) return;
+            var selected = GamePresets.ParseSelection(State.Read(Paths.GamePresets));
+            if (row.On)
+            {
+                State.Write(Paths.GamePresets, GamePresets.FormatSelection(GamePresets.Toggle(selected, id, false)));
+            }
+            else
+            {
+                State.Write(Paths.GamePresets, GamePresets.FormatSelection(GamePresets.Toggle(selected, id, true)));
+                State.Write(Paths.GameFilterMode, GameFilterModes.Wide);
+                if (SelectedIpset == IpsetModes.None) State.Write(Paths.IpsetMode, IpsetModes.Loaded);
+            }
+            Refresh();
+            ApplyIfRunning();
         }
         catch (Exception ex)
         {
@@ -828,9 +867,108 @@ internal sealed class AppController
         }
     }
 
+    private static string ReadUserList(string name)
+    {
+        var path = Path.Combine(Paths.UserLists, name);
+        return File.Exists(path) ? File.ReadAllText(path) : "";
+    }
+
+    /// <summary>Writes the lists an import changed (all but <paramref name="keep"/>, which the editor holds) and refreshes the page.</summary>
+    private bool WriteImported(ListImport.Outcome outcome, string? keep = null)
+    {
+        var wrote = false;
+        Directory.CreateDirectory(Paths.UserLists);
+        foreach (var (name, text) in outcome.Files)
+        {
+            if (string.Equals(name, keep, StringComparison.OrdinalIgnoreCase)) continue;
+            File.WriteAllText(Path.Combine(Paths.UserLists, name), text);
+            wrote = true;
+        }
+        model.UserEntries = LoadUserEntries();
+        model.Lists = ListRows();
+        ShowNotice(outcome.Message);
+        return wrote;
+    }
+
+    private static string? PickListFile()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Выбрать файл",
+            Filter = "Списки (*.txt;*.lst)|*.txt;*.lst|Все файлы (*.*)|*.*",
+        };
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
+    }
+
+    private static string? ReadListFile(string path, Action<string> fail)
+    {
+        try
+        {
+            if (new FileInfo(path).Length > ListImport.MaxFileBytes)
+            {
+                fail("Файл слишком большой");
+                return null;
+            }
+            return File.ReadAllText(path);
+        }
+        catch (Exception ex)
+        {
+            fail(ex.Message);
+            return null;
+        }
+    }
+
+    private void ImportListFile(bool exclude)
+    {
+        if (PickListFile() is not { } path || ReadListFile(path, m => ShowError(m)) is not { } text) return;
+        try
+        {
+            var outcome = ListImport.Import(text, exclude, ReadUserList);
+            if (WriteImported(outcome)) ApplyIfRunning();
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex.Message);
+        }
+    }
+
+    /// <summary>The open list keeps its unsaved text: entries for it are appended there, the other kind goes to its own file.</summary>
+    private void ImportEditorFile()
+    {
+        var name = model.EditorName;
+        if (!name.EndsWith("-user.txt", StringComparison.Ordinal) || !ListCatalog.Names.Contains(name)) return;
+        if (PickListFile() is not { } path || ReadListFile(path, m => ShowError(m)) is not { } text) return;
+        try
+        {
+            var exclude = name is UserLists.ExcludeDomains or UserLists.ExcludeIpset;
+            var outcome = ListImport.Import(text, exclude, n => n == name ? model.EditorText : ReadUserList(n));
+            if (outcome.Files.TryGetValue(name, out var merged)) model.EditorText = merged;
+            if (WriteImported(outcome, keep: name)) ApplyIfRunning();
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex.Message);
+        }
+    }
+
     private void AddListEntry(bool exclude)
     {
-        var parsed = HostEntry.Parse(model.ListInput);
+        var tokens = ListImport.Tokens(model.ListInput).ToList();
+        if (tokens.Count > 1)
+        {
+            try
+            {
+                var outcome = ListImport.Import(model.ListInput, exclude, ReadUserList);
+                model.ListInput = "";
+                if (WriteImported(outcome)) ApplyIfRunning();
+            }
+            catch (Exception ex)
+            {
+                ShowError(ex.Message);
+            }
+            return;
+        }
+        var parsed = HostEntry.Parse(tokens.FirstOrDefault());
         if (parsed == null)
         {
             ShowError("Не получилось распознать домен или IP");

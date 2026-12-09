@@ -29,6 +29,7 @@ internal static class Screens
             m.LoginEnabled = true;
             m.IpsetMode = IpsetModes.Loaded;
             m.GameFilterMode = GameFilterModes.Games;
+            m.GamePresetRows = new[] { new GamePresetRow("bf6", "Battlefield 6", false) };
             m.Discord = ServiceHealth.Ok;
             m.YouTube = ServiceHealth.Ok;
             m.DiscordMs = 38;

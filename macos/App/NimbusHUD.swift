@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import QuartzCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 // The Nimbus panel: near-black hairline panel under the menu-bar icon,
 // dense 32 pt rows, one accent, ⌘K command bar, spring motion.
@@ -181,6 +182,8 @@ final class HUDModel: ObservableObject {
     var addBypass: () -> Void = {}
     var addExclude: () -> Void = {}
     var removeUserEntry: (UserEntry) -> Void = { _ in }
+    var importListFile: (Bool) -> Void = { _ in }
+    var importEditorFile: () -> Void = {}
     var requestClose: () -> Void = {}
 
     var hasTestPanel: Bool { testing || !testRows.isEmpty || !testBest.isEmpty }
@@ -200,6 +203,7 @@ final class HUDModel: ObservableObject {
     var canUpdateLists: Bool { !busy && !testing && !updatingLists }
     var canSubmitList: Bool { !busy && !listInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     var editorDirty: Bool { editorText != editorOriginal }
+    var editorIsUserList: Bool { editorName.hasSuffix("-user.txt") }
     var switchOn: Bool { switchIntent ?? running }
 
     var applyBestTitle: String { "Применить лучшую" }
@@ -984,18 +988,37 @@ struct PanelInput<Trailing: View>: View {
     @Binding var text: String
     var icon: String? = "magnifyingglass"
     var onSubmit: () -> Void = {}
+    /// A pasted block of lines becomes one line of entries ("a.com, b.com"); the add buttons split it again.
+    var pasteAsList = false
     @ViewBuilder let trailing: () -> Trailing
+
+    @ViewBuilder private var field: some View {
+        let base = TextField("", text: $text, prompt: Text(placeholder).foregroundColor(NB.t3))
+            .textFieldStyle(.plain)
+            .font(NB.body)
+            .foregroundStyle(NB.t1)
+            .onSubmit(onSubmit)
+        if pasteAsList {
+            base.onPasteCommand(of: [UTType.plainText]) { _ in Self.pasteList() }
+        } else {
+            base
+        }
+    }
+
+    private static func pasteList() {
+        guard let pasted = NSPasteboard.general.string(forType: .string),
+              let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return }
+        let multiline = pasted.rangeOfCharacter(from: .newlines) != nil
+        let insert = multiline ? ListImport.tokens(pasted).joined(separator: ", ") : pasted
+        editor.insertText(insert, replacementRange: editor.selectedRange())
+    }
 
     var body: some View {
         HStack(spacing: 8) {
             if let icon {
                 RowIcon(name: icon, color: NB.t3)
             }
-            TextField("", text: $text, prompt: Text(placeholder).foregroundColor(NB.t3))
-                .textFieldStyle(.plain)
-                .font(NB.body)
-                .foregroundStyle(NB.t1)
-                .onSubmit(onSubmit)
+            field
             trailing()
         }
         .padding(.horizontal, 12)
@@ -1005,8 +1028,8 @@ struct PanelInput<Trailing: View>: View {
 }
 
 extension PanelInput where Trailing == EmptyView {
-    init(placeholder: String, text: Binding<String>, icon: String? = "magnifyingglass", onSubmit: @escaping () -> Void = {}) {
-        self.init(placeholder: placeholder, text: text, icon: icon, onSubmit: onSubmit) { EmptyView() }
+    init(placeholder: String, text: Binding<String>, icon: String? = "magnifyingglass", onSubmit: @escaping () -> Void = {}, pasteAsList: Bool = false) {
+        self.init(placeholder: placeholder, text: text, icon: icon, onSubmit: onSubmit, pasteAsList: pasteAsList) { EmptyView() }
     }
 }
 
@@ -1884,11 +1907,25 @@ struct ListsPage: View {
                     HStack(spacing: 6) {
                         PanelInput(placeholder: "домен или IP", text: $model.listInput, icon: nil, onSubmit: {
                             if model.canSubmitList { model.addBypass() }
-                        })
+                        }, pasteAsList: true)
                         PanelButton(title: "Обход", primary: true, height: 32, enabled: model.canSubmitList, action: model.addBypass)
                         PanelButton(title: "Исключить", height: 32, enabled: model.canSubmitList, action: model.addExclude)
                     }
                     .padding(.top, 12)
+                    .padding(.bottom, 8)
+                    .reveal(0)
+
+                    Menu {
+                        Button("В обход") { model.importListFile(false) }
+                        Button("В исключения") { model.importListFile(true) }
+                    } label: {
+                        Text("Выбрать файл…").font(NB.small).foregroundStyle(NB.t2)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .disabled(model.busy)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.bottom, 8)
                     .reveal(0)
 
@@ -1968,7 +2005,11 @@ struct EditorPage: View {
                 .frame(maxHeight: .infinity)
                 .reveal(0)
             PanelFooter {
-                Text("Строка \(model.editorCaret.line), столбец \(model.editorCaret.column)").monospacedDigit()
+                if model.editorIsUserList {
+                    FooterAction(title: "Выбрать файл…", enabled: !model.busy) { model.importEditorFile() }
+                } else {
+                    Text("Строка \(model.editorCaret.line), столбец \(model.editorCaret.column)").monospacedDigit()
+                }
             } trailing: {
                 FooterAction(title: "Отмена") {
                     model.editorText = model.editorOriginal

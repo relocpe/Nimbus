@@ -230,6 +230,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hudModel.addBypass = { [weak self] in self?.addListEntry(exclude: false) }
         hudModel.addExclude = { [weak self] in self?.addListEntry(exclude: true) }
         hudModel.removeUserEntry = { [weak self] entry in self?.removeListEntry(entry) }
+        hudModel.importListFile = { [weak self] exclude in self?.importListFile(exclude: exclude) }
+        hudModel.importEditorFile = { [weak self] in self?.importEditorFile() }
         hudModel.quit = { [weak self] in self?.quitApp() }
         hudModel.onShown = { [weak self] in self?.probeServices(force: true) }
         hudModel.dismissNotice = { [weak self] in self?.dismissNotice() }
@@ -1280,8 +1282,84 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showNotice("Отчёт скопирован")
     }
 
+    private var userListsDir: URL { dataRoot.appendingPathComponent("lists", isDirectory: true) }
+
+    private func readUserList(_ name: String) -> String {
+        (try? String(contentsOf: userListsDir.appendingPathComponent(name), encoding: .utf8)) ?? ""
+    }
+
+    /// Writes the lists an import changed (all but `keep`, which the editor holds) and shows the result.
+    private func writeImported(_ outcome: ListImport.Outcome, keep: String? = nil) throws -> Bool {
+        var wrote = false
+        for (name, text) in outcome.files where name != keep {
+            try text.write(to: userListsDir.appendingPathComponent(name), atomically: true, encoding: .utf8)
+            wrote = true
+        }
+        hudModel.userEntries = loadUserEntries()
+        hudModel.lists = listInfos()
+        showNotice(outcome.message)
+        return wrote
+    }
+
+    private func pickListFile() -> String? {
+        let panel = NSOpenPanel()
+        panel.title = "Выбрать файл"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        let size = (try? fileManager.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
+        if size > ListImport.maxFileBytes {
+            showError("Файл слишком большой")
+            return nil
+        }
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else {
+            showError("Не получилось прочитать файл")
+            return nil
+        }
+        return text
+    }
+
+    private func importListFile(exclude: Bool) {
+        guard let text = pickListFile() else { return }
+        do {
+            let outcome = ListImport.merge(text, exclude: exclude, read: readUserList)
+            if try writeImported(outcome) { applyIfRunning() }
+        } catch {
+            showError(error.localizedDescription)
+        }
+    }
+
+    /// The open list keeps its unsaved text: entries for it are appended there, the other kind goes to its own file.
+    private func importEditorFile() {
+        let name = hudModel.editorName
+        guard name.hasSuffix("-user.txt"), let text = pickListFile() else { return }
+        let exclude = name == UserListIO.excludeDomains || name == UserListIO.excludeIpset
+        do {
+            let outcome = ListImport.merge(text, exclude: exclude) { file in
+                file == name ? hudModel.editorText : readUserList(file)
+            }
+            if let merged = outcome.files[name] { hudModel.editorText = merged }
+            if try writeImported(outcome, keep: name) { applyIfRunning() }
+        } catch {
+            showError(error.localizedDescription)
+        }
+    }
+
     private func addListEntry(exclude: Bool) {
-        guard let parsed = HostParser.parse(hudModel.listInput) else {
+        let tokens = ListImport.tokens(hudModel.listInput)
+        if tokens.count > 1 {
+            do {
+                let outcome = ListImport.merge(hudModel.listInput, exclude: exclude, read: readUserList)
+                hudModel.listInput = ""
+                if try writeImported(outcome) { applyIfRunning() }
+            } catch {
+                showError(error.localizedDescription)
+            }
+            return
+        }
+        guard let parsed = HostParser.parse(tokens.first ?? "") else {
             showError("Не получилось распознать домен или IP")
             return
         }

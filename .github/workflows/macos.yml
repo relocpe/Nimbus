@@ -26,6 +26,12 @@ jobs:
           cp macos/tests/VpnDetectTests.swift "$RUNNER_TEMP/vpn/main.swift"
           xcrun swiftc -O "$RUNNER_TEMP/vpn/VpnDetect.swift" "$RUNNER_TEMP/vpn/main.swift" -o "$RUNNER_TEMP/vpn/test"
           "$RUNNER_TEMP/vpn/test"
+      - name: Swift list import tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/listimport"
+          cp macos/tests/ListImportTests.swift "$RUNNER_TEMP/listimport/main.swift"
+          xcrun swiftc -O macos/App/NimbusSupport.swift macos/App/VpnDetect.swift "$RUNNER_TEMP/listimport/main.swift" -o "$RUNNER_TEMP/listimport/test"
+          "$RUNNER_TEMP/listimport/test"
       - name: Swift legacy settings tests
         run: |
           mkdir -p "$RUNNER_TEMP/legacy"

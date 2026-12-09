@@ -160,6 +160,56 @@ enum UserListIO {
     }
 }
 
+/// Bulk add to the user lists (pasted block or picked file); same rules as ListImport.cs on Windows.
+enum ListImport {
+    static let maxFileBytes = 2_000_000
+
+    struct Outcome {
+        /// Only the files that changed, with their new text.
+        var files: [String: String] = [:]
+        var added = 0
+        var skipped = 0
+        var message: String { "Добавлено \(added), пропущено \(skipped)" }
+    }
+
+    /// One entry per line; commas, semicolons and spaces split too. Comments, blanks and a BOM are dropped.
+    static func tokens(_ text: String) -> [String] {
+        let edge = CharacterSet(charactersIn: "\u{FEFF} \t")
+        let separators = CharacterSet(charactersIn: " \t,;")
+        var result: [String] = []
+        for raw in UserListIO.normalize(text).split(separator: "\n", omittingEmptySubsequences: false) {
+            var line = String(raw).trimmingCharacters(in: edge)
+            if let hash = line.firstIndex(of: "#") { line = String(line[..<hash]) }
+            result.append(contentsOf: line.components(separatedBy: separators).filter { !$0.isEmpty })
+        }
+        return result
+    }
+
+    /// `read` returns the current text of a user list file ("" when it is missing).
+    static func merge(_ input: String, exclude: Bool, read: (String) -> String) -> Outcome {
+        var outcome = Outcome()
+        var bodies: [String: String] = [:]
+        var seen: [String: Set<String>] = [:]
+        var changed: [String] = []
+        for token in tokens(input) {
+            guard let parsed = HostParser.parse(token) else { outcome.skipped += 1; continue }
+            let name = UserListIO.file(isIP: parsed.isIP, exclude: exclude)
+            if bodies[name] == nil {
+                let text = UserListIO.normalize(read(name))
+                bodies[name] = text
+                seen[name] = Set(UserListIO.entries(text).map { $0.lowercased() })
+            }
+            if !seen[name]!.insert(parsed.value.lowercased()).inserted { outcome.skipped += 1; continue }
+            if let last = bodies[name]!.last, last != "\n" { bodies[name]!.append("\n") }
+            bodies[name]!.append(parsed.value + "\n")
+            if !changed.contains(name) { changed.append(name) }
+            outcome.added += 1
+        }
+        for name in changed { outcome.files[name] = bodies[name] }
+        return outcome
+    }
+}
+
 enum UpstreamLists {
     static let baseURL = "https://raw.githubusercontent.com/Flowseal/zapret-discord-youtube/main/lists/"
     static let files = [

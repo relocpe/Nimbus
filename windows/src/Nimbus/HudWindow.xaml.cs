@@ -789,6 +789,39 @@ internal partial class HudWindow : Window
         ShowMenu((Button)sender, menu);
     }
 
+    private void GamePreset_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is GamePresetRow row) model.ToggleGamePreset(row.Id);
+    }
+
+    private void ImportFile_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu();
+        foreach (var (title, exclude) in new[] { ("В обход", false), ("В исключения", true) })
+        {
+            var item = new MenuItem { Header = title };
+            item.Click += (_, _) => model.ImportListFile(exclude);
+            menu.Items.Add(item);
+        }
+        menu.PlacementTarget = (Button)sender;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.MinWidth = 160;
+        menu.IsOpen = true;
+    }
+
+    private void ImportEditorFile_Click(object sender, RoutedEventArgs e) => model.ImportEditorFile();
+
+    // A pasted block becomes one line of entries: the field is single-line, the add buttons split it again.
+    private void ListInput_Pasting(object sender, DataObjectPastingEventArgs e)
+    {
+        if (!e.SourceDataObject.GetDataPresent(DataFormats.UnicodeText, true)) return;
+        var text = e.SourceDataObject.GetData(DataFormats.UnicodeText, true) as string;
+        if (text == null || (!text.Contains('\n') && !text.Contains('\r'))) return;
+        var entries = Nimbus.Core.ListImport.Tokens(text);
+        var one = new DataObject(DataFormats.UnicodeText, string.Join(", ", entries));
+        e.DataObject = one;
+    }
+
     // ---------------- buttons ----------------
 
     private void ToggleService_Click(object sender, RoutedEventArgs e) => model.PerformToggle();
