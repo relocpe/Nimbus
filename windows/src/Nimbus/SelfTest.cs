@@ -14,10 +14,7 @@ namespace Nimbus;
 /// </summary>
 internal static class SelfTest
 {
-    // winws2 is a Cygwin build; on a busy runner it now and then dies at start with
-    // STATUS_DLL_INIT_FAILED (0xC0000142) before it reads any argument. Retry only that code.
-    private const int DllInitFailed = unchecked((int)0xC0000142);
-
+    // same start-up failure as in EngineHost: retry only that exit code
     private static (bool Ok, string Last, string Output) DryRun(System.Collections.Generic.IEnumerable<string> args)
     {
         for (var attempt = 1; ; attempt++)
@@ -30,7 +27,7 @@ internal static class SelfTest
             var stderr = p.StandardError.ReadToEndAsync();
             if (!p.WaitForExit(20000)) { p.Kill(); }
             var output = (stdout.Result + stderr.Result).Trim();
-            if (p.HasExited && p.ExitCode == DllInitFailed && attempt < 3) { Thread.Sleep(500 * attempt); continue; }
+            if (p.HasExited && p.ExitCode == EngineHost.DllInitFailed && attempt < 3) { Thread.Sleep(500 * attempt); continue; }
             var last = output.Length == 0
                 ? (p.HasExited ? $"exit {p.ExitCode}" : "timed out")
                 : output.Split('\n')[^1].Trim();
