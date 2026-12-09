@@ -14,6 +14,30 @@ namespace Nimbus;
 /// </summary>
 internal static class SelfTest
 {
+    // winws2 is a Cygwin build; on a busy runner it now and then dies at start with
+    // STATUS_DLL_INIT_FAILED (0xC0000142) before it reads any argument. Retry only that code.
+    private const int DllInitFailed = unchecked((int)0xC0000142);
+
+    private static (bool Ok, string Last, string Output) DryRun(System.Collections.Generic.IEnumerable<string> args)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var psi = new ProcessStartInfo(Paths.Winws) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = Paths.BinDir };
+            psi.ArgumentList.Add("--dry-run");
+            foreach (var a in args) psi.ArgumentList.Add(a);
+            using var p = Process.Start(psi)!;
+            var stdout = p.StandardOutput.ReadToEndAsync();
+            var stderr = p.StandardError.ReadToEndAsync();
+            if (!p.WaitForExit(20000)) { p.Kill(); }
+            var output = (stdout.Result + stderr.Result).Trim();
+            if (p.HasExited && p.ExitCode == DllInitFailed && attempt < 3) { Thread.Sleep(500 * attempt); continue; }
+            var last = output.Length == 0
+                ? (p.HasExited ? $"exit {p.ExitCode}" : "timed out")
+                : output.Split('\n')[^1].Trim();
+            return (p.HasExited && p.ExitCode == 0, last, output);
+        }
+    }
+
     public static int Run(string reportPath)
     {
         var report = new StringBuilder();
@@ -54,18 +78,7 @@ internal static class SelfTest
                     Payload.Extract("payload/lua/", Paths.LuaDir);
                     var args = EngineArguments.Build(Payload.ReadText($"payload/strategies/{strategy.Id}.conf.in"), Paths.Base, Paths.RuntimeLists,
                         Paths.LuaDir, EngineArguments.IpsetPath(mode, Paths.Base, Paths.RuntimeLists), leaveAlone: true);
-                    var psi = new ProcessStartInfo(Paths.Winws) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = Paths.BinDir };
-                    psi.ArgumentList.Add("--dry-run");
-                    foreach (var a in args) psi.ArgumentList.Add(a);
-                    using var p = Process.Start(psi)!;
-                    var stdout = p.StandardOutput.ReadToEndAsync();
-                    var stderr = p.StandardError.ReadToEndAsync();
-                    if (!p.WaitForExit(20000)) { p.Kill(); }
-                    var output = (stdout.Result + stderr.Result).Trim();
-                    var last = output.Length == 0
-                        ? (p.HasExited ? $"exit {p.ExitCode}" : "timed out")
-                        : output.Split('\n')[^1].Trim();
-                    var ok = p.HasExited && p.ExitCode == 0;
+                    var (ok, last, output) = DryRun(args);
                     if (!ok) failures++;
                     Line($"{(ok ? "ok  " : "FAIL")} dry-run {strategy.Id} ipset={mode}: {last}");
                     if (!ok) Line(output);
@@ -77,16 +90,7 @@ internal static class SelfTest
             foreach (var game in new[] { GameFilterModes.Games, GameFilterModes.Wide })
             {
                 var args = EngineArguments.Build(defaultTemplate, Paths.Base, Paths.RuntimeLists, Paths.LuaDir, loaded, gameFilterMode: game, wfIface: 1, leaveAlone: true);
-                var psi = new ProcessStartInfo(Paths.Winws) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = Paths.BinDir };
-                psi.ArgumentList.Add("--dry-run");
-                foreach (var a in args) psi.ArgumentList.Add(a);
-                using var p = Process.Start(psi)!;
-                var stdout = p.StandardOutput.ReadToEndAsync();
-                var stderr = p.StandardError.ReadToEndAsync();
-                if (!p.WaitForExit(20000)) { p.Kill(); }
-                var output = (stdout.Result + stderr.Result).Trim();
-                var last = output.Length == 0 ? "" : output.Split('\n')[^1].Trim();
-                var ok = p.HasExited && p.ExitCode == 0;
+                var (ok, last, output) = DryRun(args);
                 if (!ok) failures++;
                 Line($"{(ok ? "ok  " : "FAIL")} dry-run {StrategyCatalog.DefaultId} game={game}: {last}");
                 if (!ok) Line(output);
