@@ -191,34 +191,49 @@ internal static class Engine
 
 internal static class EngineHost
 {
+    // winws2 is a Cygwin build; now and then Windows kills it at start with STATUS_DLL_INIT_FAILED
+    // (0xC0000142) before it reads an argument. Starting it again works.
+    internal const int DllInitFailed = unchecked((int)0xC0000142);
+
     public static int Run(string argsFile)
     {
         try
         {
-            var psi = new ProcessStartInfo(Paths.Winws)
+            for (var attempt = 1; ; attempt++)
             {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                WorkingDirectory = Paths.BinDir,
-                StandardOutputEncoding = Encoding.UTF8,
-                StandardErrorEncoding = Encoding.UTF8,
-            };
-            foreach (var arg in File.ReadAllLines(argsFile).Where(l => l.Length > 0)) psi.ArgumentList.Add(arg);
-            using var process = Process.Start(psi) ?? throw new InvalidOperationException("winws2.exe не запустился");
-            process.OutputDataReceived += (_, e) => { if (e.Data != null) Log.Append(Paths.EngineLog, e.Data); };
-            process.ErrorDataReceived += (_, e) => { if (e.Data != null) Log.Append(Paths.EngineLog, e.Data); };
-            process.BeginOutputReadLine();
-            process.BeginErrorReadLine();
-            process.WaitForExit();
-            Log.Append(Paths.EngineLog, $"winws2 завершился, код {process.ExitCode}");
-            return process.ExitCode;
+                var started = DateTime.UtcNow;
+                var code = RunOnce(argsFile);
+                if (code != DllInitFailed || attempt >= 3 || DateTime.UtcNow - started > TimeSpan.FromSeconds(5)) return code;
+                Thread.Sleep(300);
+            }
         }
         catch (Exception ex)
         {
             Log.Append(Paths.EngineLog, "engine host: " + ex.Message);
             return 1;
         }
+    }
+
+    private static int RunOnce(string argsFile)
+    {
+        var psi = new ProcessStartInfo(Paths.Winws)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = Paths.BinDir,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+        };
+        foreach (var arg in File.ReadAllLines(argsFile).Where(l => l.Length > 0)) psi.ArgumentList.Add(arg);
+        using var process = Process.Start(psi) ?? throw new InvalidOperationException("winws2.exe не запустился");
+        process.OutputDataReceived += (_, e) => { if (e.Data != null) Log.Append(Paths.EngineLog, e.Data); };
+        process.ErrorDataReceived += (_, e) => { if (e.Data != null) Log.Append(Paths.EngineLog, e.Data); };
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        process.WaitForExit();
+        Log.Append(Paths.EngineLog, $"winws2 завершился, код {process.ExitCode}");
+        return process.ExitCode;
     }
 }

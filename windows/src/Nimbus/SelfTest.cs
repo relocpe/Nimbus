@@ -14,6 +14,27 @@ namespace Nimbus;
 /// </summary>
 internal static class SelfTest
 {
+    // same start-up failure as in EngineHost: retry only that exit code
+    private static (bool Ok, string Last, string Output) DryRun(System.Collections.Generic.IEnumerable<string> args)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var psi = new ProcessStartInfo(Paths.Winws) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = Paths.BinDir };
+            psi.ArgumentList.Add("--dry-run");
+            foreach (var a in args) psi.ArgumentList.Add(a);
+            using var p = Process.Start(psi)!;
+            var stdout = p.StandardOutput.ReadToEndAsync();
+            var stderr = p.StandardError.ReadToEndAsync();
+            if (!p.WaitForExit(20000)) { p.Kill(); }
+            var output = (stdout.Result + stderr.Result).Trim();
+            if (p.HasExited && p.ExitCode == EngineHost.DllInitFailed && attempt < 3) { Thread.Sleep(500 * attempt); continue; }
+            var last = output.Length == 0
+                ? (p.HasExited ? $"exit {p.ExitCode}" : "timed out")
+                : output.Split('\n')[^1].Trim();
+            return (p.HasExited && p.ExitCode == 0, last, output);
+        }
+    }
+
     public static int Run(string reportPath)
     {
         var report = new StringBuilder();
@@ -26,6 +47,20 @@ internal static class SelfTest
             Directory.CreateDirectory(Paths.UserLists);
             Payload.Extract("payload/default-lists/", Paths.UserLists, overwrite: false);
             Engine.PrepareFiles();
+            if (Payload.HasEngine)
+            {
+                var expected = Payload.ReadText("engine/VERSION").Trim();
+                var vpsi = new ProcessStartInfo(Paths.Winws) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = Paths.BinDir };
+                vpsi.ArgumentList.Add("--version");
+                using var vp = Process.Start(vpsi)!;
+                var vout = vp.StandardOutput.ReadToEndAsync();
+                var verr = vp.StandardError.ReadToEndAsync();
+                if (!vp.WaitForExit(10000)) { vp.Kill(); }
+                var version = (vout.Result + verr.Result).Trim();
+                var vok = version.Contains(expected, StringComparison.Ordinal);
+                if (!vok) failures++;
+                Line($"{(vok ? "ok  " : "FAIL")} winws2 --version: {version.Split('\n')[0].Trim()} (expected {expected})");
+            }
             Directory.CreateDirectory(Paths.RuntimeLists);
             foreach (var name in ListCatalog.Names) File.Copy(Path.Combine(Paths.UserLists, name), Path.Combine(Paths.RuntimeLists, name), true);
             // documentation addresses stand in for VPN servers; the file has to exist before winws parses its arguments
@@ -40,18 +75,7 @@ internal static class SelfTest
                     Payload.Extract("payload/lua/", Paths.LuaDir);
                     var args = EngineArguments.Build(Payload.ReadText($"payload/strategies/{strategy.Id}.conf.in"), Paths.Base, Paths.RuntimeLists,
                         Paths.LuaDir, EngineArguments.IpsetPath(mode, Paths.Base, Paths.RuntimeLists), leaveAlone: true);
-                    var psi = new ProcessStartInfo(Paths.Winws) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = Paths.BinDir };
-                    psi.ArgumentList.Add("--dry-run");
-                    foreach (var a in args) psi.ArgumentList.Add(a);
-                    using var p = Process.Start(psi)!;
-                    var stdout = p.StandardOutput.ReadToEndAsync();
-                    var stderr = p.StandardError.ReadToEndAsync();
-                    if (!p.WaitForExit(20000)) { p.Kill(); }
-                    var output = (stdout.Result + stderr.Result).Trim();
-                    var last = output.Length == 0
-                        ? (p.HasExited ? $"exit {p.ExitCode}" : "timed out")
-                        : output.Split('\n')[^1].Trim();
-                    var ok = p.HasExited && p.ExitCode == 0;
+                    var (ok, last, output) = DryRun(args);
                     if (!ok) failures++;
                     Line($"{(ok ? "ok  " : "FAIL")} dry-run {strategy.Id} ipset={mode}: {last}");
                     if (!ok) Line(output);
@@ -63,16 +87,7 @@ internal static class SelfTest
             foreach (var game in new[] { GameFilterModes.Games, GameFilterModes.Wide })
             {
                 var args = EngineArguments.Build(defaultTemplate, Paths.Base, Paths.RuntimeLists, Paths.LuaDir, loaded, gameFilterMode: game, wfIface: 1, leaveAlone: true);
-                var psi = new ProcessStartInfo(Paths.Winws) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = Paths.BinDir };
-                psi.ArgumentList.Add("--dry-run");
-                foreach (var a in args) psi.ArgumentList.Add(a);
-                using var p = Process.Start(psi)!;
-                var stdout = p.StandardOutput.ReadToEndAsync();
-                var stderr = p.StandardError.ReadToEndAsync();
-                if (!p.WaitForExit(20000)) { p.Kill(); }
-                var output = (stdout.Result + stderr.Result).Trim();
-                var last = output.Length == 0 ? "" : output.Split('\n')[^1].Trim();
-                var ok = p.HasExited && p.ExitCode == 0;
+                var (ok, last, output) = DryRun(args);
                 if (!ok) failures++;
                 Line($"{(ok ? "ok  " : "FAIL")} dry-run {StrategyCatalog.DefaultId} game={game}: {last}");
                 if (!ok) Line(output);
