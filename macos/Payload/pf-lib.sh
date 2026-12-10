@@ -149,13 +149,16 @@ pf_physical_default() {
 }
 
 # args: physical interface, "1" if IPv6 is configured, tunnels, VPN endpoints, manual entries
-# (the last three are whitespace separated lists). stdout: the rules for the anchor, skips first.
+# (whitespace separated lists), then optional game filter tcp and udp ports ("3074,27000-27050").
+# stdout: the rules for the anchor, skips first.
 pf_render() {
     _iface=$1
     _ipv6=$2
     _tunnels=$3
     _endpoints=$4
     _manual=$5
+    _game_tcp=$(printf '%s' "${6:-}" | /usr/bin/tr '-' ':')
+    _game_udp=$(printf '%s' "${7:-}" | /usr/bin/tr '-' ':')
     _v4=$(printf '%s\n%s\n' "$_endpoints" "$_manual" | /usr/bin/awk 'NF && $0 !~ /:/ { printf "%s%s", (n++ ? ", " : ""), $0 }')
     _v6=$(printf '%s\n%s\n' "$_endpoints" "$_manual" | /usr/bin/awk 'NF && $0 ~ /:/ { printf "%s%s", (n++ ? ", " : ""), $0 }')
     _tun=$(printf '%s\n' "$_tunnels" | /usr/bin/awk 'NF { printf "%s%s", (n++ ? ", " : ""), $1 }')
@@ -176,4 +179,13 @@ pf_render() {
           "pass out quick on $_iface route-to ($NIMBUS_IFACE $NIMBUS_GATEWAY6) inet6 proto tcp from any to any port {80,443,2053,2083,2087,2096,8443} user { >root } no state" \
           "pass out quick on $_iface route-to ($NIMBUS_IFACE $NIMBUS_GATEWAY6) inet6 proto udp from any to any port {443,19294:19344,50000:50100} user { >root } no state"
     fi
+    for _fam in inet inet6; do
+        if [ "$_fam" = inet ]; then _gw=$NIMBUS_GATEWAY4; else [ "$_ipv6" = 1 ] || continue; _gw=$NIMBUS_GATEWAY6; fi
+        if [ -n "$_game_tcp" ]; then
+            printf 'pass out quick on %s route-to (%s %s) %s proto tcp from any to any port {%s} user { >root } no state\n' "$_iface" "$NIMBUS_IFACE" "$_gw" "$_fam" "$_game_tcp"
+        fi
+        if [ -n "$_game_udp" ]; then
+            printf 'pass out quick on %s route-to (%s %s) %s proto udp from any to any port {%s} user { >root } no state\n' "$_iface" "$NIMBUS_IFACE" "$_gw" "$_fam" "$_game_udp"
+        fi
+    done
 }

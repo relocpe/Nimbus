@@ -1,90 +1,67 @@
 #!/usr/bin/env python3
-"""Menu bar and tray icons: the r15 dot N, 5×5 grid, hand-placed pixels at every size (no scaling blur).
+"""Packs the pixel N (r23) into the app: menu bar PNGs, tray ICOs and app icons.
 
-  macos/Resources/nimbus-menubar-*.png     18 pt template images (@1x 18 px, @2x 36 px), black + alpha
-  windows/src/Nimbus/Assets/tray/{dark,light}/nimbus-tray-*.ico
-                                           one set per taskbar theme, 16/20/24/32 px images in every ICO
+The drawing itself (hard pixels, 16/18/20/24/32/36 px, every state and transition frame at 12 fps) comes from
+the icon kit: png/color-{light,dark}/<state>-<N>px.png and frames/color-{light,dark}/<N>px/<sequence>/NN.png,
+app-icon/red-on-black/. This script only renames and packs them.
 
-States (the shape carries the state, never the colour alone):
-  on                 all 13 dots
-  off                all dots at 35 %
-  fail               the middle diagonal dot is gone; on Windows the rest of the diagonal is amber
-  connecting-NN      «Челнок»: an alpha wave runs across the columns and back, 12 frames (100 ms each)
-  connecting-static  stems full, diagonal at 50 %: Reduce Motion, energy saver and after the 20 s cap
+  macos/Resources/nimbus-menubar-<frame>.png        light menu bar, 18 pt (@1x 18 px, @2x 36 px)
+  macos/Resources/nimbus-menubar-dark-<frame>.png   dark menu bar
+  windows/src/Nimbus/Assets/tray/{light,dark}/nimbus-tray-<frame>.ico   16/20/24/32 px (100/125/150/200 %)
+  macos/AppIcon.icns, windows/src/Nimbus/Assets/nimbus.ico, docs/brand/app-icon*.png
 
-Pure Python, deterministic. Run from the repo root: python3 tools/mark_icons.py
+Frames: off, on, fail, connecting-static (the launch pose), connecting-00…19 (launch loop, 1.67 s),
+switch-on-00…06, switch-off-00…03, enter-00…04 (off → launch), connect-00…05 (launch → on), fault-00…03.
+
+Usage: python3 tools/mark_icons.py <icon kit folder>
 """
-import math
 import os
+import shutil
 import struct
-import zlib
+import sys
 
-COLS = ROWS = 5
-STEMS = (0, 4)
-DIAG = [(1, 1), (2, 2), (3, 3)]
-GAP = (2, 2)
-FRAMES = 12
+from PIL import Image
 
-# canvas -> (offset, dot, pitch); 20 and 24 px get bigger dots instead of a blurry scale of 16
-TRAY = {16: (1, 2, 3), 20: (1, 3, 4), 24: (1, 3, 5), 32: (2, 4, 6)}
-MENUBAR = {18: (2, 2, 3), 36: (4, 4, 6)}
-
-TRAY_INK = {'dark': (255, 255, 255), 'light': (0, 0, 0)}
-TRAY_AMBER = {'dark': (255, 176, 32), 'light': (178, 94, 0)}  # #FFB020 on dark, #B25E00 on light taskbars
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+STATES = {'off': 'off', 'on': 'on', 'fail': 'fail', 'connecting-static': 'check'}
+SEQUENCES = {'connecting': 'checking-loop', 'switch-on': 'switch-on', 'switch-off': 'switch-off',
+             'enter': 'off-to-checking', 'connect': 'checking-to-on', 'fault': 'to-fault'}
+COUNTS = {'connecting': 20, 'switch-on': 7, 'switch-off': 4, 'enter': 5, 'connect': 6, 'fault': 4}
+TRAY_SIZES = (16, 20, 24, 32)
 
 
-def cells():
-    return [(r, c) for r in range(ROWS) for c in STEMS] + DIAG
-
-
-def chelnok(k):
-    """Column alpha for frame k: the bright band eases out to the right stem and back."""
-    pos = 2 * (1 - math.cos(2 * math.pi * k / FRAMES))
-    return lambda r, c: 0.3 + 0.7 * max(0.0, 1 - abs(c - pos) / 1.5)
-
-
-def states():
-    """name -> {cell: (alpha, accent)}"""
-    full = {cell: (1.0, False) for cell in cells()}
-    out = {
-        'on': full,
-        'off': {cell: (0.35, False) for cell in cells()},
-        'fail': {cell: (1.0, cell in DIAG) for cell in cells() if cell != GAP},
-        'connecting-static': {cell: (0.5 if cell in DIAG else 1.0, False) for cell in cells()},
-    }
-    for k in range(FRAMES):
-        a = chelnok(k)
-        out[f'connecting-{k:02d}'] = {(r, c): (a(r, c), False) for (r, c) in cells()}
+def sources(kit, theme, size):
+    out = {}
+    for name, state in STATES.items():
+        out[name] = os.path.join(kit, 'png', f'color-{theme}', f'{state}-{size}px.png')
+    for name, seq in SEQUENCES.items():
+        folder = os.path.join(kit, 'frames', f'color-{theme}', f'{size}px', seq)
+        files = sorted(f for f in os.listdir(folder) if f.endswith('.png'))
+        if len(files) != COUNTS[name]:
+            sys.exit(f'{folder}: {len(files)} frames, expected {COUNTS[name]}')
+        for i, f in enumerate(files):
+            out[f'{name}-{i:02d}'] = os.path.join(folder, f)
     return out
 
 
-def raster(size, geometry, dots, ink, accent=None):
-    off, dot, pitch = geometry
-    px = [[(0, 0, 0, 0)] * size for _ in range(size)]
-    for (r, c), (alpha, amber) in dots.items():
-        rgb = accent if amber and accent else ink
-        a = int(round(alpha * 255))
-        for y in range(off + r * pitch, off + r * pitch + dot):
-            for x in range(off + c * pitch, off + c * pitch + dot):
-                px[y][x] = (*rgb, a)
-    return px
+def load(path, size):
+    im = Image.open(path).convert('RGBA')
+    if im.size != (size, size):
+        sys.exit(f'{path}: {im.size}, expected {size}')
+    if any(0 < a < 255 for a in im.getchannel('A').getdata()):
+        sys.exit(f'{path}: semi-transparent pixels')
+    return im
 
 
-def png(px):
-    size = len(px)
-    raw = b''.join(b'\0' + bytes(v for p in row for v in p) for row in px)
-    chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xFFFFFFFF)
-    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', size, size, 8, 6, 0, 0, 0))
-            + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b''))
-
-
-def dib(px):
-    size = len(px)
+def dib(im):
+    size = im.size[0]
+    px = list(im.getdata())
+    rows = [px[r * size:(r + 1) * size] for r in range(size)]
     header = struct.pack('<IiiHHIIiiII', 40, size, size * 2, 1, 32, 0, 0, 0, 0, 0, 0)
-    xor = b''.join(bytes((b, g, r, a)) for row in reversed(px) for (r, g, b, a) in row)
+    xor = b''.join(bytes((b, g, r, a)) for row in reversed(rows) for (r, g, b, a) in row)
     stride = ((size + 31) // 32) * 4
     mask = b''
-    for row in reversed(px):
+    for row in reversed(rows):
         bits = bytearray(stride)
         for x, (_, _, _, a) in enumerate(row):
             if a == 0:
@@ -103,22 +80,39 @@ def ico(images):
     return out + blobs
 
 
-def write(path, data):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, 'wb') as f:
-        f.write(data)
+def clean(folder, prefix):
+    os.makedirs(folder, exist_ok=True)
+    for name in os.listdir(folder):
+        if name.startswith(prefix):
+            os.remove(os.path.join(folder, name))
 
 
 def main():
-    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-    mac = os.path.join(root, 'macos', 'Resources')
-    tray = os.path.join(root, 'windows', 'src', 'Nimbus', 'Assets', 'tray')
-    for name, dots in states().items():
-        for size, suffix in ((18, ''), (36, '@2x')):
-            write(os.path.join(mac, f'nimbus-menubar-{name}{suffix}.png'), png(raster(size, MENUBAR[size], dots, (0, 0, 0))))
-        for theme in TRAY_INK:
-            images = [(s, dib(raster(s, TRAY[s], dots, TRAY_INK[theme], TRAY_AMBER[theme]))) for s in sorted(TRAY)]
-            write(os.path.join(tray, theme, f'nimbus-tray-{name}.ico'), ico(images))
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    kit = sys.argv[1]
+    mac = os.path.join(ROOT, 'macos', 'Resources')
+    tray = os.path.join(ROOT, 'windows', 'src', 'Nimbus', 'Assets', 'tray')
+    clean(mac, 'nimbus-menubar-')
+    for theme in ('light', 'dark'):
+        clean(os.path.join(tray, theme), 'nimbus-tray-')
+        prefix = 'nimbus-menubar-' if theme == 'light' else 'nimbus-menubar-dark-'
+        one, two = sources(kit, theme, 18), sources(kit, theme, 36)
+        for name in one:
+            load(one[name], 18).save(os.path.join(mac, f'{prefix}{name}.png'), optimize=True)
+            load(two[name], 36).save(os.path.join(mac, f'{prefix}{name}@2x.png'), optimize=True)
+        sets = {s: sources(kit, theme, s) for s in TRAY_SIZES}
+        for name in sets[16]:
+            images = [(s, dib(load(sets[s][name], s))) for s in TRAY_SIZES]
+            with open(os.path.join(tray, theme, f'nimbus-tray-{name}.ico'), 'wb') as f:
+                f.write(ico(images))
+    app = os.path.join(kit, 'app-icon')
+    shutil.copy(os.path.join(app, 'red-on-black', 'nimbus.icns'), os.path.join(ROOT, 'macos', 'AppIcon.icns'))
+    shutil.copy(os.path.join(app, 'red-on-black', 'nimbus.ico'), os.path.join(ROOT, 'windows', 'src', 'Nimbus', 'Assets', 'nimbus.ico'))
+    brand = os.path.join(ROOT, 'docs', 'brand')
+    os.makedirs(brand, exist_ok=True)
+    shutil.copy(os.path.join(app, 'red-on-black', 'app-icon-macos-1024.png'), os.path.join(brand, 'app-icon.png'))
+    shutil.copy(os.path.join(app, 'white-on-red', 'app-icon-macos-1024.png'), os.path.join(brand, 'app-icon-alt.png'))
     print('ok')
 
 
