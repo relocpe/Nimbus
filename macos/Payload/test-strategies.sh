@@ -158,6 +158,17 @@ curl_test() {
     fi
 }
 
+# The rrN---sn-*.googlevideo.com node YouTube sends this connection to. redirector.googlevideo.com
+# answers even when video does not, so the real node is tested too. report_mapping names it like
+# "lax17s08"; the sn- host spells the same name with this cipher.
+video_host() {
+    run_user /usr/bin/curl --noproxy '*' --connect-timeout 2 --max-time 4 -sS 'https://redirector.googlevideo.com/report_mapping?di=no' 2>/dev/null |
+        /usr/bin/awk '{ i = index($0, "=>"); if (!i) exit; s = substr($0, i + 2); sub(/^[ \t]+/, "", s); sub(/[ \t(].*$/, "", s); s = tolower(s)
+            if (length(s) < 3 || length(s) > 40 || s !~ /^[a-z0-9][a-z0-9-]*[a-z0-9]$/) exit; print s; exit }' |
+        /usr/bin/tr '0123456789abcdefghijklmnopqrstuvwxyz' '7elsz6dkry5cjqx4bipw3ahov29gnu08fmt1' |
+        /usr/bin/sed 's/^\(..*\)$/rr1---sn-\1.googlevideo.com/'
+}
+
 ping_test() {
     IP=$1
     OUT=$2
@@ -209,6 +220,12 @@ www.gstatic.com'
 if [ -n "$EXTRA_HOST" ]; then
     TARGETS="$TARGETS
 $EXTRA_HOST"
+fi
+VIDEO_HOST=$(video_host)
+VIDEO_TRIES=0
+if [ -n "$VIDEO_HOST" ]; then
+    TARGETS="$TARGETS
+$VIDEO_HOST"
 fi
 
 : >"$REPORT"
@@ -299,6 +316,24 @@ while IFS="$TAB" read -r STRATEGY_ID STRATEGY_NAME; do
         /usr/sbin/chown -h "$TEST_UID:$TEST_GID" "$LIVE" 2>/dev/null || true
         continue
     fi
+    # the redirector can be blocked without a strategy; ask again once one is running
+    if [ -z "$VIDEO_HOST" ] && [ "$VIDEO_TRIES" -lt 3 ]; then
+        VIDEO_TRIES=$((VIDEO_TRIES + 1))
+        LATE=$(video_host)
+        if [ -n "$LATE" ]; then
+            LATE_INDEX=$(($(printf '%s\n' "$TARGETS" | /usr/bin/wc -l | /usr/bin/tr -d ' ') + 1))
+            discover_target "$LATE_INDEX" "$LATE"
+            if [ -s "$TMP/selected-$LATE_INDEX" ]; then
+                VIDEO_HOST=$LATE
+                TARGETS="$TARGETS
+$LATE"
+                printf '1\n' >"$TMP/available-$LATE_INDEX"
+                AVAILABLE_COUNT=$((AVAILABLE_COUNT + 1))
+                MAX_TOTAL=$((AVAILABLE_COUNT * (3 + TLS13)))
+                printf '%-30s %s\n' "$LATE" "$(/usr/bin/awk -F "$TAB" '{print $3}' "$TMP/selected-$LATE_INDEX")" >>"$REPORT"
+            fi
+        fi
+    fi
     INDEX=0
     while IFS= read -r HOST; do
         INDEX=$((INDEX + 1))
@@ -370,6 +405,21 @@ $TARGETS
 EOF
             if [ "$HIT" -eq 0 ]; then SMART_OK=0; fi
         done
+        # video too; a host that was not tested does not count
+        VIDEO_NEED=${VIDEO_HOST:-redirector.googlevideo.com}
+        INDEX=0
+        while IFS= read -r HOST; do
+            INDEX=$((INDEX + 1))
+            [ "$HOST" = "$VIDEO_NEED" ] || continue
+            [ -s "$TMP/available-$INDEX" ] || break
+            TLS12_RESULT=$(/usr/bin/awk -F "$TAB" '{print $1}' "$RESULT_DIR/$INDEX-tls12")
+            TLS13_RESULT=NO
+            if [ "$TLS13" -eq 1 ]; then TLS13_RESULT=$(/usr/bin/awk -F "$TAB" '{print $1}' "$RESULT_DIR/$INDEX-tls13"); fi
+            if [ "$TLS12_RESULT" != OK ] && [ "$TLS13_RESULT" != OK ]; then SMART_OK=0; fi
+            break
+        done <<EOF
+$TARGETS
+EOF
         if [ "$SMART_OK" -eq 1 ]; then
             printf '%s\n' "$STRATEGY_ID" >"$APPLY_FILE"
             BEST_SCORE=$SCORE

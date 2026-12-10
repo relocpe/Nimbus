@@ -49,7 +49,9 @@ for FILE in "$PAYLOAD"/strategies/*.conf.in; do
 
     EXCL=$(printf '%s\n' "$OUT" | grep -c 'ipset-exclude-user\.txt')
     BYP=$(printf '%s\n' "$OUT" | grep -c 'ipset-all-user\.txt')
-    check "$NAME: bypass ipset follows every user exclude" "$BYP" "$EXCL"
+    MAIN=$(printf '%s\n' "$OUT" | grep -c "^--ipset=\"$IPSET\"$")
+    check "$NAME: bypass ipset follows every main ipset" "$BYP" "$MAIN"
+    check "$NAME: no ipset include in template i" "$(printf '%s\n' "$OUT" | awk '/^--template=i$/ { t = 1; next } /^--new$/ { t = 0 } t && /^--ipset=/' | grep -c .)" 0
     check "$NAME: Valve exclude follows every user exclude" "$(printf '%s\n' "$OUT" | grep -c "^--ipset-exclude=\"$LISTS/ipset-valve.txt\"$")" "$EXCL"
 
     check "$NAME: starts with an option, not a separator" "$(printf '%s\n' "$OUT" | /usr/bin/sed -n 1p | grep -c '^--new$')" 0

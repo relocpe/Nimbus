@@ -147,11 +147,15 @@ public static class EngineArguments
             args.Add("--ipset-exclude=" + TrimSeparators(listsDir) + separator + LeaveAloneFile);
 
         if (line.StartsWith("--ipset-exclude=", StringComparison.Ordinal) && line.EndsWith("ipset-exclude-user.txt", StringComparison.Ordinal))
+            args.Add("--ipset-exclude=" + TrimSeparators(listsDir) + separator + ValveIpsetFile);
+
+        // User and preset subnets go next to the main ipset of the IP profiles only. In template i they were
+        // imported into every domain profile too, and one IP there limited YouTube and Discord to that IP.
+        if (line == "--ipset=" + ipsetPath)
         {
-            args.Add("--ipset=" + TrimSeparators(listsDir) + separator + "ipset-all-user.txt");
+            args.Add("--ipset=" + TrimSeparators(listsDir) + separator + UserLists.BypassIpset);
             foreach (var file in presetIpsets)
                 args.Add("--ipset=" + TrimSeparators(listsDir) + separator + file);
-            args.Add("--ipset-exclude=" + TrimSeparators(listsDir) + separator + ValveIpsetFile);
         }
     }
 
@@ -177,8 +181,11 @@ public static class EngineArguments
 
         // Flowseal IP profiles always name ipset-all.txt; honor Nimbus ipset preset.
         var loadedIpset = lists + separator + "ipset-all.txt";
+        // templates write "@LISTS@/ipset-all.txt", so match "/" as well, not only the separator
         if (!string.Equals(NormalizePath(ipsetPath), NormalizePath(loadedIpset), StringComparison.OrdinalIgnoreCase))
-            line = line.Replace(lists + separator + "ipset-all.txt", ipsetPath, StringComparison.OrdinalIgnoreCase);
+            line = line
+                .Replace(lists + separator + "ipset-all.txt", ipsetPath, StringComparison.OrdinalIgnoreCase)
+                .Replace(lists + "/ipset-all.txt", ipsetPath, StringComparison.OrdinalIgnoreCase);
 
         var eq = line.IndexOf('=');
         if (eq > 0)
