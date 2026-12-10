@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Text;
@@ -36,6 +37,9 @@ internal sealed class StrategyTester
             var hosts = TestTargets.Hosts.ToList();
             var extra = HostEntry.Normalize(extraHost);
             if (extra != null && !hosts.Contains(extra, StringComparer.OrdinalIgnoreCase)) hosts.Add(extra);
+            var videoHost = await VideoHostAsync(cancel);
+            if (videoHost != null && !hosts.Contains(videoHost, StringComparer.OrdinalIgnoreCase)) hosts.Add(videoHost);
+            var videoTries = 0;
             var targets = (await Task.WhenAll(hosts.Select(h => DiscoverAsync(h, cancel)))).ToList();
             cancel.ThrowIfCancellationRequested();
 
@@ -76,6 +80,19 @@ internal sealed class StrategyTester
                     continue;
                 }
 
+                // the redirector can be blocked without a strategy; ask again once one is running
+                if (videoHost == null && videoTries++ < 3)
+                {
+                    var late = await VideoHostAsync(cancel);
+                    if (late != null && await DiscoverAsync(late, cancel) is { } node)
+                    {
+                        videoHost = late;
+                        available.Add(node);
+                        maxTotal = available.Count * (3 + (tls13 ? 1 : 0));
+                        report.AppendLine($"{node.Host,-30} {node.Ip,-15} {(node.Ok ? "ok" : "tcp")}");
+                    }
+                }
+
                 var checks = available.Select(async t =>
                 {
                     var ping = Net.PingAsync(t.Ip);
@@ -101,7 +118,7 @@ internal sealed class StrategyTester
                 if (smart)
                 {
                     var tlsByHost = results.ToDictionary(r => r.Host, r => r.Tls12 || r.Tls13, StringComparer.OrdinalIgnoreCase);
-                    if (StrategyOrder.PassesSmart(tlsByHost, extra))
+                    if (StrategyOrder.PassesSmart(tlsByHost, extra, videoHost))
                     {
                         autoApplyId = strategy.Id;
                         autoApplyName = strategy.Name;
@@ -138,6 +155,22 @@ internal sealed class StrategyTester
         report.AppendLine().AppendLine(summary);
         try { File.WriteAllText(Paths.TestReport, report.ToString()); } catch { }
         return new StrategyTestReport(summary, autoApplyId, autoApplyName);
+    }
+
+    /// <summary>The rrN---sn-*.googlevideo.com node YouTube sends this connection to, or null.</summary>
+    private static async Task<string?> VideoHostAsync(CancellationToken cancel)
+    {
+        try
+        {
+            using var handler = new SocketsHttpHandler { UseProxy = false, ConnectTimeout = TimeSpan.FromSeconds(2) };
+            using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(4) };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("Nimbus");
+            return GoogleVideo.CacheHost(await client.GetStringAsync(GoogleVideo.MappingUrl, cancel));
+        }
+        catch (Exception) when (!cancel.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 
     /// <summary>System DNS plus 1.1.1.1 and 8.8.8.8 (like dig in the Mac script), then the fastest IP that answers.</summary>

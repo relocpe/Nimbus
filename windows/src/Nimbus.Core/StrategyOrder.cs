@@ -88,10 +88,15 @@ public static partial class StrategyOrder
         return Math.Clamp(current / (double)total, 0, 1);
     }
 
-    /// <summary>Smart mode: Discord + YouTube (and an optional extra host) must pass TLS.</summary>
-    public static bool PassesSmart(IReadOnlyDictionary<string, bool> tlsByHost, string? extraHost = null)
+    public const string VideoRedirectHost = "redirector.googlevideo.com";
+
+    /// <summary>Smart mode: Discord, YouTube, its video node (and an optional extra host) must pass TLS.</summary>
+    public static bool PassesSmart(IReadOnlyDictionary<string, bool> tlsByHost, string? extraHost = null, string? videoHost = null)
     {
         if (!HostPassed(tlsByHost, DiscordHost) || !HostPassed(tlsByHost, YouTubeHost)) return false;
+        // without the cache node name the redirector is the closest thing to video; a host that was not tested does not count
+        var video = string.IsNullOrEmpty(videoHost) ? VideoRedirectHost : videoHost;
+        if (tlsByHost.ContainsKey(video) && !HostPassed(tlsByHost, video)) return false;
         if (string.IsNullOrWhiteSpace(extraHost)) return true;
         var parsed = HostEntry.Normalize(extraHost);
         if (parsed == null) return false;

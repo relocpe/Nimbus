@@ -536,6 +536,36 @@ public class StrategyOrderTests
         tls["chatgpt.com"] = true;
         Assert.True(StrategyOrder.PassesSmart(tls, "https://chatgpt.com/app"));
     }
+
+    [Fact]
+    public void SmartPassNeedsYouTubeVideo()
+    {
+        const string node = "rr1---sn-a5mekn7r.googlevideo.com";
+        var tls = new Dictionary<string, bool>
+        {
+            ["discord.com"] = true,
+            ["www.youtube.com"] = true,
+            ["redirector.googlevideo.com"] = true,
+            [node] = false,
+        };
+        Assert.False(StrategyOrder.PassesSmart(tls, videoHost: node));
+        tls[node] = true;
+        Assert.True(StrategyOrder.PassesSmart(tls, videoHost: node));
+        tls["redirector.googlevideo.com"] = false;
+        Assert.False(StrategyOrder.PassesSmart(tls));
+    }
+
+    [Theory]
+    [InlineData("203.0.113.5 => lax17s08 (203.0.113.0/24)", "rr1---sn-a5mekn7r.googlevideo.com")]
+    [InlineData("203.0.113.5 => waw40s03 (203.0.113.0/24)\n", "rr1---sn-f5fz7n7s.googlevideo.com")]
+    [InlineData("203.0.113.5 => renater-cdg1 (203.0.113.0/24)", "rr1---sn-gxo5uxg-jqbe.googlevideo.com")]
+    [InlineData("", null)]
+    [InlineData("<html>error</html>", null)]
+    [InlineData("203.0.113.5 => ../etc (x)", null)]
+    public void VideoNodeFromReportMapping(string mapping, string? host)
+    {
+        Assert.Equal(host, GoogleVideo.CacheHost(mapping));
+    }
 }
 
 public class DiagnosticReportTests
