@@ -59,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private let hudModel = HUDModel()
     private var hud: HUDController!
+    private var window: NimbusWindowController!
     private var strategies: [Strategy] = []
     private var timer: Timer?
     private var updateTimer: Timer?
@@ -200,6 +201,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.sendAction(on: [.leftMouseUp])
         }
         hud = HUDController(model: hudModel)
+        window = NimbusWindowController(model: hudModel)
+        installEditMenu()
+        hudModel.openWindow = { [weak self] page in self?.openWindow(page) }
+        hudModel.openIssue = { [weak self] in self?.openIssue() }
+        hudModel.selectGameFilter = { [weak self] mode in self?.selectGameFilter(mode: mode) }
+        hudModel.toggleGameFilter = { [weak self] in self?.toggleGameFilter() }
         hudModel.toggleService = { [weak self] in self?.toggleService() }
         hudModel.selectStrategy = { [weak self] id in self?.selectStrategy(id: id) }
         hudModel.selectIPSet = { [weak self] mode in self?.selectIPSet(mode: mode) }
@@ -237,8 +244,105 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hudModel.dismissNotice = { [weak self] in self?.dismissNotice() }
     }
 
+    /// Someone can see the state: the popover or the window.
+    private var uiVisible: Bool { hud.isVisible || window.isVisible }
+
+    private func openWindow(_ page: HUDPage) {
+        hud.close()
+        switch page {
+        case .lists:
+            hudModel.lists = listInfos()
+            hudModel.userEntries = loadUserEntries()
+        case .logs, .diagnostics:
+            loadLogs()
+        default:
+            break
+        }
+        window.show(page)
+        refreshHUD()
+        probeServices(force: true)
+    }
+
+    /// An agent app has no menu bar, but text fields need the Edit shortcuts (⌘X ⌘C ⌘V ⌘A ⌘Z) and ⌘W.
+    private func installEditMenu() {
+        let main = NSMenu()
+        let appItem = NSMenuItem()
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "Выйти из Nimbus", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appItem.submenu = appMenu
+        main.addItem(appItem)
+        let editItem = NSMenuItem()
+        let edit = NSMenu(title: "Правка")
+        edit.addItem(withTitle: "Отменить", action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = edit.addItem(withTitle: "Повторить", action: Selector(("redo:")), keyEquivalent: "z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "Вырезать", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Скопировать", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Вставить", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Выбрать все", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editItem.submenu = edit
+        main.addItem(editItem)
+        let windowItem = NSMenuItem()
+        let windowMenu = NSMenu(title: "Окно")
+        windowMenu.addItem(withTitle: "Закрыть", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        windowItem.submenu = windowMenu
+        main.addItem(windowItem)
+        NSApp.mainMenu = main
+    }
+
+    private func openIssue() {
+        if let url = URL(string: "https://github.com/relocpe/Nimbus/issues/new") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    private static let gameModes = ["off", "games", "wide"]
+    private static let lastGameModeKey = "NimbusLastGameMode"
+
+    private var gameFilterMode: String {
+        let mode = readState(from: dataRoot.appendingPathComponent("game-filter"))
+        return Self.gameModes.contains(mode) ? mode : "off"
+    }
+
+    /// Same file run.sh reads. Game profiles match the main ipset (plus the user one next to it), so with
+    /// «Только списки» they would catch nothing: switch to «Стандартные», as on Windows.
+    private func selectGameFilter(mode: String) {
+        guard !testing, Self.gameModes.contains(mode) else { return }
+        do {
+            var switchedPreset = false
+            if mode != "off" {
+                UserDefaults.standard.set(mode, forKey: Self.lastGameModeKey)
+                if hudModel.ipsetMode == "none" {
+                    try writeState("loaded", to: dataRoot.appendingPathComponent("ipset-mode"))
+                    switchedPreset = true
+                }
+            }
+            try writeState(mode, to: dataRoot.appendingPathComponent("game-filter"))
+            refreshHUD()
+            if isRunning() { statusMark?.userRestartedChecking() }
+            applyIfRunning()
+            if switchedPreset {
+                showNotice("Адреса обхода переключены на «Стандартные»: без списка IP игровой фильтр не сработает.")
+            }
+        } catch {
+            showError(error.localizedDescription)
+        }
+    }
+
+    /// «Обход для игр»: on = the last mode picked (Игры by default), off = Выкл.
+    private func toggleGameFilter() {
+        if gameFilterMode != "off" {
+            selectGameFilter(mode: "off")
+        } else {
+            let last = UserDefaults.standard.string(forKey: Self.lastGameModeKey) ?? "games"
+            selectGameFilter(mode: last == "wide" ? "wide" : "games")
+        }
+    }
+
     @objc private func toggleHUD() {
         guard let button = statusItem.button else { return }
+        statusMark?.click()
         hud.toggle(relativeTo: button)
     }
 
@@ -262,13 +366,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hudModel.update(\.selectedStrategyID, selectedStrategy)
         hudModel.update(\.strategyName, strategies.first(where: { $0.id == selectedStrategy })?.name ?? selectedStrategy)
         hudModel.update(\.ipsetMode, selectedIPSet.isEmpty ? "none" : selectedIPSet)
-        if hud.isVisible || !loginChecked {
+        hudModel.update(\.gameFilterMode, gameFilterMode)
+        if uiVisible || !loginChecked {
             // an XPC round trip to smd: only while someone can see the switch
             loginChecked = true
             hudModel.update(\.loginEnabled, SMAppService.mainApp.status == .enabled)
         }
         loadTestLive()
-        if testing || hud.isVisible {
+        if testing || uiVisible {
             probeServices(force: false)
         }
         hudModel.update(\.applyBestEnabled, !testing && !busy && hudModel.testRows.contains(where: { $0.isBest }))
@@ -285,10 +390,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hudModel.update(\.testTitle, hudModel.testRows.isEmpty ? "Тест стратегий" : "Повторить тест")
             hudModel.update(\.testEnabled, !busy)
         }
-        if hudModel.page == .logs {
+        if window.isVisible && (hudModel.page == .logs || hudModel.page == .diagnostics) {
             loadLogs()
         }
-        if hudModel.page == .lists {
+        if window.isVisible && hudModel.page == .lists {
             hudModel.update(\.lists, listInfos())
             hudModel.update(\.userEntries, loadUserEntries())
         }
@@ -311,7 +416,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hudModel.update(\.youtubeMs, nil)
         }
         updateStatusGlyph()
-        let layoutKey = "\(hudModel.page)|\(testing)|\(hudModel.testRows.count)|\(hudModel.testBest)|\(hudModel.testProgress)|\(hudModel.notice)|\(hudModel.lists.count)|\(hudModel.editorName)|\(hudModel.logLines.count)|\(hudModel.diagnosticsRunning)|\(hudModel.paletteOpen)|\(hudModel.vpnWarning)|\(hudModel.vpnNote)|\(hudModel.userEntries.count)|\(hudModel.diagnostics.count)|\(hudModel.updatingLists)"
+        let layoutKey = "\(hudModel.page)|\(testing)|\(hudModel.testRows.count)|\(hudModel.testBest)|\(hudModel.testProgress)|\(hudModel.notice)|\(hudModel.lists.count)|\(hudModel.editorName)|\(hudModel.logLines.count)|\(hudModel.diagnosticsRunning)|\(hudModel.vpnWarning)|\(hudModel.vpnNote)|\(hudModel.userEntries.count)|\(hudModel.diagnostics.count)|\(hudModel.updatingLists)"
         if hud.isVisible, layoutKey != lastLayoutKey {
             lastLayoutKey = layoutKey
             hud.relayout()
@@ -467,8 +572,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func openListsPage() {
         hudModel.lists = listInfos()
         hudModel.userEntries = loadUserEntries()
-        hudModel.page = .lists
-        hud.relayout()
+        openWindow(.lists)
     }
 
     private func openList(_ name: String) {
@@ -483,8 +587,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hudModel.editorText = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
         hudModel.editorOriginal = hudModel.editorText
         hudModel.editorCaret = EditorCaret()
-        hudModel.page = .editor
-        hud.relayout()
+        withAnimation(Motion.cascade) { hudModel.page = .editor }
     }
 
     private func saveCurrentList() {
@@ -502,8 +605,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func openLogsPage() {
         loadLogs()
-        hudModel.page = .logs
-        hud.relayout()
+        if window.isVisible {
+            withAnimation(Motion.cascade) { hudModel.page = .logs }
+        } else {
+            openWindow(.logs)
+        }
     }
 
     private func copyLogs() {
@@ -823,14 +929,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hudModel.testRows = []
         hudModel.testBest = ""
         hudModel.testProgress = "Подготовка"
-        hudModel.page = .more
         testing = true
         cancellingTest = false
         refreshHUD()
-        if let button = statusItem.button, !hud.isVisible {
-            hud.show(relativeTo: button)
-        } else if hud.isVisible {
-            hud.relayout()
+        if !hudModel.testIsSmart {
+            openWindow(.more)
         }
         runPrivileged(
             script: "test-strategies.sh",
@@ -848,13 +951,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.showNotice("Стратегия: \(name)")
                 }
             }
-            self.hudModel.page = .more
             self.refreshHUD()
-            if let button = self.statusItem.button, !self.hud.isVisible {
-                self.hud.show(relativeTo: button)
-            } else if self.hud.isVisible {
-                self.hud.relayout()
-            }
             if let failure {
                 self.showError(failure)
             }
@@ -1029,7 +1126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             self.showNotice(Self.noticeText(message), error: true)
-            if let button = self.statusItem.button, !self.hud.isVisible {
+            if let button = self.statusItem.button, !self.uiVisible {
                 self.hud.show(relativeTo: button)
             }
         }
@@ -1228,16 +1325,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func openDiagnosticsPage() {
-        guard !hudModel.diagnosticsRunning else {
-            hudModel.page = .diagnostics
-            return
+        if !window.isVisible || hudModel.section != .diagnostics {
+            openWindow(.diagnostics)
         }
-        hudModel.page = .diagnostics
+        guard !hudModel.diagnosticsRunning else { return }
         hudModel.diagnostics = []
         hudModel.diagnosticsRunning = true
         hudModel.diagnosticsElapsed = 0
         let started = Date()
-        hud.relayout()
         let out = dataRoot.appendingPathComponent("diagnostics.txt")
         try? fileManager.removeItem(at: out)
         runPrivileged(script: "diagnose.sh", arguments: [out.path, String(getuid()), String(getgid())]) { [weak self] failure in
@@ -1247,11 +1342,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.hudModel.diagnosticsRunning = false
             self.hudModel.diagnostics = Self.parseDiagnosticRows(text)
             self.hudModel.diagnosticText = Self.formatDiagnosticReport(self.hudModel.diagnostics)
-            self.hudModel.page = .diagnostics
-            if failure != nil, self.hudModel.diagnostics.isEmpty {
-                // keep the error notice from runPrivileged
-            }
-            self.hud.relayout()
+            self.loadLogs()
         }
     }
 
@@ -1405,7 +1496,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         private func showInformation(_ message: String) {
         DispatchQueue.main.async {
             self.showNotice(message)
-            if let button = self.statusItem.button, !self.hud.isVisible {
+            if let button = self.statusItem.button, !self.uiVisible {
                 self.hud.show(relativeTo: button)
             }
         }

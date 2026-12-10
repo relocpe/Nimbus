@@ -1,4 +1,4 @@
-// Renders the real NimbusHUDView (macos/App/NimbusHUD.swift) with sample data to PNG.
+// Renders the real popover (NimbusHUD.swift) and window (NimbusWindow.swift) with sample data to PNG.
 // Used by .github/workflows/screenshots.yml; not part of the app build.
 import AppKit
 import SwiftUI
@@ -31,6 +31,7 @@ struct RenderHUD {
             m.running = true
             m.loginEnabled = true
             m.ipsetMode = "loaded"
+            m.gameFilterMode = "games"
             m.discord = .ok
             m.youtube = .ok
             m.discordMs = 42
@@ -41,12 +42,12 @@ struct RenderHUD {
             m.networkAddress = "203.0.113.24"
             m.vpnNote = "туннель utun4 · не трогаем"
             m.leaveAlone = "203.0.113.7, 203.0.113.0/24"
-            m.appVersion = "1.8.12"
-            m.versionTitle = "Версия 1.8.12"
+            m.appVersion = "1.9.0"
+            m.versionTitle = "Версия 1.9.0"
         }
         let logText = """
-        11:24:01 запуск utunws · стратегия general (ALT3)
-        11:31:44 WARN VPN interface utun3 appeared (WireGuard)
+        11:24:01 запуск · general (ALT3)
+        11:31:44 WARN VPN interface utun3 appeared
         12:03:12 ERROR desync: fake rejected by 203.0.113.90:443
         12:14:31 discord.com:443 tls ok · 41 ms
         """
@@ -56,103 +57,98 @@ struct RenderHUD {
         12:03:12 fallback split2 · ttl 4
         """
 
-        for prefix in ["macos"] {
-            let stem = "\(out)/\(prefix)"
-            for dark in [true, false] {
-                app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-                let theme = dark ? "dark" : "light"
-                shoot("\(stem)-\(theme)-main", dark: dark, setup: { m in base(m) })
-                shoot("\(stem)-\(theme)-main-problem", dark: dark, setup: { m in
-                    base(m)
-                    m.youtube = .bad
-                    m.youtubeMs = nil
-                })
-                shoot("\(stem)-\(theme)-main-off", dark: dark, setup: { m in
-                    base(m)
-                    m.running = false
-                    m.discord = .off
-                    m.youtube = .off
-                })
-                shoot("\(stem)-\(theme)-main-checking", dark: dark, setup: { m in
-                    base(m)
-                    m.running = false
-                    m.switchIntent = true
-                    m.discord = .checking
-                    m.youtube = .checking
-                    m.discordMs = nil
-                    m.youtubeMs = nil
-                })
-                shoot("\(stem)-\(theme)-more", dark: dark, setup: { m in
-                    base(m)
-                    m.page = .more
-                    m.testRows = [
-                        TestRow(name: "general", score: "20/27", isBest: false),
-                        TestRow(name: "general (ALT3)", score: "23/27", isBest: true),
-                        TestRow(name: "general (ALT4)", score: "ошибка", isBest: false),
-                    ]
-                    m.testBest = "Лучшая: general (ALT3) (23/27)"
-                    m.applyBestEnabled = true
-                    m.testTitle = "Повторить тест"
-                })
-                shoot("\(stem)-\(theme)-settings", dark: dark, setup: { m in
-                    base(m)
-                    m.page = .settings
-                })
-                shoot("\(stem)-\(theme)-logs", dark: dark, setup: { m in
-                    base(m)
-                    m.page = .logs
-                    m.logLines = LogParser.parse(logText, source: "nimbus") + LogParser.parse(engineText, source: "engine", startID: 100)
-                })
-                shoot("\(stem)-\(theme)-lists", dark: dark, setup: { m in
-                    base(m)
-                    m.page = .lists
-                    m.userEntries = [
-                        UserEntry(file: UserListIO.bypassDomains, value: "chatgpt.com"),
-                        UserEntry(file: "list-exclude-user.txt", value: "gosuslugi.ru"),
-                    ]
-                    m.lists = [
-                        ListInfo(id: "list-general.txt", title: "list-general.txt", detail: "", badge: "", external: false, lines: 1240),
-                        ListInfo(id: "list-google.txt", title: "list-google.txt", detail: "", badge: "", external: false, lines: 491),
-                        ListInfo(id: "ipset-all.txt", title: "ipset-all.txt", detail: "", badge: "", external: true, lines: 52113),
-                    ]
-                })
-                shoot("\(stem)-\(theme)-editor", dark: dark, setup: { m in
-                    base(m)
-                    m.page = .editor
-                    m.editorName = "list-general.txt"
-                    m.editorOriginal = "# Nimbus — основной список обхода\n\ndiscord.com\ndiscord.gg\nyoutube.com\n"
-                    m.editorText = m.editorOriginal + "claude.ai\n"
-                })
-                shoot("\(stem)-\(theme)-diagnostics", dark: dark, setup: { m in
-                    base(m)
-                    m.page = .diagnostics
-                    m.diagnosticsElapsed = 0.84
-                    m.diagnostics = [
-                        DiagnosticItem(level: "OK", name: "Движок utunws", detail: "pid 4182"),
-                        DiagnosticItem(level: "OK", name: "Discord", detail: "tcp 443 · 42 ms"),
-                        DiagnosticItem(level: "WARN", name: "VPN", detail: "utun3\nТрафик может идти мимо Nimbus — включите автопаузу."),
-                        DiagnosticItem(level: "OK", name: "Списки", detail: "обновлены 2 ч назад"),
-                    ]
-                    m.diagnosticText = "report"
-                })
-                shoot("\(stem)-\(theme)-cmdk", dark: dark, setup: { m in base(m) }, then: { m in m.openPalette() })
-                // window follows the content when pages change while open
-                shoot("\(stem)-\(theme)-main-to-logs", dark: dark, setup: { m in base(m); m.logLines = LogParser.parse(logText, source: "nimbus") },
-                      then: { m in m.page = .logs })
-                shoot("\(stem)-\(theme)-editor-to-main", dark: dark, setup: { m in
-                    base(m)
-                    m.page = .editor
-                    m.editorName = "list-general.txt"
-                    m.editorText = "discord.com\n"
-                }, then: { m in m.page = .main })
+        let lists = [
+            ListInfo(id: "list-general.txt", title: "Основные", detail: "", badge: "", external: false, lines: 1240),
+            ListInfo(id: "list-google.txt", title: "Google", detail: "", badge: "", external: false, lines: 491),
+            ListInfo(id: "list-exclude.txt", title: "Исключения", detail: "", badge: "", external: false, lines: 86),
+            ListInfo(id: "ipset-all.txt", title: "IP-набор", detail: "", badge: "", external: true, lines: 52113),
+        ]
+        let entries = [
+            UserEntry(file: UserListIO.bypassDomains, value: "chatgpt.com"),
+            UserEntry(file: UserListIO.bypassIpset, value: "203.0.113.0/24"),
+            UserEntry(file: "list-exclude-user.txt", value: "gosuslugi.ru"),
+        ]
+        let diagnostics = [
+            DiagnosticItem(level: "OK", name: "Движок", detail: "работает"),
+            DiagnosticItem(level: "OK", name: "Правила pf", detail: "14 правил"),
+            DiagnosticItem(level: "OK", name: "Discord", detail: "42 мс"),
+            DiagnosticItem(level: "WARN", name: "VPN", detail: "utun3, включите автопаузу"),
+            DiagnosticItem(level: "OK", name: "Списки", detail: "обновлены 2 ч назад"),
+        ]
+        let stem = "\(out)/macos"
+        for dark in [true, false] {
+            app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            let theme = dark ? "dark" : "light"
+            shoot("\(stem)-\(theme)-main", dark: dark, setup: { m in base(m) })
+            shoot("\(stem)-\(theme)-main-problem", dark: dark, setup: { m in
+                base(m)
+                m.youtube = .bad
+                m.youtubeMs = nil
+            })
+            shoot("\(stem)-\(theme)-main-off", dark: dark, setup: { m in
+                base(m)
+                m.running = false
+                m.discord = .off
+                m.youtube = .off
+                m.gameFilterMode = "off"
+            })
+            shoot("\(stem)-\(theme)-main-checking", dark: dark, setup: { m in
+                base(m)
+                m.running = false
+                m.switchIntent = true
+                m.discord = .checking
+                m.youtube = .checking
+                m.discordMs = nil
+                m.youtubeMs = nil
+            })
+            shootWindow("\(stem)-\(theme)-window-overview", dark: dark) { m in base(m) }
+            shootWindow("\(stem)-\(theme)-window-overview-problem", dark: dark) { m in
+                base(m)
+                m.youtube = .bad
+                m.youtubeMs = nil
+            }
+            shootWindow("\(stem)-\(theme)-window-methods", dark: dark) { m in
+                base(m)
+                m.page = .more
+                m.testRows = [
+                    TestRow(name: "general (ALT3)", score: "23/27", isBest: true),
+                    TestRow(name: "general", score: "20/27", isBest: false),
+                    TestRow(name: "general (ALT4)", score: "ошибка", isBest: false),
+                ]
+                m.testBest = "general (ALT3)"
+                m.applyBestEnabled = true
+            }
+            shootWindow("\(stem)-\(theme)-window-lists", dark: dark) { m in
+                base(m)
+                m.page = .lists
+                m.userEntries = entries
+                m.lists = lists
+            }
+            shootWindow("\(stem)-\(theme)-window-editor", dark: dark) { m in
+                base(m)
+                m.page = .editor
+                m.editorName = "list-general-user.txt"
+                m.editorTitle = "Основные"
+                m.editorOriginal = "# свои домены для обхода\n\ndiscord.com\ndiscord.gg\nyoutube.com\n"
+                m.editorText = m.editorOriginal + "chatgpt.com\n"
+            }
+            shootWindow("\(stem)-\(theme)-window-diagnostics", dark: dark) { m in
+                base(m)
+                m.page = .diagnostics
+                m.diagnosticsElapsed = 0.84
+                m.diagnostics = diagnostics
+                m.logLines = LogParser.parse(logText, source: "nimbus") + LogParser.parse(engineText, source: "engine", startID: 100)
+            }
+            shootWindow("\(stem)-\(theme)-window-settings", dark: dark) { m in
+                base(m)
+                m.page = .settings
             }
         }
         menuBarSheet("\(out)/macos-menubar-icons")
         exit(0)
     }
 
-    /// The menu bar icon at real size on light and dark bars (1× and 2×), every state and «Челнок» frame,
-    /// drawn the way macOS draws a template image: black on a light bar, white on a dark one.
+    /// The menu bar icon at real size on light and dark bars (1× and 2×), every pose and frame.
     static func menuBarSheet(_ path: String) {
         let frames = MarkFrame.all
         let cell: CGFloat = 26
@@ -170,13 +166,9 @@ struct RenderHUD {
                 NSRect(x: 0, y: y, width: size.width, height: cell * 2).fill()
                 for (i, frame) in frames.enumerated() {
                     let image = StatusMarkImage.image(for: frame)
-                    let tinted = NSImage(size: image.size, flipped: false) { rect in
-                        image.draw(in: rect)
-                        (dark ? NSColor.white : NSColor.black).set()
-                        rect.fill(using: .sourceAtop)
-                        return true
+                    NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+                        image.draw(in: NSRect(x: 6 + CGFloat(i) * cell + 4, y: y + cell - 9, width: 18, height: 18))
                     }
-                    tinted.draw(in: NSRect(x: 6 + CGFloat(i) * cell + 4, y: y + cell - 9, width: 18, height: 18))
                 }
             }
             NSGraphicsContext.restoreGraphicsState()
@@ -234,5 +226,32 @@ struct RenderHUD {
             try? data.write(to: URL(fileURLWithPath: path))
             print("saved \(path) \(rep.pixelsWide)x\(rep.pixelsHigh)")
         }
+    }
+
+    /// The real window at 880×600, content only (the traffic lights live in the title bar view).
+    static func shootWindow(_ path: String, dark: Bool, setup: (HUDModel) -> Void) {
+        let model = HUDModel()
+        setup(model)
+        let controller = NimbusWindowController(model: model)
+        NSApp.activate(ignoringOtherApps: true)
+        controller.show(nil)
+        guard let window = controller.nsWindow, let content = window.contentView else { return }
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        RunLoop.current.run(until: Date().addingTimeInterval(2.5))
+        let size = content.bounds.size
+        guard let viewRep = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { return }
+        content.cacheDisplay(in: content.bounds, to: viewRep)
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width) * 2, pixelsHigh: Int(size.height) * 2,
+                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
+        rep.size = size
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        viewRep.draw(in: NSRect(origin: .zero, size: size), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        NSGraphicsContext.restoreGraphicsState()
+        print("\(path): window \(Int(size.width))x\(Int(size.height))")
+        save(rep, to: path + ".png")
+        window.orderOut(nil)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
     }
 }

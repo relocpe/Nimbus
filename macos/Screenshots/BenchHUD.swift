@@ -106,8 +106,8 @@ struct BenchHUD {
         step("open", 1.2) { controller.show(below: anchor, on: screen) }
         step("page-more", 1.0) { withAnimation(Motion.smooth) { model.page = .more } }
         step("page-back", 1.0) { withAnimation(Motion.smooth) { model.page = .main } }
-        step("palette-open", 0.8) { model.openPalette() }
-        step("palette-close", 0.6) { model.closePalette() }
+        step("game-on", 0.8) { model.gameFilterMode = "games" }
+        step("game-off", 0.6) { model.gameFilterMode = "off" }
         step("idle", 2.0) {}
         step("close", 0.6) { controller.close() }
         meter.stop()
