@@ -63,8 +63,8 @@ jobs:
           lipo -archs build/macos/Nimbus.app/Contents/MacOS/Nimbus
           lipo -archs build/macos/Nimbus.app/Contents/Resources/Payload/bin/utunws2
           APP_RES=build/macos/Nimbus.app/Contents/Resources
-          test "$(ls macos/Resources/nimbus-menubar-*.png | wc -l | tr -d ' ')" -eq 32
-          test "$(ls "$APP_RES"/nimbus-menubar-*.png | wc -l | tr -d ' ')" -eq 32
+          test "$(ls macos/Resources/nimbus-menubar-*.png | wc -l | tr -d ' ')" -eq 256
+          test "$(ls "$APP_RES"/nimbus-menubar-*.png | wc -l | tr -d ' ')" -eq 256
           for file in macos/Resources/nimbus-menubar-*.png; do
             cmp "$file" "$APP_RES/$(basename "$file")"
           done

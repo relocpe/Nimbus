@@ -82,6 +82,7 @@ ok 'Valve list has the 155.133.x server ranges' "$VALVE_RC"
 OUT_GAME=$(conf_assemble "$BASE" "$LISTS" "$IPSET" "$PAYLOAD/strategies/general-alt2.conf.in" ws-disorder 3074,3075 27000-27050)
 check 'game filter tcp ports' "$(printf '%s\n' "$OUT_GAME" | grep -c '^--filter-tcp=3074,3075$')" 1
 check 'game filter udp ports' "$(printf '%s\n' "$OUT_GAME" | grep -c '^--filter-udp=27000-27050$')" 1
+check 'game tcp profile has main and user ipset' "$(printf '%s\n' "$OUT_GAME" | awk '/^--filter-tcp=3074,3075$/ { g = 1; next } /^--new$/ { g = 0 } g && /^--ipset=/' | tr '\n' ' ')" "--ipset=\"$IPSET\" --ipset=\"$LISTS/ipset-all-user.txt\" "
 check 'game filter off by default' "$(printf '%s\n' "$OUT_WS" | grep -c '^--filter-tcp=3074')" 0
 
 printf '%s passed, %s failed\n' "$PASSED" "$FAILED"

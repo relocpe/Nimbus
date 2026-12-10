@@ -10,54 +10,65 @@ func near(_ a: TimeInterval?, _ b: TimeInterval?, _ message: String, line: Int =
 }
 
 let step = 1.0 / 12
-eq(ConnectingMotion.frameCount, 20, "launch frames")
-near(ConnectingMotion.cycle, 20.0 / 12, "launch cycle")
-eq(ConnectingMotion.index(at: step), 1, "second frame")
-eq(ConnectingMotion.index(at: 19 * step + 0.01), 19, "last frame")
-eq(ConnectingMotion.index(at: 20 * step), 0, "loops")
+let d = 0.001
 
+eq(MarkSequence.switchOn.frames, 7, "switch-on frames")
+near(MarkSequence.switchOn.duration, 7.0 / 12, "switch-on is 583 ms")
+near(MarkSequence.checkingLoop.duration, 20.0 / 12, "loop 1.67 s")
+
+// off → on: 7 stroke frames, then the pose, then no timer
 var p = MarkPlayer()
-eq(p.frame(at: 0), .off, "starts off")
-near(p.nextTick(at: 0), nil, "no timer while off")
+p.set(.on, now: 0)
+eq(p.frame(at: d), .sequence(.switchOn, 0), "stroke starts")
+eq(p.frame(at: 6 * step + d), .sequence(.switchOn, 6), "last stroke frame")
+eq(p.frame(at: 7 * step + d), .pose(.on), "then on")
+near(p.nextTick(at: 2 * step + d), step - d, "ticks at 12 fps")
+near(p.nextTick(at: 8 * step), nil, "no timer while on")
 
-// off -> launch: the entry move, then the loop
-p.set(.checking, now: 10)
-eq(p.frame(at: 10), .transition(.enter, 0), "entry first frame")
-eq(p.frame(at: 10 + 4 * step + 0.01), .transition(.enter, 4), "entry last frame")
-near(p.nextTick(at: 10.01), step - 0.01, "tick on the next frame boundary")
-let loopStart = 10 + MarkTransition.enter.duration
-eq(p.frame(at: loopStart + 0.001), .connecting(0), "loop starts after the entry")
-eq(p.frame(at: loopStart + 3 * step + 0.01), .connecting(3), "loop runs")
-eq(p.frame(at: loopStart + 19.99), .connecting(ConnectingMotion.index(at: 19.99)), "still running before 20 s")
-eq(p.frame(at: loopStart + 20), .connectingStill, "still frame at 20 s")
-near(p.nextTick(at: loopStart + 20.5), nil, "no timer after the limit")
-p.restartChecking(now: 40)
-eq(p.frame(at: 40 + 2 * step + 0.01), .connecting(2), "user restart starts a new limit")
+// click: one pixel lower for two frames, then the pose
+p.click(now: 10)
+eq(p.frame(at: 10 + d), .sequence(.clickOn, 0), "click frame")
+eq(p.frame(at: 10 + 2 * step + d), .pose(.on), "click done")
 
-// launch -> on
-p.set(.on, now: 50)
-eq(p.frame(at: 50), .transition(.connect, 0), "connect move")
-eq(p.frame(at: 50 + MarkTransition.connect.duration), .on, "then on")
-near(p.nextTick(at: 50 + MarkTransition.connect.duration + 1), nil, "no timer while on")
+// on → off
+p.set(.off, now: 20)
+eq(p.frame(at: 20 + 3 * step + d), .sequence(.switchOff, 3), "erase")
+eq(p.frame(at: 20 + 4 * step + d), .pose(.off), "off")
 
-// on -> fail
-p.set(.problem, now: 60)
-eq(p.frame(at: 60.01), .transition(.fault, 0), "fault move")
-eq(p.frame(at: 61), .fail, "then fail")
-near(p.nextTick(at: 61), nil, "no timer on fail")
+// off → checking: entry, then the loop; 20 s later it plays on to frame 9 and stops on `check`
+p.set(.checking, now: 30)
+eq(p.frame(at: 30 + 4 * step + d), .sequence(.offToChecking, 4), "entry")
+let loop = 30 + 5 * step
+eq(p.frame(at: loop + d), .sequence(.checkingLoop, 0), "loop starts after the entry")
+eq(p.frame(at: loop + 23 * step + d), .sequence(.checkingLoop, 3), "loop repeats")
+eq(p.frame(at: loop + 19.99), .sequence(.checkingLoop, 19), "still looping before 20 s")
+eq(p.frame(at: loop + 20 + d), .sequence(.checkingLoop, 0), "limit reached mid-cycle: plays on")
+eq(p.frame(at: loop + 20 + 8 * step + d), .sequence(.checkingLoop, 8), "plays on")
+eq(p.frame(at: loop + 20 + 9 * step + d), .pose(.check), "stops on check (frame 9)")
+near(p.nextTick(at: loop + 21), nil, "no timer after the limit")
+p.click(now: loop + 22)
+eq(p.frame(at: loop + 22 + d), .pose(.check), "no click frames while checking")
 
-// fail -> off: at once
-p.set(.off, now: 70)
-eq(p.frame(at: 70), .off, "fail to off at once")
+p.restartChecking(now: 60)
+eq(p.frame(at: 60 + 2 * step + d), .sequence(.checkingLoop, 2), "user restart starts a new limit")
 
-// off -> on, on -> off
-p.set(.on, now: 80)
-eq(p.frame(at: 80), .transition(.switchOn, 0), "switch on")
-eq(p.frame(at: 80 + 6 * step + 0.01), .transition(.switchOn, 6), "switch on last frame")
-eq(p.frame(at: 81), .on, "on")
-p.set(.off, now: 90)
-eq(p.frame(at: 90.01), .transition(.switchOff, 0), "switch off")
-eq(p.frame(at: 91), .off, "off")
+// checking → on: one frame of check, then the gaps fill
+p.set(.on, now: 70)
+eq(p.frame(at: 70 + d), .pose(.check), "cut to check")
+eq(p.frame(at: 70 + step + d), .sequence(.checkingToOn, 0), "fill")
+eq(p.frame(at: 70 + 7 * step + d), .pose(.on), "on")
+
+// fault and back
+p.set(.problem, now: 80)
+eq(p.frame(at: 80 + d), .sequence(.toFault, 0), "to fault")
+eq(p.frame(at: 80 + 4 * step + d), .pose(.fault), "fault")
+p.set(.checking, now: 90)
+eq(p.frame(at: 90 + d), .sequence(.faultToChecking, 0), "retry")
+eq(p.frame(at: 90 + 5 * step + d), .sequence(.checkingLoop, 0), "loop after retry")
+p.set(.problem, now: 100)
+p.set(.off, now: 101)
+eq(p.frame(at: 101 + 2 * step + d), .sequence(.faultToOff, 2), "fault to off")
+eq(p.frame(at: 101 + 3 * step + d), .pose(.off), "off after fault")
 
 for field in 0..<7 {
     var q = MarkPauses()
@@ -74,27 +85,32 @@ for field in 0..<7 {
     var r = MarkPlayer()
     r.setPauses(q, now: 1)
     r.set(.checking, now: 2)
-    eq(r.frame(at: 2), .connectingStill, "pause \(field): no entry move, still launch pose")
+    eq(r.frame(at: 2), .pose(.check), "pause \(field): instant check pose")
     near(r.nextTick(at: 2.3), nil, "pause \(field): no timer")
     r.set(.on, now: 3)
-    eq(r.frame(at: 3), .on, "pause \(field): on at once")
+    eq(r.frame(at: 3), .pose(.on), "pause \(field): on at once")
+    r.click(now: 4)
+    eq(r.frame(at: 4), .pose(.on), "pause \(field): no click frames")
 }
 eq(MarkPauses().still, false, "no pause by default")
 
 var resumed = MarkPlayer()
 resumed.setPauses(MarkPauses(lowPower: true), now: 0)
 resumed.set(.checking, now: 0)
-eq(resumed.frame(at: 1), .connectingStill, "low power holds the still frame")
+eq(resumed.frame(at: 1), .pose(.check), "low power holds the check pose")
 resumed.setPauses(MarkPauses(), now: 2)
-eq(resumed.frame(at: 2), .connecting(ConnectingMotion.index(at: 2)), "resume within 20 s runs the loop again")
+eq(resumed.frame(at: 2 + d), .sequence(.checkingLoop, 4), "resume within 20 s runs the loop again")
+var late = MarkPlayer()
+late.setPauses(MarkPauses(lowPower: true), now: 0)
+late.set(.checking, now: 0)
+late.setPauses(MarkPauses(), now: 25)
+eq(late.frame(at: 25), .pose(.check), "resume after 20 s stays still")
 
-eq(MarkTransition.between(.problem, .checking), nil, "retry from fail goes straight to the loop")
-eq(MarkFrame.on.assetName, "nimbus-menubar-on", "on asset")
-eq(MarkFrame.off.darkAssetName, "nimbus-menubar-dark-off", "dark asset")
-eq(MarkFrame.connecting(11).assetName, "nimbus-menubar-connecting-11", "loop frame")
-eq(MarkFrame.transition(.switchOn, 6).assetName, "nimbus-menubar-switch-on-06", "transition frame")
-eq(MarkFrame.connectingStill.assetName, "nimbus-menubar-connecting-static", "still")
-eq(MarkFrame.all.count, 4 + 20 + 7 + 4 + 5 + 6 + 4, "frame count")
+eq(MarkFrame.pose(.on).assetName, "nimbus-menubar-on", "on asset")
+eq(MarkFrame.pose(.off).darkAssetName, "nimbus-menubar-dark-off", "dark asset")
+eq(MarkFrame.sequence(.checkingLoop, 11).assetName, "nimbus-menubar-checking-loop-11", "loop frame")
+eq(MarkFrame.sequence(.switchOn, 6).assetName, "nimbus-menubar-switch-on-06", "transition frame")
+eq(MarkFrame.all.count, 4 + 7 + 4 + 5 + 20 + 6 + 4 + 3 + 5 + 2 + 2 + 2, "frame count")
 eq(Set(MarkFrame.all.map(\.assetName)).count, MarkFrame.all.count, "asset names unique")
 
 let resources = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("macos/Resources")
