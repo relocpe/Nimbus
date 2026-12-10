@@ -18,7 +18,7 @@ conf_assemble() {
         -e "s|@GAME_FILTER_UDP@|12|g" \
         -e "s|\"$LISTS/ipset-all.txt\"|\"$IPSET\"|g" \
         -e "s|$LISTS/ipset-all.txt|$IPSET|g" \
-        "$TEMPLATE" | /usr/bin/awk -v ytws="$YTWS" -v lists="$LISTS" -v lua="$LUA" '
+        "$TEMPLATE" | /usr/bin/awk -v ytws="$YTWS" -v lists="$LISTS" -v lua="$LUA" -v ipset="$IPSET" '
 BEGIN {
     if (ytws != "disabled") {
         print "--lua-init=@\"" lua "/wssize-compensate.lua\""
@@ -51,10 +51,11 @@ function emit_token(tok) {
     sub(/[ \t\r]+$/, "", tok)
     if (tok == "") return
     print tok
-    if (tok ~ /ipset-exclude-user\.txt/) {
-        print "--ipset=\"" lists "/ipset-all-user.txt\""
+    if (tok ~ /ipset-exclude-user\.txt/)
         print "--ipset-exclude=\"" lists "/ipset-valve.txt\""
-    }
+    # user subnets only widen the IP profiles; in template i they narrowed every domain profile
+    if (tok == "--ipset=\"" ipset "\"" || tok == "--ipset=" ipset)
+        print "--ipset=\"" lists "/ipset-all-user.txt\""
 }
 function emit_line(line,    i, n, parts) {
     sub(/^[ \t]+/, "", line)

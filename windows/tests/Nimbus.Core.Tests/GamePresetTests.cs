@@ -41,7 +41,17 @@ public class GamePresetTests
         Assert.True(user >= 1);
         Assert.Equal(user, args.Count(a => a == Bf6));
         var at = args.FindIndex(a => a.EndsWith("ipset-all-user.txt"));
+        Assert.Equal("--ipset=" + Ipset, args[at - 1]);
         Assert.Equal(Bf6, args[at + 1]);
+    }
+
+    [Fact]
+    public void PresetStaysOutOfDomainProfiles()
+    {
+        var args = Build(GameFilterModes.Wide, "bf6");
+        var i = args.IndexOf("--template=i");
+        var end = args.IndexOf("--new", i);
+        Assert.DoesNotContain(Bf6, args.Skip(i).Take(end - i));
     }
 
     [Fact]

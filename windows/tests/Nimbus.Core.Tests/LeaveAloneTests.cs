@@ -80,7 +80,7 @@ public class LeaveAloneArgumentTests
     private const string Base = @"C:\ProgramData\Nimbus";
     private const string Lists = @"C:\ProgramData\Nimbus\lists";
     private const string Lua = @"C:\ProgramData\Nimbus\lua";
-    private const string Template = "--template=i\n--ipset-exclude=\"@LISTS@/ipset-exclude-user.txt\"\n--new\n--filter-udp=443\n";
+    private const string Template = "--template=i\n--ipset-exclude=\"@LISTS@/ipset-exclude-user.txt\"\n--new\n--filter-udp=443\n--ipset=\"@LISTS@/ipset-all.txt\"\n";
 
     private static List<string> Build(bool leaveAlone, int? iface = null, string? game = null) =>
         EngineArguments.Build(Template, Base, Lists, Lua, EngineArguments.IpsetPath("none", Base, Lists),
@@ -114,11 +114,32 @@ public class LeaveAloneArgumentTests
     }
 
     [Fact]
-    public void ExistingUserBypassStillFollowsTheUserExclude()
+    public void UserBypassFollowsEveryMainIpset()
     {
         var args = Build(true);
-        var i = args.FindIndex(a => a.EndsWith("ipset-exclude-user.txt"));
-        Assert.EndsWith("ipset-all-user.txt", args[i + 1]);
+        var main = "--ipset=" + EngineArguments.IpsetPath("none", Base, Lists);
+        var mains = Enumerable.Range(0, args.Count).Where(i => args[i] == main).ToList();
+        Assert.NotEmpty(mains);
+        Assert.All(mains, i => Assert.EndsWith("ipset-all-user.txt", args[i + 1]));
+        Assert.Equal(mains.Count, args.Count(a => a.EndsWith("ipset-all-user.txt")));
+    }
+
+    [Fact]
+    public void IpsetModeReachesTheIpProfiles()
+    {
+        var args = Build(false);
+        Assert.Contains("--ipset=" + EngineArguments.IpsetPath("none", Base, Lists), args);
+        Assert.DoesNotContain(args, a => a.EndsWith(@"\ipset-all.txt"));
+    }
+
+    [Fact]
+    public void TemplateIHasNoIpsetInclude()
+    {
+        // an include here is imported into every domain profile: one user IP would cut YouTube and Discord off
+        var args = Build(true, game: GameFilterModes.Wide);
+        var i = args.IndexOf("--template=i");
+        var end = args.IndexOf("--new", i);
+        Assert.DoesNotContain(args.Skip(i).Take(end - i), a => a.StartsWith("--ipset=", StringComparison.Ordinal));
     }
 }
 
