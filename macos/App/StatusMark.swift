@@ -27,7 +27,7 @@ enum MarkFrame: Hashable {
     }
 }
 
-/// «Челнок» while checking: an alpha wave across the dot columns and back, 12 frames × 100 ms.
+/// «Челнок» while checking: a short segment travels the diagonal and back, 12 frames × 100 ms.
 enum ConnectingMotion {
     static let frameCount = 12
     static let interval: TimeInterval = 0.1

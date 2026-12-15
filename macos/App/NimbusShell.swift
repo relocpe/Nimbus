@@ -17,7 +17,6 @@ final class ShellController {
     func show(_ page: ShellPage) {
         model.shellPage = page
         if page == .lists { model.page = .lists }
-        if page == .diagnostics { model.openDiagnostics() }
         if window == nil {
             let root = NimbusShellView(model: model)
             let host = NSHostingController(rootView: root)
@@ -46,6 +45,8 @@ final class ShellController {
 
 struct NimbusShellView: View {
     @ObservedObject var model: HUDModel
+    @Namespace private var navSpace
+    @State private var landing: CGFloat = 1
 
     var body: some View {
         HStack(spacing: 0) {
@@ -95,31 +96,53 @@ struct NimbusShellView: View {
     private func sidebarRow(_ page: ShellPage) -> some View {
         let on = model.shellPage == page
         return Button {
-            withAnimation(Motion.smooth) {
-                model.shellPage = page
-                if page == .lists { model.page = .lists }
-                if page == .diagnostics { model.openDiagnostics() }
-            }
+            choose(page)
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: page.icon)
-                    .font(.system(size: 13, weight: .regular))
-                    .frame(width: 16, height: 16)
-                Text(page.title).font(NB.label).lineLimit(1)
+                ZStack {
+                    if on {
+                        Image(systemName: page.icon)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(NB.solid)
+                    } else {
+                        NavTile(symbol: page.icon, size: 20)
+                            .modifier(IconFlight(id: page.rawValue, ns: navSpace, source: true))
+                    }
+                }
+                .frame(width: 20, height: 20)
+                Text(page.title)
+                    .font(NB.label)
+                    .foregroundStyle(on ? NB.solid : NB.t1)
+                    .lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(on ? NB.solid : NB.t1)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 8)
             .frame(height: 32)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(on ? NB.t1 : Color.clear)
-            )
-            .contentShape(Rectangle())
+            .background {
+                if on {
+                    Capsule().fill(NB.t1).matchedGeometryEffect(id: "nav-selection", in: navSpace)
+                }
+            }
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 10)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// Capsule slides to the new row. The row's tile flies into the header, then the header tile settles.
+    private func choose(_ page: ShellPage) {
+        guard page != model.shellPage else { return }
+        landing = Motion.reduce ? 1 : 0.46
+        withAnimation(Motion.selection()) {
+            model.shellPage = page
+            if page == .lists { model.page = .lists }
+            if page == .diagnostics { model.runDiagnostics() }
+        }
+        withAnimation(Motion.flight) { landing = Motion.reduce ? 1 : 1.10 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
+            withAnimation(Motion.pop) { landing = 1 }
+        }
     }
 
     private var sidebarStatus: some View {
@@ -168,18 +191,48 @@ struct NimbusShellView: View {
 
     private var shellHeader: some View {
         HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(NB.t1)
-                Image(systemName: model.shellPage.icon)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(NB.solid)
-            }
-            .frame(width: 32, height: 32)
+            NavTile(symbol: model.shellPage.icon, size: 32, ink: true)
+                .scaleEffect(landing)
+                .modifier(IconFlight(id: model.shellPage.rawValue, ns: navSpace, source: false))
             Text(model.shellPage.title).font(NB.display).foregroundStyle(NB.t1)
             Spacer(minLength: 8)
         }
         .padding(.horizontal, 24)
         .padding(.bottom, 16)
+    }
+}
+
+/// Position link so the sidebar tile flies into the header tile. Reduce Motion keeps both in place.
+private struct IconFlight: ViewModifier {
+    let id: String
+    let ns: Namespace.ID
+    let source: Bool
+
+    func body(content: Content) -> some View {
+        if Motion.reduce {
+            content
+        } else {
+            content.matchedGeometryEffect(id: "nav-" + id, in: ns, properties: .position, isSource: source)
+        }
+    }
+}
+
+/// Sidebar glyph sits in a small tile. The selected row drops the tile; the header keeps an ink tile.
+private struct NavTile: View {
+    let symbol: String
+    var size: CGFloat = 20
+    var ink = false
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: size >= 28 ? 10 : 6, style: .continuous)
+            .fill(ink ? NB.t1 : NB.card)
+            .frame(width: size, height: size)
+            .overlay(
+                Image(systemName: symbol)
+                    .font(.system(size: size * 0.46, weight: .semibold))
+                    .foregroundStyle(ink ? NB.solid : NB.t1)
+            )
+            .accessibilityHidden(true)
     }
 }
 

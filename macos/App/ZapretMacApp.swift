@@ -220,6 +220,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hudModel.installUpdate = { [weak self] in self?.installUpdate() }
         hudModel.findAndApply = { [weak self] in self?.findAndApply() }
         hudModel.updateLists = { [weak self] in self?.updateLists() }
+        hudModel.runDiagnostics = { [weak self] in self?.beginDiagnostics() }
         hudModel.openDiagnostics = { [weak self] in self?.showShell(.diagnostics) }
         hudModel.copyDiagnostics = { [weak self] in self?.copyDiagnosticsReport() }
         hudModel.toggleAutoPause = { [weak self] in self?.toggleAutoPause() }
@@ -474,7 +475,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hudModel.userEntries = loadUserEntries()
             hudModel.page = .lists
         case .diagnostics:
-            openDiagnosticsPage()
+            beginDiagnostics()
         default:
             break
         }
@@ -1243,6 +1244,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func openDiagnosticsPage() {
+        beginDiagnostics()
+    }
+
+    /// Starts diagnose.sh. Does not open the window: showShell calls this, then shows the shell.
+    private func beginDiagnostics() {
         guard !hudModel.diagnosticsRunning else {
             hudModel.page = .diagnostics
             return

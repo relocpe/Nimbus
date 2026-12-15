@@ -208,6 +208,8 @@ final class HUDModel: ObservableObject {
     var findAndApply: () -> Void = {}
     var updateLists: () -> Void = {}
     var openDiagnostics: () -> Void = {}
+    /// Runs the diagnostic script without opening the window again.
+    var runDiagnostics: () -> Void = {}
     var copyDiagnostics: () -> Void = {}
     var toggleAutoPause: () -> Void = {}
     var leaveAloneChanged: (String) -> Void = { _ in }
@@ -2211,7 +2213,7 @@ struct DiagnosticsPage: View {
                             .monospacedDigit()
                             .lineLimit(1)
                     }
-                    PanelButton(title: "Повторить", height: 24, enabled: !model.diagnosticsRunning, action: model.openDiagnostics)
+                    PanelButton(title: "Повторить", height: 24, enabled: !model.diagnosticsRunning, action: model.runDiagnostics)
                 }
             }
             PageScroll {

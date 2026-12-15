@@ -99,6 +99,14 @@ enum Motion {
     static var snappy: Animation { reduce ? .easeOut(duration: 0.12) : .spring(response: 0.24, dampingFraction: 1) }
     static var smooth: Animation { reduce ? .easeOut(duration: 0.14) : .spring(response: 0.34, dampingFraction: 1) }
     static var panel: Animation { reduce ? .easeOut(duration: 0.14) : .spring(response: 0.42, dampingFraction: 1) }
+    /// Sidebar capsule, 400 ms. Same curve as the Dictator nav film.
+    static func selection(_ duration: Double = 0.4) -> Animation {
+        reduce ? .easeOut(duration: 0.12) : .timingCurve(0.3, 1.2, 0.4, 1, duration: duration)
+    }
+    /// Icon flying from the sidebar row into the page header, 260 ms.
+    static var flight: Animation { reduce ? .easeOut(duration: 0.12) : .timingCurve(0.35, 0, 0.25, 1, duration: 0.26) }
+    /// Header tile settles after the flight. Stiffness 420, damping 17.
+    static var pop: Animation { reduce ? .easeOut(duration: 0.12) : .interpolatingSpring(mass: 1, stiffness: 420, damping: 17) }
     static let staggerStep: Double = 0.022
 }
 
