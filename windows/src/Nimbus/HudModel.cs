@@ -12,6 +12,8 @@ internal enum ServiceHealth { Off, Unknown, Checking, Ok, Bad }
 
 internal enum HudPage { Main, More, Settings, Logs, Lists, Editor, Diagnostics }
 
+internal enum ShellPage { Overview, Lists, Strategies, GameFilter, Diagnostics, Settings }
+
 internal sealed record TestRow(string Name, string Score, bool IsBest);
 
 internal sealed record ListRow(ListInfo Info, bool ShowSeparator)
@@ -209,6 +211,13 @@ internal sealed class HudModel : INotifyPropertyChanged
     public bool IsOff => Phase == MarkState.Off;
     private string[] FailingServices => new[] { discord == ServiceHealth.Bad ? "Discord" : null, youtube == ServiceHealth.Bad ? "YouTube" : null }.OfType<string>().ToArray();
     // r12 «Сигнал» texts (r12/src/panel.html, A_win_main)
+    public string CompactTitle => Phase switch
+    {
+        MarkState.Off => "Выключен",
+        MarkState.On => "Работает",
+        MarkState.Checking => running ? "Проверка" : "Запуск",
+        _ => "Нет ответа",
+    };
     public string HeroTitle => Phase switch
     {
         MarkState.Off => "Обход выключен",
@@ -490,6 +499,7 @@ internal sealed class HudModel : INotifyPropertyChanged
     public Action FindAndApply = () => { };
     public Action UpdateLists = () => { };
     public Action OpenDiagnostics = () => { };
+    public Action<ShellPage> OpenWindow = _ => { };
     public Action CopyDiagnostics = () => { };
     public Action ToggleAutoPause = () => { };
     public Action<string> LeaveAloneChanged = _ => { };
@@ -497,11 +507,7 @@ internal sealed class HudModel : INotifyPropertyChanged
     public Action AddExclude = () => { };
     public Action<UserEntryRow> RemoveUserEntry = _ => { };
 
-    public void OpenSettings()
-    {
-        settingsReturn = page == HudPage.More ? HudPage.More : HudPage.Main;
-        Page = HudPage.Settings;
-    }
+    public void OpenSettings() => OpenWindow(ShellPage.Settings);
 
     public void GoBack()
     {
@@ -516,7 +522,7 @@ internal sealed class HudModel : INotifyPropertyChanged
 
     private static readonly string[] Derived =
     {
-        nameof(Phase), nameof(SwitchOn), nameof(DiscordShape), nameof(YouTubeShape), nameof(DiscordText), nameof(YouTubeText), nameof(DiscordMeasured), nameof(YouTubeMeasured), nameof(SinceText), nameof(IsProblem), nameof(IsOff), nameof(HeroTitle), nameof(HeroSubtitle), nameof(ToggleDetail), nameof(StrategyHint), nameof(AutoTitle), nameof(DiscordMeter), nameof(YouTubeMeter), nameof(UptimeText),
+        nameof(Phase), nameof(SwitchOn), nameof(DiscordShape), nameof(YouTubeShape), nameof(DiscordText), nameof(YouTubeText), nameof(DiscordMeasured), nameof(YouTubeMeasured), nameof(SinceText), nameof(IsProblem), nameof(IsOff), nameof(HeroTitle), nameof(HeroSubtitle), nameof(CompactTitle), nameof(ToggleDetail), nameof(StrategyHint), nameof(AutoTitle), nameof(DiscordMeter), nameof(YouTubeMeter), nameof(UptimeText),
         nameof(LatencySummary), nameof(ChartSamples), nameof(ProbeSince), nameof(LatencyMeta), nameof(DiscordBad), nameof(YouTubeBad), nameof(DiscordValue), nameof(YouTubeValue), nameof(DiscordOk), nameof(YouTubeOk),
         nameof(NetworkLabel), nameof(VpnLabel), nameof(FooterStatusText), nameof(FooterStatusBrush), nameof(FooterPulsing), nameof(ShowFindFooter),
         nameof(FooterVersionLine), nameof(NimbusVersion), nameof(AutoPauseLabel), nameof(LoginLabel), nameof(StrategyCountText), nameof(ListsCountText), nameof(DiagnosticsHaveFail), nameof(DiagnosticsHaveWarn),

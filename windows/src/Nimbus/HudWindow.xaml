@@ -721,12 +721,11 @@
                     <DockPanel x:Name="MainPage" Visibility="{Binding IsMain, Converter={StaticResource Vis}}">
                         <!-- header: NIMBUS … проверено … ⋯; it stays put while the rest scrolls -->
                         <DockPanel x:Name="MainHeader" DockPanel.Dock="Top" Height="24" Margin="16,16,16,12" LastChildFill="False">
-                            <TextBlock DockPanel.Dock="Left" Text="NIMBUS" Style="{StaticResource Overline}" />
+                            <local:DotMarkView DockPanel.Dock="Left" State="{Binding Phase}" Width="22" Height="22" Margin="0,0,8,0" />
+                            <TextBlock DockPanel.Dock="Left" Text="Nimbus" Style="{StaticResource Title}" />
                             <Button DockPanel.Dock="Right" Style="{StaticResource HeadIcon}" Click="More_Click" ToolTip="Ещё (Ctrl+E)">
                                 <TextBlock Text="&#xE712;" FontFamily="{StaticResource IconFont}" FontSize="16" />
                             </Button>
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding SinceText}" Style="{StaticResource Caption}" Foreground="{DynamicResource T3Brush}"
-                                       MaxWidth="150" Margin="0,0,4,0" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular" />
                         </DockPanel>
                         <Button DockPanel.Dock="Top" Style="{StaticResource Plain}" Height="36" Margin="16,0,16,12"
                                 Click="InstallUpdate_Click" IsEnabled="{Binding UpdateRowEnabled}"
@@ -745,69 +744,80 @@
                         </Button>
                         <ScrollViewer Style="{StaticResource PageScroll}">
                         <StackPanel x:Name="MainRows" Width="268" Margin="16,0,16,16">
-                            <!-- mark + title on the full column; switch on the status row so titles never clip -->
-                            <DockPanel MinHeight="44">
-                                <local:DotMarkView DockPanel.Dock="Left" State="{Binding Phase}" Margin="0,0,12,0" VerticalAlignment="Center" />
-                                <StackPanel VerticalAlignment="Center">
-                                    <local:SwapText Text="{Binding HeroTitle}" Height="26" ToolTip="{Binding HeroTitle}"
-                                                    TextElement.FontFamily="{StaticResource DisplayFont}" TextElement.FontSize="20" TextElement.FontWeight="SemiBold" />
-                                    <DockPanel>
-                                        <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding SwitchOn}" IsEnabled="{Binding NotBusy}"
-                                                Click="ToggleService_Click" ToolTip="Включить / выключить (Ctrl+Enter)" Margin="8,0,0,0"
-                                                AutomationProperties.Name="Обход" />
-                                        <StackPanel VerticalAlignment="Center">
-                                            <local:SwapText Wrap="True" Text="{Binding HeroSubtitle}" MaxHeight="36" ToolTip="{Binding HeroSubtitle}"
-                                                            TextOptions.TextFormattingMode="Display"
-                                                            TextElement.FontSize="13" TextElement.Foreground="{DynamicResource T2Brush}" />
-                                            <TextBlock Text="{Binding ToggleDetail}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
-                                                        <Setter Property="Foreground" Value="{DynamicResource T2Brush}" />
-                                                        <Style.Triggers>
-                                                            <Trigger Property="Text" Value="">
-                                                                <Setter Property="Visibility" Value="Collapsed" />
-                                                            </Trigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                        </StackPanel>
-                                    </DockPanel>
-                                </StackPanel>
-                            </DockPanel>
-                            <!-- services: one card, two 40 rows, a solid divider inset 26 -->
-                            <Border Style="{StaticResource WCard}" Margin="0,14,0,0">
-                                <StackPanel>
-                                    <DockPanel Height="40" Margin="14,0">
-                                        <local:StateShape DockPanel.Dock="Left" Kind="{Binding DiscordShape}" Width="16" Height="16" Margin="0,0,10,0" />
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding DiscordText}" Style="{StaticResource ServiceValue}" Tag="{Binding DiscordShape}" />
-                                        <TextBlock Text="Discord" Style="{StaticResource Body}" />
-                                    </DockPanel>
-                                    <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="40,0,0,0" />
-                                    <DockPanel Height="40" Margin="14,0">
-                                        <local:StateShape DockPanel.Dock="Left" Kind="{Binding YouTubeShape}" Width="16" Height="16" Margin="0,0,10,0" />
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding YouTubeText}" Style="{StaticResource ServiceValue}" Tag="{Binding YouTubeShape}" />
-                                        <TextBlock Text="YouTube" Style="{StaticResource Body}" />
-                                    </DockPanel>
+                            <Border Style="{StaticResource WCard}" Height="108" Margin="0,0,0,12">
+                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <local:StateShape Kind="{Binding DiscordShape}" Width="20" Height="20" HorizontalAlignment="Center" Margin="0,0,0,8" />
+                                    <TextBlock Text="{Binding CompactTitle}" Style="{StaticResource Display}" HorizontalAlignment="Center" />
                                 </StackPanel>
                             </Border>
-                            <!-- strategy card 74: «Стратегия ⌄» … Подобрать; the name below on the full width, trimmed in the middle -->
-                            <Grid Margin="0,8,0,0">
-                                <Button x:Name="StrategyRow" Style="{StaticResource CardBtn}" Click="StrategyRow_Click" IsEnabled="{Binding NotBusy}" ToolTip="{Binding StrategyName}">
+                            <Button Height="40" Click="ToggleService_Click" IsEnabled="{Binding NotBusy}" ToolTip="Включить / выключить (Ctrl+Enter)">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource Plain}">
+                                        <Setter Property="Foreground" Value="{DynamicResource SolidBrush}" />
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border x:Name="Root" Background="{DynamicResource T1Brush}" CornerRadius="20" Padding="12,0">
+                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Running}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource T1Brush}" />
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="Button">
+                                                            <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="20" Padding="12,0">
+                                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                            </Border>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE7E8;" FontFamily="{StaticResource IconFont}" FontSize="13" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <TextBlock FontWeight="Medium" VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="Включить" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Running}" Value="True">
+                                                        <Setter Property="Text" Value="Выключить" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </StackPanel>
+                            </Button>
+                            <TextBlock Text="Сервисы" Style="{StaticResource Caption}" Foreground="{DynamicResource T3Brush}" Margin="0,16,0,8" />
+                            <UniformGrid Columns="2" Margin="0,0,0,16">
+                                <Border Style="{StaticResource WCard}" Padding="12" Margin="0,0,4,0" Height="72">
                                     <StackPanel>
-                                        <StackPanel Orientation="Horizontal" Height="28">
-                                            <TextBlock Text="Стратегия" Style="{StaticResource Caption}" Foreground="{DynamicResource T2Brush}" />
-                                            <TextBlock Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="10" Width="12" TextAlignment="Center" Margin="4,1,0,0"
-                                                       VerticalAlignment="Center" Foreground="{DynamicResource T2Brush}" />
-                                        </StackPanel>
-                                        <local:MiddleTrimBlock FullText="{Binding StrategyName}" Height="20" Margin="0,2,0,0" MaxWidth="240" HorizontalAlignment="Left">
-                                            <TextBlock Style="{StaticResource Title}" TextTrimming="None" />
-                                        </local:MiddleTrimBlock>
+                                        <TextBlock Text="Discord" Style="{StaticResource Caption}" Foreground="{DynamicResource T2Brush}" />
+                                        <TextBlock Text="{Binding DiscordText}" Style="{StaticResource Title}" Margin="0,6,0,0" />
                                     </StackPanel>
-                                </Button>
-                                <Button Style="{StaticResource PickBtn}" Content="{Binding AutoTitle}" Click="FindAndApply_Click" IsEnabled="{Binding FindEnabled}"
-                                        HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,14,0" ToolTip="Подобрать стратегию (Ctrl+F)" />
-                            </Grid>
+                                </Border>
+                                <Border Style="{StaticResource WCard}" Padding="12" Margin="4,0,0,0" Height="72">
+                                    <StackPanel>
+                                        <TextBlock Text="YouTube" Style="{StaticResource Caption}" Foreground="{DynamicResource T2Brush}" />
+                                        <TextBlock Text="{Binding YouTubeText}" Style="{StaticResource Title}" Margin="0,6,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </UniformGrid>
+                            <Button Style="{StaticResource Plain}" Height="36" Click="OpenWindow_Click" ToolTip="Открыть Nimbus (Ctrl+O)">
+                                <Border Background="{DynamicResource CardBrush}" CornerRadius="18" Padding="14,0" Height="36">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="Ctrl O" Style="{StaticResource Caption}" Foreground="{DynamicResource T3Brush}" />
+                                        <TextBlock Text="Открыть Nimbus" Style="{StaticResource Label}" />
+                                    </DockPanel>
+                                </Border>
+                            </Button>
                         </StackPanel>
                         </ScrollViewer>
                     </DockPanel>

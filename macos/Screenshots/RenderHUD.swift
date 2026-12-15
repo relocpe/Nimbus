@@ -41,8 +41,8 @@ struct RenderHUD {
             m.networkAddress = "203.0.113.24"
             m.vpnNote = "туннель utun4 · не трогаем"
             m.leaveAlone = "203.0.113.7, 203.0.113.0/24"
-            m.appVersion = "1.8.13"
-            m.versionTitle = "Версия 1.8.13"
+            m.appVersion = "1.9.0"
+            m.versionTitle = "Версия 1.9.0"
         }
         let logText = """
         11:24:01 запуск utunws · стратегия general (ALT3)

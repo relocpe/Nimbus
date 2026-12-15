@@ -20,6 +20,7 @@ internal sealed class AppController
     private readonly DispatcherTimer updateTimer = new() { Interval = TimeSpan.FromHours(1) };
     private readonly DispatcherTimer noticeTimer = new() { Interval = TimeSpan.FromSeconds(3.2) };
     private HudWindow hud = null!;
+    private ShellWindow? appWindow;
     private TrayIcon tray = null!;
     private IReadOnlyList<Strategy> strategies = Array.Empty<Strategy>();
     private bool busy, testing, checkingForUpdate, updating;
@@ -73,6 +74,19 @@ internal sealed class AppController
         if (showOnLaunch) hud.ShowHud();
     }
 
+    private void ShowAppWindow(ShellPage page)
+    {
+        if (page == ShellPage.Lists)
+        {
+            model.Lists = ListRows();
+            model.UserEntries = LoadUserEntries();
+        }
+        if (page == ShellPage.Diagnostics) OpenDiagnostics();
+        hud.HideHud();
+        appWindow ??= new ShellWindow(model);
+        appWindow.ShowPage(page);
+    }
+
     public void ShowFromSecondInstance()
     {
         RefreshLogin();
@@ -95,7 +109,8 @@ internal sealed class AppController
             if (model.TestRows.FirstOrDefault(r => r.IsBest) is { } row) ApplyNamedStrategy(row.Name);
         };
         model.ApplyTestRow = ApplyNamedStrategy;
-        model.OpenLists = () => { model.Lists = ListRows(); model.UserEntries = LoadUserEntries(); model.Page = HudPage.Lists; };
+        model.OpenWindow = ShowAppWindow;
+        model.OpenLists = () => ShowAppWindow(ShellPage.Lists);
         model.OpenList = OpenList;
         model.SaveList = SaveList;
         model.OpenLogs = () => { LoadLogs(); model.Page = HudPage.Logs; };
@@ -113,7 +128,7 @@ internal sealed class AppController
         model.DismissNotice = () => { noticeTimer.Stop(); model.Notice = ""; };
         model.FindAndApply = FindAndApply;
         model.UpdateLists = UpdateLists;
-        model.OpenDiagnostics = OpenDiagnostics;
+        model.OpenDiagnostics = () => ShowAppWindow(ShellPage.Diagnostics);
         model.CopyDiagnostics = CopyDiagnostics;
         model.ToggleAutoPause = ToggleAutoPause;
         model.LeaveAlone = State.Read(Paths.LeaveAlone);

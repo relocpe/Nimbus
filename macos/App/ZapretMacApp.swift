@@ -59,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private let hudModel = HUDModel()
     private var hud: HUDController!
+    private var shell: ShellController!
     private var strategies: [Strategy] = []
     private var timer: Timer?
     private var updateTimer: Timer?
@@ -200,6 +201,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.sendAction(on: [.leftMouseUp])
         }
         hud = HUDController(model: hudModel)
+        shell = ShellController(model: hudModel)
+        hudModel.openShell = { [weak self] page in self?.showShell(page) }
         hudModel.toggleService = { [weak self] in self?.toggleService() }
         hudModel.selectStrategy = { [weak self] id in self?.selectStrategy(id: id) }
         hudModel.selectIPSet = { [weak self] mode in self?.selectIPSet(mode: mode) }
@@ -207,7 +210,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hudModel.testStrategies = { [weak self] in self?.testStrategies() }
         hudModel.applyBest = { [weak self] in self?.applyBestStrategy() }
         hudModel.applyTestRow = { [weak self] name in self?.applyNamedStrategy(name) }
-        hudModel.openLists = { [weak self] in self?.openListsPage() }
+        hudModel.openLists = { [weak self] in self?.showShell(.lists) }
         hudModel.openList = { [weak self] name in self?.openList(name) }
         hudModel.saveList = { [weak self] in self?.saveCurrentList() }
         hudModel.openLogs = { [weak self] in self?.openLogsPage() }
@@ -217,7 +220,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hudModel.installUpdate = { [weak self] in self?.installUpdate() }
         hudModel.findAndApply = { [weak self] in self?.findAndApply() }
         hudModel.updateLists = { [weak self] in self?.updateLists() }
-        hudModel.openDiagnostics = { [weak self] in self?.openDiagnosticsPage() }
+        hudModel.openDiagnostics = { [weak self] in self?.showShell(.diagnostics) }
         hudModel.copyDiagnostics = { [weak self] in self?.copyDiagnosticsReport() }
         hudModel.toggleAutoPause = { [weak self] in self?.toggleAutoPause() }
         hudModel.leaveAlone = loadLeaveAlone()
@@ -464,11 +467,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func showShell(_ page: ShellPage) {
+        switch page {
+        case .lists:
+            hudModel.lists = listInfos()
+            hudModel.userEntries = loadUserEntries()
+            hudModel.page = .lists
+        case .diagnostics:
+            openDiagnosticsPage()
+        default:
+            break
+        }
+        hud.close()
+        shell.show(page)
+    }
+
     private func openListsPage() {
-        hudModel.lists = listInfos()
-        hudModel.userEntries = loadUserEntries()
-        hudModel.page = .lists
-        hud.relayout()
+        showShell(.lists)
     }
 
     private func openList(_ name: String) {

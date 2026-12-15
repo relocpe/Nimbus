@@ -24,6 +24,38 @@ enum HUDPage: String {
     }
 }
 
+/// Window sidebar: Dictator-style groups. Game filter lives only on Windows.
+enum ShellPage: String, CaseIterable {
+    case overview, lists, strategies, diagnostics, settings
+
+    var title: String {
+        switch self {
+        case .overview: return "Обзор"
+        case .lists: return "Списки"
+        case .strategies: return "Способы"
+        case .diagnostics: return "Диагностика"
+        case .settings: return "Настройки"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .overview: return "house"
+        case .lists: return "list.bullet"
+        case .strategies: return "square.stack.3d.up"
+        case .diagnostics: return "stethoscope"
+        case .settings: return "gearshape"
+        }
+    }
+
+    var group: String {
+        switch self {
+        case .overview, .lists, .strategies: return "Обход"
+        case .diagnostics, .settings: return "Система"
+        }
+    }
+}
+
 struct UserEntry: Identifiable, Equatable {
     let file: String
     let value: String
@@ -92,6 +124,7 @@ final class HUDModel: ObservableObject {
     @Published var page: HUDPage = .main {
         didSet { if page != oldValue { forward = page.depth >= oldValue.depth } }
     }
+    @Published var shellPage: ShellPage = .overview
     @Published var forward = true
     @Published var testTitle = "Тест стратегий"
     @Published var testEnabled = true
@@ -185,6 +218,7 @@ final class HUDModel: ObservableObject {
     var importListFile: (Bool) -> Void = { _ in }
     var importEditorFile: () -> Void = {}
     var requestClose: () -> Void = {}
+    var openShell: (ShellPage) -> Void = { _ in }
 
     var hasTestPanel: Bool { testing || !testRows.isEmpty || !testBest.isEmpty }
     var hasVpnWarning: Bool { !vpnWarning.isEmpty }
@@ -273,8 +307,7 @@ final class HUDModel: ObservableObject {
 
 
     func openSettings() {
-        settingsReturn = page == .more ? .more : .main
-        page = .settings
+        openShell(.settings)
     }
 
     var visibleLogLines: [LogLine] {
@@ -330,10 +363,12 @@ final class HUDModel: ObservableObject {
             items.append(PaletteItem(id: "restart", group: "Nimbus", icon: "arrow.clockwise", title: "Перезапустить", keys: ["⌘", "R"], enabled: !busy) { [weak self] in self?.restartService() })
         }
         items += [
+            PaletteItem(id: "go-window", group: "Перейти", icon: "macwindow", title: "Открыть Nimbus", keys: ["⌘", "O"]) { [weak self] in self?.openShell(.overview) },
             PaletteItem(id: "go-more", group: "Перейти", icon: "ellipsis", title: "Ещё", keys: ["⌘", "E"]) { [weak self] in self?.page = .more },
-            PaletteItem(id: "go-settings", group: "Перейти", icon: "gearshape", title: "Настройки", keys: ["⌘", ","]) { [weak self] in self?.openSettings() },
-            PaletteItem(id: "go-lists", group: "Перейти", icon: "list.bullet", title: "Списки", keys: ["⌘", "L"]) { [weak self] in self?.openLists() },
-            PaletteItem(id: "go-diag", group: "Перейти", icon: "waveform.path.ecg", title: "Диагностика", keys: ["⌘", "D"]) { [weak self] in self?.openDiagnostics() },
+            PaletteItem(id: "go-settings", group: "Перейти", icon: "gearshape", title: "Настройки", keys: ["⌘", ","]) { [weak self] in self?.openShell(.settings) },
+            PaletteItem(id: "go-lists", group: "Перейти", icon: "list.bullet", title: "Списки", keys: ["⌘", "L"]) { [weak self] in self?.openShell(.lists) },
+            PaletteItem(id: "go-strategies", group: "Перейти", icon: "square.stack.3d.up", title: "Способы", keys: []) { [weak self] in self?.openShell(.strategies) },
+            PaletteItem(id: "go-diag", group: "Перейти", icon: "stethoscope", title: "Диагностика", keys: ["⌘", "D"]) { [weak self] in self?.openShell(.diagnostics) },
             PaletteItem(id: "go-logs", group: "Перейти", icon: "terminal", title: "Логи", keys: ["⌘", "J"]) { [weak self] in self?.openLogs() },
         ]
         for strategy in strategies {
@@ -389,7 +424,7 @@ final class HUDModel: ObservableObject {
         static let returnKey: UInt16 = 36, enter: UInt16 = 76, escape: UInt16 = 53, down: UInt16 = 125, up: UInt16 = 126
         static let k: UInt16 = 40, f: UInt16 = 3, t: UInt16 = 17, u: UInt16 = 32, r: UInt16 = 15, l: UInt16 = 37
         static let d: UInt16 = 2, j: UInt16 = 38, c: UInt16 = 8, s: UInt16 = 1, q: UInt16 = 12
-        static let e: UInt16 = 14, comma: UInt16 = 43
+        static let e: UInt16 = 14, comma: UInt16 = 43, o: UInt16 = 31
     }
 
     /// Returns true when the key was consumed by the panel.
@@ -443,12 +478,13 @@ final class HUDModel: ObservableObject {
                 } else if running && !busy {
                     restartService()
                 }
-            case Key.l: openLists()
-            case Key.d: openDiagnostics()
+            case Key.l: openShell(.lists)
+            case Key.d: openShell(.diagnostics)
             case Key.j: openLogs()
             case Key.q: quit()
             case Key.e: page = .more
-            case Key.comma: openSettings()
+            case Key.comma: openShell(.settings)
+            case Key.o: openShell(.overview)
             case Key.s:
                 guard page == .editor else { return false }
                 if !busy {
@@ -916,33 +952,37 @@ struct SubHeader<Trailing: View>: View {
     @ObservedObject var model: HUDModel
     let title: String
     @ViewBuilder let trailing: () -> Trailing
+    @Environment(\.panelChrome) private var chrome
 
     var body: some View {
-        HStack(spacing: 8) {
-            Button {
-                withAnimation(Motion.smooth) { model.goBack() }
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "arrow.left")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(NB.t1)
-                        .frame(width: 16, height: 16)
-                    Text(title)
-                        .font(NB.title)
-                        .foregroundStyle(NB.t1)
-                        .lineLimit(1)
-                        .fixedSize()
+        let showBack = chrome == .hud || model.page == .editor
+        return HStack(spacing: 8) {
+            if showBack {
+                Button {
+                    withAnimation(Motion.smooth) { model.goBack() }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.left")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(NB.t1)
+                            .frame(width: 16, height: 16)
+                        Text(title)
+                            .font(NB.title)
+                            .foregroundStyle(NB.t1)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                    .contentShape(Rectangle())
                 }
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .help("Назад (esc)")
             }
-            .buttonStyle(.plain)
-            .help("Назад (esc)")
             Spacer(minLength: 6)
             trailing()
         }
-        .frame(height: 24)
-        .padding(.horizontal, 16)
-        .padding(.top, 16)
+        .frame(height: showBack ? 24 : nil)
+        .padding(.horizontal, showBack ? 16 : 0)
+        .padding(.top, showBack ? 16 : 0)
     }
 }
 
@@ -1189,18 +1229,19 @@ struct SinceText: View {
 
 struct MainPage: View {
     @ObservedObject var model: HUDModel
-    @State private var contentHeight: CGFloat = 0
 
-    /// Header 16 + 24 + 12 sits above the scrolling part; the rest hugs its content up to the 520 pt cap.
-    private static let headerBlock: CGFloat = 16 + 24 + 12
+    private var compactTitle: String {
+        switch model.phase {
+        case .off: return "Выключен"
+        case .on: return "Работает"
+        case .checking: return model.running ? "Проверка" : "Запуск"
+        case .problem: return "Нет ответа"
+        }
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-                .padding(.horizontal, NB.padding)
-                .padding(.top, NB.padding)
-                .padding(.bottom, model.canInstallUpdate || model.updating ? 8 : 12)
-                .reveal(0)
+        VStack(alignment: .leading, spacing: 0) {
+            header.reveal(0)
             if model.canInstallUpdate || model.updating {
                 Button(action: model.installUpdate) {
                     HStack(spacing: 8) {
@@ -1209,151 +1250,162 @@ struct MainPage: View {
                             .lineLimit(1)
                             .truncationMode(.tail)
                         Spacer(minLength: 8)
-                        if model.updating {
-                            ArcSpinner()
-                        } else {
-                            Tag(text: "Установить", accent: true)
-                        }
+                        if model.updating { ArcSpinner() } else { Tag(text: "Установить", accent: true) }
                     }
                     .foregroundStyle(NB.t1)
                     .padding(.horizontal, NB.cardPadding)
                     .frame(height: 36)
-                    .frame(maxWidth: .infinity)
                     .background(NB.card, in: RoundedRectangle(cornerRadius: NB.controlRadius, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .disabled(!model.canInstallUpdate || model.updating)
-                .padding(.horizontal, NB.padding)
-                .padding(.bottom, 12)
+                .padding(.top, 12)
             }
-            ScrollView(.vertical) {
-                VStack(spacing: 0) {
-                    hero.reveal(1)
-                    services.padding(.top, 14).reveal(2)
-                    strategy.padding(.top, 8).reveal(3)
+            statusCard.padding(.top, 12).reveal(1)
+            powerButton.padding(.top, 12).reveal(2)
+            Text("Сервисы")
+                .font(NB.caption)
+                .foregroundStyle(NB.t3)
+                .padding(.top, 16)
+                .reveal(3)
+            HStack(spacing: 8) {
+                serviceTile(name: "Discord", symbol: "bubble.left.and.bubble.right", health: model.discord, ms: model.discordMs)
+                serviceTile(name: "YouTube", symbol: "play.rectangle", health: model.youtube, ms: model.youtubeMs)
+            }
+            .padding(.top, 8)
+            .reveal(4)
+            Button(action: { model.openShell(.overview) }) {
+                HStack {
+                    Text("Открыть Nimbus").font(NB.label).foregroundStyle(NB.t1)
+                    Spacer(minLength: 8)
+                    KeyHint(text: "⌘O")
                 }
-                .frame(width: NB.column)
-                .padding(.horizontal, NB.padding)
-                .padding(.bottom, NB.padding)
-                .background(GeometryReader { geo in
-                    Color.clear.preference(key: MainContentHeightKey.self, value: geo.size.height)
-                })
+                .padding(.horizontal, 14)
+                .frame(height: 36)
+                .background(NB.card, in: Capsule())
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollIndicators(contentHeight > NB.maxPanelHeight - Self.headerBlock ? .automatic : .never)
-            .frame(height: contentHeight > 0 ? min(contentHeight, NB.maxPanelHeight - Self.headerBlock) : nil)
-            .onPreferenceChange(MainContentHeightKey.self) { contentHeight = $0 }
+            .buttonStyle(.plain)
+            .padding(.top, 16)
+            .reveal(5)
         }
+        .padding(NB.padding)
+        .frame(width: NB.width, alignment: .topLeading)
     }
 
     private var header: some View {
-        HStack(spacing: 4) {
-            CapLabel("Nimbus")
+        HStack(spacing: 8) {
+            DotMarkView(state: model.phase, openEpoch: model.openEpoch)
+                .scaleEffect(18 / 36, anchor: .center)
+                .frame(width: 22, height: 22)
+            Text("Nimbus").font(NB.title).foregroundStyle(NB.t1)
             Spacer(minLength: 8)
-            SinceText(date: model.lastProbe, placeholder: model.probePlaceholder)
-                .padding(.trailing, 4)
-            HeaderIcon(symbol: "ellipsis", help: "Ещё (⌘E)", label: "Ещё") {
-                withAnimation(Motion.smooth) { model.page = .more }
+            Menu {
+                Button("Открыть Nimbus") { model.openShell(.overview) }
+                Button("Подобрать") { model.findAndApply() }
+                    .disabled(!model.findEnabled)
+                Divider()
+                Button("Настройки") { model.openShell(.settings) }
+                Button("Выйти из Nimbus") { model.quit() }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundStyle(NB.t2)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
             }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .help("Ещё")
         }
         .frame(height: 24)
     }
 
-    private var heroKey: String { model.heroTitle + "|" + model.heroSubtitle }
-
-    /// Mark + title on the full 220 pt column; switch sits on the status row so titles never clip.
-    private var hero: some View {
-        HStack(alignment: .center, spacing: 12) {
-            DotMarkView(state: model.phase, openEpoch: model.openEpoch)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(model.heroTitle)
-                    .font(NB.display)
-                    .foregroundStyle(NB.t1)
-                    .lineLimit(1)
-                    .frame(height: 26, alignment: .leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .help(model.heroTitle)
-                    .id("t" + model.heroTitle)
-                    .transition(.textSwap)
-                HStack(alignment: .center, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(model.heroSubtitle)
-                            .font(NB.body)
-                            .foregroundStyle(NB.t2)
-                            .lineLimit(2)
-                            .lineSpacing(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .help(model.heroSubtitle)
-                            .id("s" + model.heroSubtitle)
-                            .transition(.textSwap)
-                        heroMeta
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    NimbusSwitch(isOn: model.switchOn, enabled: !model.busy, action: model.performToggle)
-                        .help(model.running ? "Выключить (⌘↩)" : "Включить (⌘↩)")
-                        .accessibilityLabel("Обход")
-                }
-            }
-            .animation(Motion.snappy, value: heroKey)
-        }
-        .frame(minHeight: 44)
-    }
-
-    @ViewBuilder private var heroMeta: some View {
-        if model.running {
-            RunningText(started: model.engineStarted)
-        } else if model.phase == .checking && !model.running {
-            Text("Запускается…")
-                .font(NB.caption)
-                .foregroundStyle(NB.t2)
-                .lineLimit(1)
-        }
-    }
-
-    private var services: some View {
-        VStack(spacing: 0) {
-            ServiceRow(name: "Discord", health: model.discord, ms: model.discordMs)
-            NB.divider.frame(height: 1).padding(.leading, 26).padding(.trailing, -NB.cardPadding)
-            ServiceRow(name: "YouTube", health: model.youtube, ms: model.youtubeMs)
-        }
-        .padding(.horizontal, NB.cardPadding)
-        .background(NB.card, in: RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous))
-    }
-
-    private var strategy: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
-                HStack(spacing: 4) {
-                    Text("Стратегия").font(NB.caption).foregroundStyle(NB.t2)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(NB.t2)
-                        .frame(width: 12, height: 12)
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-                .overlay { StrategyMenu(model: model).help("Выбрать стратегию") }
-                PickButton(title: model.autoTitle, hint: "⌘F", accent: model.phase == .problem, enabled: model.findEnabled, action: model.findAndApply)
-                    .help("Подобрать стратегию (⌘F)")
-            }
-            .frame(height: 28)
-            Text(model.strategyName)
-                .font(NB.title)
+    private var statusCard: some View {
+        VStack(spacing: 10) {
+            StateShape(health: compactHealth)
+                .scaleEffect(1.4)
+                .frame(width: 36, height: 36)
+            Text(compactTitle)
+                .font(NB.display)
                 .foregroundStyle(NB.t1)
                 .lineLimit(1)
-                .truncationMode(.middle)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: 20)
-                .help(model.strategyName)
-                .contentShape(Rectangle())
-                .overlay { StrategyMenu(model: model).help("Выбрать стратегию") }
         }
-        .padding(.vertical, 12)
-        .padding(.horizontal, NB.cardPadding)
+        .frame(maxWidth: .infinity)
+        .frame(height: 108)
+        .background(
+            RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous)
+                .strokeBorder(NB.border, lineWidth: 1)
+        )
+        .accessibilityElement(children: .combine)
+    }
+
+    private var compactHealth: ServiceHealth {
+        switch model.phase {
+        case .off: return .off
+        case .on: return .ok
+        case .checking: return .checking
+        case .problem: return .bad
+        }
+    }
+
+    private var powerButton: some View {
+        Button(action: model.performToggle) {
+            HStack(spacing: 8) {
+                Image(systemName: "power")
+                    .font(.system(size: 13, weight: .semibold))
+                Text(model.running ? "Выключить" : "Включить")
+                    .font(NB.label)
+            }
+            .foregroundStyle(model.running ? NB.t1 : NB.solid)
+            .frame(maxWidth: .infinity)
+            .frame(height: 40)
+            .background(
+                Capsule().fill(model.running ? NB.card : NB.t1)
+            )
+            .overlay(
+                Capsule().strokeBorder(model.running ? NB.border : Color.clear, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(model.busy)
+        .opacity(model.busy ? 0.5 : 1)
+        .help(model.running ? "Выключить (⌘↩)" : "Включить (⌘↩)")
+        .accessibilityLabel("Обход")
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(model.running ? "включено" : "выключено")
+    }
+
+    private func serviceTile(name: String, symbol: String, health: ServiceHealth, ms: Int?) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(NB.t2)
+                    .frame(width: 16, height: 16)
+                Text(name).font(NB.caption).foregroundStyle(NB.t2).lineLimit(1)
+            }
+            tileValue(health: health, ms: ms)
+                .font(NB.title)
+                .lineLimit(1)
+        }
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: 72)
         .background(NB.card, in: RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private func tileValue(health: ServiceHealth, ms: Int?) -> some View {
+        switch health {
+        case .ok:
+            Text(ms.map { "\($0) мс" } ?? "—").foregroundStyle(NB.t1).monospacedDigit()
+        case .bad:
+            Text("нет ответа").foregroundStyle(NB.warn)
+        case .off:
+            Text("—").foregroundStyle(NB.t3)
+        case .checking, .unknown:
+            Text("…").foregroundStyle(NB.t2)
+        }
     }
 }
 

@@ -831,6 +831,7 @@ internal partial class HudWindow : Window
     private void ToggleService_Click(object sender, RoutedEventArgs e) => model.PerformToggle();
     private void ToggleLogin_Click(object sender, RoutedEventArgs e) => model.ToggleLogin();
     private void More_Click(object sender, RoutedEventArgs e) => model.Page = HudPage.More;
+    private void OpenWindow_Click(object sender, RoutedEventArgs e) => model.OpenWindow(ShellPage.Overview);
 
     private void Settings_Click(object sender, RoutedEventArgs e) => model.OpenSettings();
     private void Back_Click(object sender, RoutedEventArgs e)

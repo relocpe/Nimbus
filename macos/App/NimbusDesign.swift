@@ -58,6 +58,10 @@ enum NB {
     static let shadow = Color.black.opacity(0.35)
 
     static let width: CGFloat = 300
+    /// Dictator-style window: sidebar + detail, opened from the compact menu bar.
+    static let shellWidth: CGFloat = 920
+    static let shellHeight: CGFloat = 620
+    static let sidebarWidth: CGFloat = 208
     /// The panel hugs its content up to this height, then scrolls inside (the header stays).
     static let maxPanelHeight: CGFloat = 520
     /// Pages other than the main one (lists, logs, settings…) keep one steady height.
@@ -98,6 +102,14 @@ enum Motion {
     static let staggerStep: Double = 0.022
 }
 
+enum PanelChrome {
+    case hud, shell
+}
+
+private struct PanelChromeKey: EnvironmentKey {
+    static let defaultValue = PanelChrome.hud
+}
+
 private struct PanelActiveKey: EnvironmentKey {
     static let defaultValue = true
 }
@@ -107,6 +119,12 @@ extension EnvironmentValues {
     var panelActive: Bool {
         get { self[PanelActiveKey.self] }
         set { self[PanelActiveKey.self] = newValue }
+    }
+
+    /// HUD popover uses a back chevron; the window uses the sidebar.
+    var panelChrome: PanelChrome {
+        get { self[PanelChromeKey.self] }
+        set { self[PanelChromeKey.self] = newValue }
     }
 }
 
