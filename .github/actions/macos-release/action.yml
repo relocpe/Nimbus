@@ -1,0 +1,60 @@
+name: macOS release build
+description: Universal Nimbus.app from the utunws2 slices, checked against the tag, uploaded as release-macos.
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      with:
+        pattern: utunws2*
+        path: nfq2
+        merge-multiple: true
+
+    - name: Lipo universal utunws2
+      shell: bash
+      run: |
+        test -f nfq2/utunws2a && test -f nfq2/utunws2x
+        lipo -create nfq2/utunws2a nfq2/utunws2x -output nfq2/utunws2
+        chmod +x nfq2/utunws2
+        lipo nfq2/utunws2 -verify_arch x86_64
+        lipo nfq2/utunws2 -verify_arch arm64
+
+    - name: Build
+      env:
+        NIMBUS_PREBUILT_UTUNWS2: "1"
+      shell: bash
+      run: bash ./macos/build.sh
+
+    - name: Check archive
+      shell: bash
+      run: |
+        ZIP=dist/Nimbus-macOS-universal.zip
+        test -s "$ZIP"
+        unzip -p "$ZIP" Nimbus.app/Contents/Info.plist > /tmp/Nimbus-Info.plist
+        APP_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /tmp/Nimbus-Info.plist)
+        TAG_VERSION=$(printf '%s' "$TAG" | sed -E 's/^[vV]//; s/-.*$//')
+        if [ "$APP_VERSION" != "$TAG_VERSION" ]; then
+          echo "App version $APP_VERSION does not match tag $TAG"
+          exit 1
+        fi
+        FULL_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :NimbusVersion' /tmp/Nimbus-Info.plist)
+        if [ "$FULL_VERSION" != "$(printf '%s' "$TAG" | sed -E 's/^[vV]//')" ]; then
+          echo "NimbusVersion $FULL_VERSION does not match tag $TAG"
+          exit 1
+        fi
+        lipo -archs build/macos/Nimbus.app/Contents/MacOS/Nimbus
+        lipo build/macos/Nimbus.app/Contents/MacOS/Nimbus -verify_arch x86_64
+        lipo build/macos/Nimbus.app/Contents/MacOS/Nimbus -verify_arch arm64
+        test -x build/macos/Nimbus.app/Contents/Resources/Payload/bin/utunws2
+        lipo build/macos/Nimbus.app/Contents/Resources/Payload/bin/utunws2 -verify_arch x86_64
+        lipo build/macos/Nimbus.app/Contents/Resources/Payload/bin/utunws2 -verify_arch arm64
+        test "$(ls build/macos/Nimbus.app/Contents/Resources/nimbus-menubar-*.png | wc -l | tr -d ' ')" -eq 256
+        for name in on off fault check checking-loop-11 dark-switch-on-06; do
+          test -f "build/macos/Nimbus.app/Contents/Resources/nimbus-menubar-$name.png"
+          test -f "build/macos/Nimbus.app/Contents/Resources/nimbus-menubar-$name@2x.png"
+        done
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: release-macos
+        path: dist/Nimbus-macOS-universal.zip
+        if-no-files-found: error
