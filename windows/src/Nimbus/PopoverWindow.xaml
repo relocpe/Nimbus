@@ -58,7 +58,7 @@
                         <StackPanel VerticalAlignment="Center">
                             <local:SwapText Text="{Binding StatusWord}" Height="32" VerticalAlignment="Center"
                                             TextElement.FontFamily="{StaticResource HeadingFont}" TextElement.FontWeight="Bold" TextElement.FontSize="26" />
-                            <TextBlock x:Name="HeroDetail" Text="{Binding ToggleDetail}" FontSize="13" Foreground="{DynamicResource T2Brush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="HeroDetail" Text="{Binding ToggleDetail}" FontSize="15" Foreground="{DynamicResource T2Brush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </DockPanel>
                     <!-- services -->

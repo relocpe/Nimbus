@@ -807,13 +807,13 @@ struct StatusBlock: View {
     @ViewBuilder private var detail: some View {
         switch phase {
         case .on:
-            UptimeText(started: model.engineStarted, color: NB.t2)
+            UptimeText(started: model.engineStarted, color: NB.t2, size: large ? 15 : 13)
         case .checking:
             Text(model.testing && !model.testProgress.isEmpty ? model.testProgress : " ")
-                .font(.system(size: 13)).foregroundStyle(NB.t2).monospacedDigit().lineLimit(1)
+                .font(.system(size: large ? 15 : 13)).foregroundStyle(NB.t2).monospacedDigit().lineLimit(1)
         case .problem:
             Text(model.problemSince.map { "с " + Self.clock.string(from: $0) } ?? " ")
-                .font(.system(size: 13)).foregroundStyle(NB.t2).monospacedDigit()
+                .font(.system(size: large ? 15 : 13)).foregroundStyle(NB.t2).monospacedDigit()
         case .off:
             Text(" ").font(.system(size: 13))
         }

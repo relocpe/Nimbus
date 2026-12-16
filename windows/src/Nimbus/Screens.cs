@@ -82,7 +82,7 @@ internal static class Screens
             Shoot(dir, $"{theme}-06-logs", strategies, m =>
             {
                 On(m);
-                m.Page = HudPage.Logs;
+                m.Page = HudPage.Diagnostics;
                 m.LogLines = LogParser.Parse(
                     "2026-11-26 17:40:01 started\n2026-11-26 17:40:02 — запуск: general (SIMPLE FAKE), пресет none —\n2026-11-26 17:40:02 windivert initialized. capture is started.\n2026-11-26 17:41:10 warning: retransmission to 203.0.113.80\n2026-11-26 17:42:33 error: connect timeout googlevideo.com",
                     "engine");

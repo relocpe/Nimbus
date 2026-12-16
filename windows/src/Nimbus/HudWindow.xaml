@@ -128,7 +128,7 @@
                                 <StackPanel VerticalAlignment="Center">
                                     <local:SwapText Text="{Binding StatusWord}" Height="40" VerticalAlignment="Center"
                                                     TextElement.FontFamily="{StaticResource HeadingFont}" TextElement.FontWeight="Bold" TextElement.FontSize="32" />
-                                    <TextBlock Text="{Binding ToggleDetail}" FontSize="13" Foreground="{DynamicResource T2Brush}" Typography.NumeralAlignment="Tabular" />
+                                    <TextBlock Text="{Binding ToggleDetail}" FontSize="15" Foreground="{DynamicResource T2Brush}" Typography.NumeralAlignment="Tabular" />
                                 </StackPanel>
                             </DockPanel>
                             <!-- DNS remark: only when the check found substituted answers -->
