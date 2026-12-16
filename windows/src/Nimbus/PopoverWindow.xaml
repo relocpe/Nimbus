@@ -22,63 +22,6 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Styles.xaml" />
             </ResourceDictionary.MergedDictionaries>
-            <!-- the status block flips: off = outline, on / checking = ink, fault = hatching with a 2 pt frame -->
-            <Style x:Key="StatusBlock" TargetType="Border">
-                <Setter Property="CornerRadius" Value="12" />
-                <Setter Property="Padding" Value="16,14" />
-                <Setter Property="BorderThickness" Value="1.5" />
-                <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
-                <Setter Property="Background" Value="Transparent" />
-                <Setter Property="TextElement.Foreground" Value="{DynamicResource T1Brush}" />
-                <Style.Triggers>
-                    <DataTrigger Binding="{Binding Phase}" Value="On">
-                        <Setter Property="Background" Value="{DynamicResource InkBrush}" />
-                        <Setter Property="BorderBrush" Value="{DynamicResource InkBrush}" />
-                        <Setter Property="TextElement.Foreground" Value="{DynamicResource OnInkBrush}" />
-                    </DataTrigger>
-                    <DataTrigger Binding="{Binding Phase}" Value="Checking">
-                        <Setter Property="Background" Value="{DynamicResource InkBrush}" />
-                        <Setter Property="BorderBrush" Value="{DynamicResource InkBrush}" />
-                        <Setter Property="TextElement.Foreground" Value="{DynamicResource OnInkBrush}" />
-                    </DataTrigger>
-                    <DataTrigger Binding="{Binding Phase}" Value="Problem">
-                        <Setter Property="Background" Value="{StaticResource Hatch}" />
-                        <Setter Property="BorderBrush" Value="{DynamicResource T1Brush}" />
-                        <Setter Property="BorderThickness" Value="2" />
-                    </DataTrigger>
-                </Style.Triggers>
-            </Style>
-            <!-- the main button inside the block: ink capsule when off, an outline on ink when on -->
-            <Style x:Key="BlockButton" TargetType="Button" BasedOn="{StaticResource BtnPri}">
-                <Setter Property="Height" Value="36" />
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="Button">
-                            <Border x:Name="Root" CornerRadius="999" Padding="18,0" Background="{DynamicResource InkBrush}" BorderThickness="1.5" BorderBrush="{DynamicResource InkBrush}">
-                                <TextBlock x:Name="Label" Text="{TemplateBinding Content}" Foreground="{DynamicResource OnInkBrush}" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Center" />
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <DataTrigger Binding="{Binding SwitchOn}" Value="True">
-                                    <Setter TargetName="Root" Property="Background" Value="Transparent" />
-                                    <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource OnInk2Brush}" />
-                                    <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource OnInkBrush}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding IsProblem}" Value="True">
-                                    <Setter TargetName="Root" Property="Background" Value="{DynamicResource PopBrush}" />
-                                    <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource T1Brush}" />
-                                    <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource T1Brush}" />
-                                </DataTrigger>
-                                <Trigger Property="IsPressed" Value="True">
-                                    <Setter TargetName="Root" Property="Opacity" Value="0.8" />
-                                </Trigger>
-                                <Trigger Property="IsEnabled" Value="False">
-                                    <Setter TargetName="Root" Property="Opacity" Value="0.45" />
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
             <Style x:Key="PopButton" TargetType="Button" BasedOn="{StaticResource Btn}">
                 <Setter Property="Background" Value="{DynamicResource PopButtonBrush}" />
             </Style>
@@ -104,7 +47,7 @@
                 <!-- footer 44 -->
                 <Border DockPanel.Dock="Bottom" Height="44" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,1,0,0" Padding="12,0">
                     <DockPanel LastChildFill="False">
-                        <Button DockPanel.Dock="Left" Style="{StaticResource PopButton}" Content="Открыть Nimbus" Height="28" Click="Open_Click" />
+                        <Button DockPanel.Dock="Left" Style="{StaticResource PopButton}" Content="Открыть Nimbus" Click="Open_Click" />
                         <Button DockPanel.Dock="Right" Style="{StaticResource FooterAction}" Content="Выйти" Click="Quit_Click" VerticalAlignment="Center" />
                     </DockPanel>
                 </Border>

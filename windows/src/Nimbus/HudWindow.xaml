@@ -109,35 +109,23 @@
                         </DockPanel>
                         <ScrollViewer Style="{StaticResource PageScroll}">
                         <StackPanel x:Name="MainRows" Width="560" HorizontalAlignment="Left" Margin="24,0,24,16">
-                            <!-- hero: mark 36×42, 12 gap, title one line, subtitle up to two -->
-                            <DockPanel MinHeight="44">
-                                <local:DotMarkView DockPanel.Dock="Left" State="{Binding Phase}" Margin="0,0,12,0" VerticalAlignment="Center" />
-                                <StackPanel VerticalAlignment="Center">
-                                    <local:SwapText Text="{Binding HeroTitle}" Height="26" ToolTip="{Binding HeroTitle}"
-                                                    TextElement.FontFamily="{StaticResource DisplayFont}" TextElement.FontSize="20" TextElement.FontWeight="SemiBold" />
-                                    <local:SwapText Wrap="True" Text="{Binding HeroSubtitle}" MaxHeight="36" ToolTip="{Binding HeroSubtitle}"
-                                                    TextOptions.TextFormattingMode="Display"
-                                                    TextElement.FontSize="13" TextElement.Foreground="{DynamicResource T2Brush}" />
-                                </StackPanel>
-                            </DockPanel>
-                            <!-- toggle card 56: «Обход» + uptime, the switch alone on the right -->
-                            <Border Style="{StaticResource WCard}" Height="56" Margin="0,16,0,0" Padding="14,0">
+                            <!-- status block (B): outline / ink / hatching, one word, the main button -->
+                            <Border Style="{StaticResource StatusBlock}" Padding="22,20">
                                 <DockPanel>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding SwitchOn}" IsEnabled="{Binding NotBusy}" Click="ToggleService_Click" ToolTip="Включить / выключить (Ctrl+Enter)" />
-                                    <StackPanel VerticalAlignment="Center" MinWidth="120" Margin="0,0,8,0">
-                                        <TextBlock Text="Обход" Style="{StaticResource Title}" />
-                                        <TextBlock Text="{Binding ToggleDetail}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
-                                                    <Setter Property="Foreground" Value="{DynamicResource T2Brush}" />
-                                                    <Style.Triggers>
-                                                        <Trigger Property="Text" Value="">
-                                                            <Setter Property="Visibility" Value="Collapsed" />
-                                                        </Trigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource BlockButton}" Height="40" Content="{Binding ToggleText}" IsEnabled="{Binding NotBusy}" Click="ToggleService_Click" VerticalAlignment="Center" ToolTip="Ctrl+Enter" />
+                                    <Grid DockPanel.Dock="Left" Width="24" Height="24" Margin="0,0,14,0" VerticalAlignment="Center">
+                                        <Ellipse Stroke="{DynamicResource T1Brush}" StrokeThickness="1.5" Visibility="{Binding IsOff, Converter={StaticResource Vis}}" />
+                                        <Ellipse Width="12" Height="12" Fill="{DynamicResource OnInkBrush}" Visibility="{Binding PhaseOn, Converter={StaticResource Vis}}" />
+                                        <local:ArcSpinner Visibility="{Binding PhaseChecking, Converter={StaticResource Vis}}" />
+                                        <Grid Visibility="{Binding IsProblem, Converter={StaticResource Vis}}">
+                                            <Ellipse Fill="{DynamicResource T1Brush}" />
+                                            <TextBlock Text="!" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource OnInkBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Grid>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <local:SwapText Text="{Binding StatusWord}" Height="56"
+                                                        TextElement.FontFamily="{StaticResource HeadingFont}" TextElement.FontWeight="Bold" TextElement.FontSize="44" />
+                                        <TextBlock Text="{Binding ToggleDetail}" FontSize="11.5" Opacity="0.7" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
@@ -489,7 +477,7 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <TextBlock Text="Адреса обхода" Style="{StaticResource GroupLabel}" Margin="0,16,0,7" />
+                            <Border Height="16" />
                             <Border Style="{StaticResource SetCard}">
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Style="{StaticResource Combo}" MinWidth="128" Click="PresetRow_Click" IsEnabled="{Binding NotBusy}" Content="{Binding IpsetTitle}" />

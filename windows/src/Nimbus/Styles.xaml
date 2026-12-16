@@ -218,7 +218,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Root" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="999" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Root" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="16" Padding="{TemplateBinding Padding}">
                             <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -243,7 +243,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Root" Background="{DynamicResource InkBrush}" CornerRadius="999" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Root" Background="{DynamicResource InkBrush}" CornerRadius="20" Padding="{TemplateBinding Padding}">
                             <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -399,7 +399,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Root" CornerRadius="999" Padding="10,3" Background="Transparent" BorderThickness="0" BorderBrush="Transparent">
+                        <Border x:Name="Root" CornerRadius="11" Padding="10,3" Background="Transparent" BorderThickness="0" BorderBrush="Transparent">
                             <ContentPresenter />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -719,6 +719,63 @@
                                 <Setter TargetName="Glyph" Property="FontSize" Value="16" />
                                 <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource OnInkBrush}" />
                                 <Setter Property="Foreground" Value="{DynamicResource OnInkBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- the status block flips: off = outline, on / checking = ink, fault = hatching with a 2 pt frame -->
+        <Style x:Key="StatusBlock" TargetType="Border">
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="16,14" />
+            <Setter Property="BorderThickness" Value="1.5" />
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource T1Brush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Phase}" Value="On">
+                    <Setter Property="Background" Value="{DynamicResource InkBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource InkBrush}" />
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource OnInkBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Phase}" Value="Checking">
+                    <Setter Property="Background" Value="{DynamicResource InkBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource InkBrush}" />
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource OnInkBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Phase}" Value="Problem">
+                    <Setter Property="Background" Value="{StaticResource Hatch}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource T1Brush}" />
+                    <Setter Property="BorderThickness" Value="2" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <!-- the main button inside the block: ink capsule when off, an outline on ink when on -->
+        <Style x:Key="BlockButton" TargetType="Button" BasedOn="{StaticResource BtnPri}">
+            <Setter Property="Height" Value="36" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Root" CornerRadius="18" Padding="18,0" Background="{DynamicResource InkBrush}" BorderThickness="1.5" BorderBrush="{DynamicResource InkBrush}">
+                            <TextBlock x:Name="Label" Text="{TemplateBinding Content}" Foreground="{DynamicResource OnInkBrush}" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding SwitchOn}" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="Transparent" />
+                                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource OnInk2Brush}" />
+                                <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource OnInkBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsProblem}" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource PopBrush}" />
+                                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource T1Brush}" />
+                                <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource T1Brush}" />
+                            </DataTrigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Root" Property="Opacity" Value="0.8" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Root" Property="Opacity" Value="0.45" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
