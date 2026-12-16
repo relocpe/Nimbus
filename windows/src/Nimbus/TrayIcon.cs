@@ -44,7 +44,9 @@ internal sealed class TrayIcon : IDisposable
         notifyIcon.Visible = true;
         notifyIcon.MouseUp += (_, e) =>
         {
-            if (e.Button is MouseButtons.Left or MouseButtons.Right) Clicked?.Invoke();
+            if (e.Button is not (MouseButtons.Left or MouseButtons.Right)) return;
+            if (!disposed) { animator.Click(time.Elapsed); Show(); }
+            Clicked?.Invoke();
         };
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
