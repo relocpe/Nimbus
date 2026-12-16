@@ -26,7 +26,7 @@ internal partial class HudWindow : Window
     /// The main page hugs its content up to <see cref="MaxPanelHeight"/> and scrolls under its header beyond that
     /// (signal-spec §3); the other pages keep one steady height, as on the Mac.
     /// </summary>
-    public const double PageHeight = 447, MaxPanelHeight = 520;
+    public const double PageHeight = 600, MaxPanelHeight = 600;
     public const double PanelHeight = PageHeight;
     /// <summary>Main header block above the scrolling rows: 16 top + 24 header + 12 gap.</summary>
     private const double MainHeaderBlock = 16 + 24 + 12;
@@ -57,7 +57,7 @@ internal partial class HudWindow : Window
         DataContext = model;
         BuildSkeleton();
         model.PropertyChanged += OnModelChanged;
-        Deactivated += (_, _) => { if (!model.PaletteOpen || !IsKeyboardFocusWithin) HideHud(); };
+        
         SizeChanged += (_, _) =>
         {
             if (IsVisible) Reposition();
@@ -109,7 +109,7 @@ internal partial class HudWindow : Window
     private static int Depth(HudPage page) => page switch
     {
         HudPage.Main => 0,
-        HudPage.More or HudPage.Settings => 1,
+        HudPage.More or HudPage.Settings or HudPage.GameFilter => 1,
         HudPage.Editor => 3,
         _ => 2,
     };
@@ -235,25 +235,20 @@ internal partial class HudWindow : Window
         var source = PresentationSource.FromVisual(this);
         var scaleX = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
         var scaleY = source?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
-        var (edge, work) = PanelPlacement.Resolve(
-            ToPixelRect(screen.Bounds), ToPixelRect(screen.WorkingArea),
-            bar?.Edge, bar?.AutoHide ?? false, bar?.Thickness ?? 0, (int)Math.Round(DefaultTaskbarThickness * scaleY));
-        taskbarEdge = edge;
-        Root.VerticalAlignment = edge == ScreenEdge.Top ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+        var work = screen.WorkingArea;
+        taskbarEdge = bar?.Edge ?? ScreenEdge.Bottom;
+        Root.VerticalAlignment = VerticalAlignment.Top;
         workLimit = work.Height / scaleY - 2 * EdgeGap;
         FitHeight();
+        if (placed) { QueueWindowShape(); return; }
+        placed = true;
         var width = ActualWidth > 0 ? ActualWidth : Width;
-        var height = Height;
-        var inset = EdgeGap - ShadowMargin;
-
-        double left = work.Right / scaleX - width - inset;
-        double top = work.Bottom / scaleY - height - inset;
-        if (edge == ScreenEdge.Top) top = work.Top / scaleY + inset;
-        if (edge == ScreenEdge.Left) left = work.Left / scaleX + inset;
-        Left = Math.Max(work.Left / scaleX - ShadowMargin, left);
-        Top = Math.Max(work.Top / scaleY - ShadowMargin, top);
+        Left = work.Left / scaleX + Math.Max(0, (work.Width / scaleX - width) / 2);
+        Top = work.Top / scaleY + Math.Max(0, (work.Height / scaleY - Height) / 2);
         QueueWindowShape();
     }
+
+    private bool placed;
 
     /// <summary>
     /// Logs and Editor scroll inside their own list and text box: give them what the fixed panel has left
@@ -269,10 +264,12 @@ internal partial class HudWindow : Window
     /// <summary>Panel height for the page shown now: the main page by its content (≤ 520), the others 447.</summary>
     private double WantedHeight()
     {
-        if (model.Page != HudPage.Main) return PageHeight;
+        return PageHeight;
+#pragma warning disable CS0162
         MainRows.Measure(new Size(Root.Width > 0 ? Root.Width : 300, double.PositiveInfinity));
         var banner = NoticeBanner.IsVisible ? NoticeBanner.ActualHeight : 0;
         return Math.Min(MaxPanelHeight, MainHeaderBlock + MainRows.DesiredSize.Height + banner);
+#pragma warning restore CS0162
     }
 
     private void FitHeight()
@@ -829,6 +826,31 @@ internal partial class HudWindow : Window
     private void More_Click(object sender, RoutedEventArgs e) => model.Page = HudPage.More;
 
     private void Settings_Click(object sender, RoutedEventArgs e) => model.OpenSettings();
+    private void Side_Click(object sender, RoutedEventArgs e)
+    {
+        if (model.Page == HudPage.Editor) CancelEdit();
+        var page = (((Button)sender).CommandParameter as string) switch
+        {
+            "lists" => HudPage.Lists,
+            "games" => HudPage.GameFilter,
+            "methods" => HudPage.More,
+            "diagnostics" => HudPage.Diagnostics,
+            "settings" => HudPage.Settings,
+            _ => HudPage.Main,
+        };
+        if (page == model.Page) return;
+        model.OpenWindow(page);
+    }
+
+    private void Sidebar_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ButtonState == MouseButtonState.Pressed && e.OriginalSource is not Button) DragMove();
+    }
+
+    private void Close_Click(object sender, RoutedEventArgs e) => HideHud();
+    private void ToggleGameBypass_Click(object sender, RoutedEventArgs e) => model.ToggleGameBypass();
+    private void ReportProblem_Click(object sender, RoutedEventArgs e) => model.ReportProblem();
+
     private void Back_Click(object sender, RoutedEventArgs e)
     {
         if (model.Page == HudPage.Editor) CancelEdit();

@@ -29,6 +29,7 @@ internal static class Paths
     public static string SelectedStrategy => Path.Combine(DataRoot, "selected-strategy");
     public static string IpsetMode => Path.Combine(DataRoot, "ipset-mode");
     public static string GameFilterMode => Path.Combine(DataRoot, "game-filter-mode");
+    public static string LastGameFilterMode => Path.Combine(DataRoot, "game-filter-last");
     /// <summary>Selected game presets (<see cref="Nimbus.Core.GamePresets"/>), one id per line.</summary>
     public static string GamePresets => Path.Combine(DataRoot, "game-presets");
     public static string YoutubeWsMode => Path.Combine(DataRoot, "youtube-ws-mode");

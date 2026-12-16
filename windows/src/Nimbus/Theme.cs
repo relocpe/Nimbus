@@ -44,59 +44,76 @@ internal static class Theme
     public const double PanelRadius = 8;
 
     /// <summary>
-    /// r12 A «Сигнал», Windows 11 variant (r12/src/tokens.js, A.win): monochrome greys and one brand red, amber for a
-    /// failure. Fills the shared brush keys; swapping values in place re-skins every DynamicResource.
+    /// B «Инверсия» (team/ui/b-inversiya/tokens.json): no accent colour, state is carried by shape and motion. Fills
+    /// the shared brush keys; swapping values in place re-skins every DynamicResource. Everything that sits on ink
+    /// uses onInk explicitly, never the system white.
     /// </summary>
     public static void Apply(ResourceDictionary resources, bool light)
     {
         IsLight = light;
-        uint ink = light ? 0x000000u : 0xFFFFFFu;
-        // «Сигнал» spec (signal-spec/tokens.json): solid hex, so contrast doesn't depend on what's underneath
-        var bg = light ? Hex(0xF5F5F3) : Hex(0x121212);
-        var card = light ? Hex(0xEBEBE9) : Hex(0x1E1E1E);
-        var border = light ? Hex(0xDEDEDB) : Hex(0x2C2C2C);
-        var control = light ? Hex(0x7A7A76) : Hex(0x767676);
-        Set(resources, "PanelBrush", bg);
-        Set(resources, "PanelBaseBrush", bg);
-        Set(resources, "SolidBrush", bg);
+        Color L(uint l, uint d) => light ? Hex(l) : Hex(d);
+        var page = L(0xFFFFFF, 0x0B0B0C);
+        var card = L(0xF5F5F6, 0x18181A);
+        var card2 = L(0xEAEAEC, 0x2A2A2D);
+        var sep = L(0xE5E5E7, 0x2A2A2D);
+        var line = L(0x86868B, 0x7C7C82);
+        var t1 = L(0x0A0A0A, 0xF5F5F7);
+        var t2 = L(0x656569, 0x98989F);
+        var ink = L(0x0A0A0A, 0xF5F5F7);
+        var onInk = L(0xFFFFFF, 0x0A0A0A);
+        Set(resources, "PanelBrush", page);
+        Set(resources, "PanelBaseBrush", page);
+        Set(resources, "SolidBrush", page);
+        Set(resources, "PopBrush", L(0xFFFFFF, 0x1C1C1E));
+        Set(resources, "SideBrush", L(0xF2F2F3, 0x1C1C1E));
         Set(resources, "CardBrush", card);
+        Set(resources, "Card2Brush", card2);
         Set(resources, "RaisedBrush", card);
-        Set(resources, "BorderBrush", border);
-        Set(resources, "DividerBrush", light ? Hex(0xE0E0DD) : Hex(0x2A2A2A));
-        Set(resources, "ControlBrush", control);
-        // kept for focus rings and field outlines only; card and button strokes use BorderBrush
-        Set(resources, "LineBrush", border);
-        Set(resources, "Line2Brush", light ? Hex(0xE0E0DD) : Hex(0x2A2A2A));
-        Set(resources, "HoverBrush", light ? Hex(0xE3E3E1) : Hex(0x262626));
-        Set(resources, "SelBrush", border);
+        Set(resources, "PopCardBrush", L(0xF5F5F6, 0x2A2A2D));
+        Set(resources, "PopButtonBrush", L(0xE8E8EA, 0x3A3A3C));
+        Set(resources, "BtnBrush", L(0xE8E8EA, 0x2C2C2E));
+        Set(resources, "BorderBrush", sep);
+        Set(resources, "SepBrush", sep);
+        Set(resources, "DividerBrush", sep);
+        Set(resources, "ControlBrush", line);
+        Set(resources, "LineBrush", line);
+        Set(resources, "Line2Brush", sep);
+        Set(resources, "HoverBrush", card2);
+        Set(resources, "SelBrush", card2);
         Set(resources, "KbdBrush", card);
-        Set(resources, "T1Brush", light ? Hex(0x0D0D0D) : Hex(0xF2F2F2));
-        Set(resources, "T2Brush", light ? Hex(0x52524F) : Hex(0xADADAD));
-        Set(resources, "T3Brush", light ? Hex(0x696965) : Hex(0x8F8F8F));
-        Set(resources, "AccentBrush", light ? Hex(0xD3101E) : Hex(0xFF3B2F));
-        // fills behind text (the red «Подобрать», primary buttons) use a deeper red: white text stays ≥ 5.4:1
-        Set(resources, "AccentFillBrush", light ? Hex(0xD3101E) : Hex(0xC42B1C));
-        Set(resources, "OnAccentBrush", Colors.White);
-        Set(resources, "AccentSoftBrush", light ? Hex(0xD3101E, 0.10) : Hex(0xFF3B2F, 0.14));
-        Set(resources, "AccentTextBrush", light ? Hex(0xD3101E) : Hex(0xFF3B2F));
-        // a failure is amber ▲, not red: red is the brand («обход работает»)
-        Set(resources, "WarnBrush", light ? Hex(0x8A5300) : Hex(0xFFB340));
-        Set(resources, "ErrBrush", light ? Hex(0xC42B1C) : Hex(0xFF6A5E));
-        Set(resources, "ErrSoftBrush", light ? Hex(0xC42B1C, 0.08) : Hex(0xFF6A5E, 0.10));
-        Set(resources, "ScrimBrush", light ? Hex(0xF5F5F3, 0.60) : Hex(0x121212, 0.60));
-        Set(resources, "KnobBrush", Colors.White);
-        // dotted N: the «off» mark is t1 at 30 %
-        Set(resources, "DotOffBrush", light ? Hex(0x0D0D0D, 0.30) : Hex(0xF2F2F2, 0.30));
-        Set(resources, "RingBrush", light ? Hex(0x696965) : Hex(0x8F8F8F));
-        resources["ShadowOpacity"] = light ? 0.18 : 0.45;
-        // Fluent toggle: off = 1 px control outline with a 12 px control knob; on = red track and a 14 px white knob
-        Set(resources, "SwitchOffTrackBrush", Colors.Transparent);
-        Set(resources, "SwitchOffRingBrush", control);
-        Set(resources, "SwitchOffKnobBrush", control);
-        Set(resources, "SwitchOnKnobBrush", Colors.White);
-        _ = ink;
+        Set(resources, "T1Brush", t1);
+        Set(resources, "T2Brush", t2);
+        Set(resources, "T3Brush", t2);
+        Set(resources, "TileBrush", L(0x1D1D1F, 0x3A3A3C));
+        Set(resources, "TileGlyphBrush", L(0xFFFFFF, 0xF5F5F7));
+        Set(resources, "InkBrush", ink);
+        Set(resources, "OnInkBrush", onInk);
+        Set(resources, "OnInk2Brush", L(0xB4B4B9, 0x55555A));
+        Set(resources, "TermBrush", L(0x0A0A0A, 0x000000));
+        Set(resources, "TermTextBrush", Hex(0xE8E8EA));
+        Set(resources, "TermText2Brush", L(0x9A9AA0, 0x8E8E93));
+        // the old accent keys now mean ink: one primary per screen, an ink capsule
+        Set(resources, "AccentBrush", ink);
+        Set(resources, "AccentFillBrush", ink);
+        Set(resources, "OnAccentBrush", onInk);
+        Set(resources, "AccentSoftBrush", card2);
+        Set(resources, "AccentTextBrush", t1);
+        Set(resources, "WarnBrush", t1);
+        Set(resources, "ErrBrush", t1);
+        Set(resources, "ErrSoftBrush", card2);
+        Set(resources, "ScrimBrush", light ? Hex(0xFFFFFF, 0.60) : Hex(0x0B0B0C, 0.60));
+        Set(resources, "KnobBrush", onInk);
+        Set(resources, "DotOffBrush", light ? Hex(0x0A0A0A, 0.30) : Hex(0xF5F5F7, 0.30));
+        Set(resources, "RingBrush", line);
+        resources["ShadowOpacity"] = light ? 0.16 : 0.45;
+        // switch v2: on = ink track and an inverse knob; off = outline and a grey knob, dark fills the track
+        Set(resources, "SwitchOnTrackBrush", ink);
+        Set(resources, "SwitchOnKnobBrush", onInk);
+        Set(resources, "SwitchOffTrackBrush", light ? Colors.Transparent : Hex(0x2A2A2D));
+        Set(resources, "SwitchOffRingBrush", L(0x86868B, 0x8E8E93));
+        Set(resources, "SwitchOffKnobBrush", L(0x86868B, 0x8E8E93));
         resources["PanelCornerRadius"] = new CornerRadius(PanelRadius);
-        resources["RowCornerRadius"] = new CornerRadius(4);
+        resources["RowCornerRadius"] = new CornerRadius(18);
         resources["IsLightTheme"] = light;
         Changed?.Invoke();
     }
