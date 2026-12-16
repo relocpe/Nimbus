@@ -533,7 +533,7 @@ struct OutlineButton: View {
                 .padding(.horizontal, 16)
                 .frame(height: height)
                 .foregroundStyle(onInk ? NB.onInk : NB.t1)
-                .overlay(Capsule().strokeBorder(onInk ? NB.onInk2 : NB.line, lineWidth: 1.5))
+                .overlay(RoundedRectangle(cornerRadius: height / 2, style: .circular).strokeBorder(onInk ? NB.onInk2 : NB.line, lineWidth: 1.5))
                 .contentShape(Capsule())
         }
         .buttonStyle(PressStyle())

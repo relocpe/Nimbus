@@ -208,6 +208,7 @@ internal static class Screens
         timer.Tick += (_, _) => { timer.Stop(); settle.Continue = false; };
         timer.Start();
         System.Windows.Threading.Dispatcher.PushFrame(settle);
+        SnapSwitches(window);
         window.UpdateLayout();
         var root = (FrameworkElement)window.Content;
         const double scale = 2;
@@ -228,5 +229,20 @@ internal static class Screens
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using (var file = File.Create(Path.Combine(dir, name + ".png"))) encoder.Save(file);
         window.Close();
+    }
+
+    // offscreen windows don't always tick animations; put every switch knob where its state says
+    private static void SnapSwitches(DependencyObject node)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+        {
+            var child = VisualTreeHelper.GetChild(node, i);
+            if (child is System.Windows.Controls.Button b && b.Template?.FindName("KnobShift", b) is TranslateTransform shift)
+            {
+                shift.BeginAnimation(TranslateTransform.XProperty, null);
+                shift.X = b.Tag is true ? 14 : 0;
+            }
+            SnapSwitches(child);
+        }
     }
 }
