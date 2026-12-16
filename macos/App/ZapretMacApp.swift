@@ -143,7 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let controller = WizardWindowController(hud: hudModel)
         controller.model.startPick = { [weak self] in self?.hudModel.findAndApply() }
         controller.model.openDnsSettings = { [weak self] in self?.hudModel.openDnsSettings() }
-        controller.model.close = { [weak controller] in controller?.window?.close() ?? () }
+        controller.model.close = { [weak controller] in controller?.closeWindow() }
         controller.onClose = { finished in
             if finished { UserDefaults.standard.set(true, forKey: "NimbusWizardDone") }
         }
