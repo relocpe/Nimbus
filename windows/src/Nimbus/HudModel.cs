@@ -171,6 +171,21 @@ internal sealed class HudModel : INotifyPropertyChanged
     /// <summary>Neutral VPN line ("WireGuard · не трогаем"): VPN traffic is left alone, so it is no warning.</summary>
     public string VpnNote { get => vpnNote; set => Set(ref vpnNote, value); }
     public bool AutoPauseVpn { get => autoPauseVpn; set => Set(ref autoPauseVpn, value); }
+
+    // DNS substitution check
+    private Nimbus.Core.DnsVerdict dns = Nimbus.Core.DnsVerdict.None;
+    public Nimbus.Core.DnsVerdict Dns { get => dns; set { if (Set(ref dns, value)) Raise(nameof(DnsText), nameof(DnsSubstituted), nameof(DnsChecking), nameof(DnsChecked)); } }
+    public string DnsText => Nimbus.Core.DnsSubstitution.Text(dns);
+    public bool DnsSubstituted => dns == Nimbus.Core.DnsVerdict.Substituted;
+    public bool DnsChecking => dns == Nimbus.Core.DnsVerdict.Checking;
+    public bool DnsChecked => dns != Nimbus.Core.DnsVerdict.None;
+
+    private bool reportFaults;
+    /// <summary>«Сообщать о сбое»: on a fault, offer «Сообщить о проблеме» in the window. Nothing is sent by itself.</summary>
+    public bool ReportFaults { get => reportFaults; set { if (Set(ref reportFaults, value)) Raise(nameof(ShowFaultOffer)); } }
+    private bool faultOfferDismissed;
+    public bool FaultOfferDismissed { get => faultOfferDismissed; set { if (Set(ref faultOfferDismissed, value)) Raise(nameof(ShowFaultOffer)); } }
+    public bool ShowFaultOffer => reportFaults && IsProblem && !faultOfferDismissed;
     /// <summary>"Не трогать адреса": committed when the field loses focus.</summary>
     public string LeaveAlone { get => leaveAlone; set { if (Set(ref leaveAlone, value)) LeaveAloneChanged(value); } }
     public string ListInput { get => listInput; set { if (Set(ref listInput, value)) Raise(nameof(CanSubmitList)); } }
@@ -548,6 +563,10 @@ internal sealed class HudModel : INotifyPropertyChanged
     public Action ToggleGameBypass = () => { };
     public Action ReportProblem = () => { };
     public Action<HudPage> OpenWindow = _ => { };
+    public Action CheckDns = () => { };
+    public Action OpenDnsSettings = () => { };
+    public Action ToggleReportFaults = () => { };
+    public Action OpenWizard = () => { };
 
     public void OpenSettings()
     {
@@ -568,7 +587,7 @@ internal sealed class HudModel : INotifyPropertyChanged
 
     private static readonly string[] Derived =
     {
-        nameof(Phase), nameof(PhaseOn), nameof(PhaseChecking), nameof(StatusWord), nameof(ToggleText), nameof(SwitchOn), nameof(DiscordShape), nameof(YouTubeShape), nameof(DiscordText), nameof(YouTubeText), nameof(DiscordMeasured), nameof(YouTubeMeasured), nameof(SinceText), nameof(IsProblem), nameof(IsOff), nameof(HeroTitle), nameof(HeroSubtitle), nameof(ToggleDetail), nameof(StrategyHint), nameof(AutoTitle), nameof(DiscordMeter), nameof(YouTubeMeter), nameof(UptimeText),
+        nameof(Phase), nameof(PhaseOn), nameof(PhaseChecking), nameof(StatusWord), nameof(ToggleText), nameof(SwitchOn), nameof(DiscordShape), nameof(YouTubeShape), nameof(DiscordText), nameof(YouTubeText), nameof(DiscordMeasured), nameof(YouTubeMeasured), nameof(SinceText), nameof(IsProblem), nameof(ShowFaultOffer), nameof(IsOff), nameof(HeroTitle), nameof(HeroSubtitle), nameof(ToggleDetail), nameof(StrategyHint), nameof(AutoTitle), nameof(DiscordMeter), nameof(YouTubeMeter), nameof(UptimeText),
         nameof(LatencySummary), nameof(ChartSamples), nameof(ProbeSince), nameof(LatencyMeta), nameof(DiscordBad), nameof(YouTubeBad), nameof(DiscordValue), nameof(YouTubeValue), nameof(DiscordOk), nameof(YouTubeOk),
         nameof(NetworkLabel), nameof(VpnLabel), nameof(FooterStatusText), nameof(FooterStatusBrush), nameof(FooterPulsing), nameof(ShowFindFooter),
         nameof(FooterVersionLine), nameof(NimbusVersion), nameof(AutoPauseLabel), nameof(LoginLabel), nameof(StrategyCountText), nameof(ListsCountText), nameof(DiagnosticsHaveFail), nameof(DiagnosticsHaveWarn),

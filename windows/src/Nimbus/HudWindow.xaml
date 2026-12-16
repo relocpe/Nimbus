@@ -131,6 +131,16 @@
                                     <TextBlock Text="Обход для игр" Style="{StaticResource Body}" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Border>
+                            <!-- DNS remark: only when the check found substituted answers -->
+                            <Border Style="{StaticResource WCard}" Height="44" Margin="0,8,0,0" Padding="14,0" Visibility="{Binding DnsSubstituted, Converter={StaticResource Vis}}">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Style="{StaticResource Btn}" Content="Как сменить DNS" Click="DnsSettings_Click" Margin="0,0,6,0" />
+                                        <Button Style="{StaticResource Btn}" Content="Проверить DNS" Click="CheckDns_Click" />
+                                    </StackPanel>
+                                    <TextBlock Text="Есть замечание: DNS подменяется" Style="{StaticResource Body}" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Border>
                             <!-- services: one card, two 40 rows, a solid divider inset 26 -->
                             <Border Style="{StaticResource WCard}" Margin="0,8,0,0">
                                 <StackPanel>
@@ -418,6 +428,13 @@
                                     <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding LoginEnabled}" Click="ToggleLogin_Click" />
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding LoginLabel}" FontSize="13" Margin="0,0,12,0" VerticalAlignment="Center" />
                                     <TextBlock Text="Запускать при входе" FontSize="14" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Border>
+                            <Border Style="{StaticResource SetCard}">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding ReportFaults}" Click="ToggleReportFaults_Click"
+                                            ToolTip="При сбое предложить «Сообщить о проблеме». Ничего не отправляется само." />
+                                    <TextBlock Text="Сообщать о сбое" FontSize="14" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Border>
                             <Button Style="{StaticResource Tile}" Height="44" Margin="0" Click="InstallUpdate_Click" IsEnabled="{Binding UpdateRowEnabled}" Visibility="{Binding ShowUpdateRow, Converter={StaticResource Vis}}" Foreground="{DynamicResource T1Brush}" FontSize="13">
@@ -739,6 +756,14 @@
                                 <local:RollingText DockPanel.Dock="Right" Text="{Binding DiagnosticsElapsedText}" Typography.NumeralAlignment="Tabular" TextElement.FontSize="11" TextElement.Foreground="{DynamicResource T3Brush}" />
                             </DockPanel>
                             <StackPanel x:Name="Skeleton" Visibility="{Binding ShowSkeleton, Converter={StaticResource Vis}}" />
+                            <Border Style="{StaticResource WCard}" Margin="6,1" Padding="10,7">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Проверить" Click="CheckDns_Click" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Как сменить DNS" Click="DnsSettings_Click" VerticalAlignment="Center" Margin="10,0,0,0" Visibility="{Binding DnsSubstituted, Converter={StaticResource Vis}}" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding DnsText}" Style="{StaticResource NumT2}" VerticalAlignment="Center" />
+                                    <TextBlock Text="DNS" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Border>
                             <ItemsControl x:Name="DiagnosticsList" ItemsSource="{Binding Diagnostics}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
@@ -773,6 +798,15 @@
                     </DockPanel>
                 </Grid>
             </DockPanel>
+            <!-- «Сообщать о сбое»: offer to report, only on the user's click -->
+            <Border VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,36,30" Padding="14,10" CornerRadius="12"
+                    Background="{DynamicResource Card2Brush}" Visibility="{Binding ShowFaultOffer, Converter={StaticResource Vis}}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Сбой" VerticalAlignment="Center" Margin="0,0,14,0" />
+                    <Button Style="{StaticResource Btn}" Content="Сообщить о проблеме" Click="ReportProblem_Click" Margin="0,0,6,0" />
+                    <Button Style="{StaticResource Btn}" Content="Закрыть" Click="DismissFaultOffer_Click" />
+                </StackPanel>
+            </Border>
             <Button Style="{StaticResource HeadIcon}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,14,14,0" Click="Close_Click" ToolTip="Закрыть (Esc)">
                 <TextBlock Text="&#xE711;" FontFamily="{StaticResource IconFont}" FontSize="12" />
             </Button>

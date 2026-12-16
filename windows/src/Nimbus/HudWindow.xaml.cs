@@ -849,7 +849,16 @@ internal partial class HudWindow : Window
 
     private void Close_Click(object sender, RoutedEventArgs e) => HideHud();
     private void ToggleGameBypass_Click(object sender, RoutedEventArgs e) => model.ToggleGameBypass();
-    private void ReportProblem_Click(object sender, RoutedEventArgs e) => model.ReportProblem();
+    private void ReportProblem_Click(object sender, RoutedEventArgs e)
+    {
+        model.FaultOfferDismissed = true;
+        model.ReportProblem();
+    }
+
+    private void DismissFaultOffer_Click(object sender, RoutedEventArgs e) => model.FaultOfferDismissed = true;
+    private void CheckDns_Click(object sender, RoutedEventArgs e) => model.CheckDns();
+    private void DnsSettings_Click(object sender, RoutedEventArgs e) => model.OpenDnsSettings();
+    private void ToggleReportFaults_Click(object sender, RoutedEventArgs e) => model.ToggleReportFaults();
 
     private void Back_Click(object sender, RoutedEventArgs e)
     {

@@ -77,6 +77,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var engineWasRunning = false
     private var noticeTimer: Timer?
     private var loginChecked = false
+    private var wizard: WizardWindowController?
+    private let hadData = FileManager.default.fileExists(atPath: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("ZapretMac", isDirectory: true).appendingPathComponent("selected-strategy").path)
     private var pausedByVpn = false
     private var lastVpnProbe = Date.distantPast
     private var vpnProbing = false
@@ -121,6 +124,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
             self?.checkForUpdate()
         }
+        showWizardIfFirstRun()
+    }
+
+    /// First launch only. Earlier installs already have a selected strategy and skip it.
+    private func showWizardIfFirstRun() {
+        let defaults = UserDefaults.standard
+        if defaults.bool(forKey: "NimbusWizardDone") { return }
+        if hadData {
+            defaults.set(true, forKey: "NimbusWizardDone")
+            return
+        }
+        showWizard()
+    }
+
+    private func showWizard() {
+        if let wizard, wizard.isVisible { return }
+        let controller = WizardWindowController(hud: hudModel)
+        controller.model.startPick = { [weak self] in self?.hudModel.findAndApply() }
+        controller.model.openDnsSettings = { [weak self] in self?.hudModel.openDnsSettings() }
+        controller.model.close = { [weak controller] in controller?.window?.close() ?? () }
+        controller.onClose = { finished in
+            if finished { UserDefaults.standard.set(true, forKey: "NimbusWizardDone") }
+        }
+        wizard = controller
+        controller.show()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -205,6 +233,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installEditMenu()
         hudModel.openWindow = { [weak self] page in self?.openWindow(page) }
         hudModel.openIssue = { [weak self] in self?.openIssue() }
+        hudModel.checkDns = { [weak self] in self?.checkDns() }
+        hudModel.openDnsSettings = {
+            if let url = URL(string: "x-apple.systempreferences:com.apple.Network-Settings.extension") { NSWorkspace.shared.open(url) }
+        }
+        hudModel.toggleReportFaults = { [weak self] in self?.toggleReportFaults() }
+        hudModel.dismissFaultOffer = { [weak self] in self?.hudModel.faultOfferDismissed = true }
+        hudModel.reportFaults = UserDefaults.standard.bool(forKey: "NimbusReportFaults")
         hudModel.selectGameFilter = { [weak self] mode in self?.selectGameFilter(mode: mode) }
         hudModel.toggleGameFilter = { [weak self] in self?.toggleGameFilter() }
         hudModel.toggleService = { [weak self] in self?.toggleService() }
@@ -289,6 +324,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windowItem.submenu = windowMenu
         main.addItem(windowItem)
         NSApp.mainMenu = main
+    }
+
+    private var dnsRunning = false
+    private var wasProblem = false
+
+    private func checkDns() {
+        guard !dnsRunning else { return }
+        dnsRunning = true
+        hudModel.dns = .checking
+        Task { [weak self] in
+            let verdict = await DnsSubstitution.run()
+            await MainActor.run {
+                guard let self else { return }
+                self.dnsRunning = false
+                self.hudModel.dns = verdict
+            }
+        }
+    }
+
+    private func toggleReportFaults() {
+        hudModel.reportFaults.toggle()
+        UserDefaults.standard.set(hudModel.reportFaults, forKey: "NimbusReportFaults")
     }
 
     private func openIssue() {
@@ -471,6 +528,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func updateStatusGlyph() {
+        let problem = hudModel.phase == .problem
+        if problem && !wasProblem { hudModel.faultOfferDismissed = false }
+        wasProblem = problem
         if hudModel.phase != .problem {
             hudModel.update(\.problemSince, nil)
         } else if hudModel.problemSince == nil {

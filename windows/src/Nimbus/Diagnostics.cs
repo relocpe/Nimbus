@@ -21,7 +21,6 @@ internal static class SystemDiagnostics
             ConflictingServices(),
             VpnAdapters(),
         };
-        rows.Add(DnsCheck());
         rows.Add(HttpsCheck());
         return rows;
     }
@@ -188,20 +187,6 @@ internal static class SystemDiagnostics
             return new DiagnosticRow("VPN", DiagnosticLevel.Warn, (match.Reason ?? "WARP") + ": перехватывает все соединения, обход не сработает");
         if (match.IsVpn) return new DiagnosticRow("VPN", DiagnosticLevel.Pass, (match.Reason ?? "туннель") + ": трафик туннеля Nimbus не трогает");
         return new DiagnosticRow("VPN", DiagnosticLevel.Pass, "активного VPN-туннеля не видно");
-    }
-
-    private static DiagnosticRow DnsCheck()
-    {
-        try
-        {
-            var addrs = System.Net.Dns.GetHostAddresses("one.one.one.one");
-            if (addrs.Length == 0) return new DiagnosticRow("DNS", DiagnosticLevel.Fail, "не резолвится one.one.one.one");
-            return new DiagnosticRow("DNS", DiagnosticLevel.Pass, addrs[0].ToString());
-        }
-        catch (Exception ex)
-        {
-            return new DiagnosticRow("DNS", DiagnosticLevel.Fail, ex.Message);
-        }
     }
 
     private static DiagnosticRow HttpsCheck()

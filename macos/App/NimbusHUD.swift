@@ -177,6 +177,16 @@ final class HUDModel: ObservableObject {
     var openWindow: (HUDPage) -> Void = { _ in }
     var openIssue: () -> Void = {}
     var closeWindow: () -> Void = {}
+    var checkDns: () -> Void = {}
+    var openDnsSettings: () -> Void = {}
+    var toggleReportFaults: () -> Void = {}
+    var dismissFaultOffer: () -> Void = {}
+
+    @Published var dns: DnsVerdict = .none
+    /// «Сообщать о сбое»: on a fault the window offers «Сообщить о проблеме». Nothing is sent by itself.
+    @Published var reportFaults = false
+    @Published var faultOfferDismissed = false
+    var showFaultOffer: Bool { reportFaults && phase == .problem && !faultOfferDismissed }
 
     var hasTestPanel: Bool { testing || !testRows.isEmpty || !testBest.isEmpty }
     var hasVpnWarning: Bool { !vpnWarning.isEmpty }

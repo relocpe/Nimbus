@@ -41,6 +41,8 @@ internal static class Paths
     /// <summary>Interface plan the running engine was started with, see <see cref="Nimbus.Core.EnginePlan"/>.</summary>
     public static string EnginePlanFile => Path.Combine(Base, "engine-plan");
     public static string EngineEnabled => Path.Combine(DataRoot, "engine-enabled");
+    public static string ReportFaults => Path.Combine(DataRoot, "report-faults");
+    public static string WizardDone => Path.Combine(DataRoot, "wizard-done");
     public static string TestReport => Path.Combine(DataRoot, "strategy-test.txt");
     public static string UpdateError => Path.Combine(DataRoot, "update-error");
 

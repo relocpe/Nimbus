@@ -222,18 +222,7 @@ struct NimbusWindowView: View {
 
     private var miniStatus: some View {
         HStack(spacing: 10) {
-            ZStack {
-                switch model.phase {
-                case .off: Circle().strokeBorder(NB.line, lineWidth: 1.5)
-                case .on: Circle().fill(NB.ink).padding(2)
-                case .checking: ArcSpinner(size: 12)
-                case .problem:
-                    Circle().fill(NB.ink)
-                    Text("!").font(.system(size: 9, weight: .heavy)).foregroundStyle(NB.onInk)
-                }
-            }
-            .frame(width: 12, height: 12)
-            StatusWord(state: model.phase, size: 13)
+            StatusWordstate: model.phase, size: 13)
             Spacer()
             Button { model.performToggle() } label: {
                 Image(systemName: model.switchOn ? "stop.fill" : "play.fill")
@@ -277,6 +266,15 @@ struct NimbusWindowView: View {
             }
         }
         .animation(Motion.cascade, value: model.notice)
+        .overlay(alignment: .bottomTrailing) {
+            if model.showFaultOffer {
+                FaultOffer(model: model)
+                    .padding(.bottom, 20)
+                    .padding(.trailing, 24)
+                    .transition(.toast)
+            }
+        }
+        .animation(Motion.cascade, value: model.showFaultOffer)
     }
 
     private var header: some View {
@@ -374,6 +372,9 @@ struct OverviewPage: View {
             }
             ServicesBlock(model: model, large: true)
                 .cascadeIn(2)
+            if model.dns == .substituted {
+                DnsRemarkRow(model: model).cascadeIn(2)
+            }
             VStack(alignment: .leading, spacing: 8) {
                 GroupLabel("Обход")
                 Card {
@@ -653,6 +654,7 @@ struct DiagnosticsPage: View {
                             }
                             .frame(maxWidth: .infinity, minHeight: 56)
                         }
+                        DnsDiagnosticRow(model: model)
                         ForEach(Array(model.diagnostics.enumerated()), id: \.element.id) { i, item in
                             if i > 0 { RowDivider(inset: 12) }
                             DiagnosticRow(item: item)
@@ -781,6 +783,10 @@ struct SettingsPage: View {
                     InkRow(symbol: "power", title: "Открывать при входе") {
                         NimbusSwitch(isOn: model.loginEnabled, action: model.toggleLogin)
                     }
+                    RowDivider()
+                    InkRow(symbol: "exclamationmark.bubble", title: "Сообщать о сбое") {
+                        NimbusSwitch(isOn: model.reportFaults, action: model.toggleReportFaults)
+                    }
                 }
             }
             .cascadeIn(1)
@@ -819,5 +825,69 @@ struct SettingsPage: View {
             }
             .cascadeIn(2)
         }
+    }
+}
+
+// MARK: - DNS
+
+struct DnsRemarkRow: View {
+    @ObservedObject var model: HUDModel
+
+    var body: some View {
+        Card {
+            HStack(spacing: 10) {
+                Text("Есть замечание: DNS подменяется").font(NB.rowTitle)
+                Spacer()
+                PillButton(title: "Как сменить DNS") { model.openDnsSettings() }
+                PillButton(title: "Проверить DNS", enabled: model.dns != .checking) { model.checkDns() }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+        }
+    }
+}
+
+struct DnsDiagnosticRow: View {
+    @ObservedObject var model: HUDModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text("DNS").font(NB.rowTitle)
+                Spacer(minLength: 12)
+                Text(model.dns.text).font(NB.body).foregroundStyle(NB.t2)
+                if model.dns == .substituted {
+                    PillButton(title: "Как сменить DNS", height: 26) { model.openDnsSettings() }
+                }
+                if model.dns == .checking {
+                    ArcSpinner(size: 16)
+                } else {
+                    PillButton(title: "Проверить", height: 26) { model.checkDns() }
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            if !model.diagnostics.isEmpty { RowDivider(inset: 12) }
+        }
+    }
+}
+
+/// «Сообщать о сбое»: shown on a fault, opens the same issue page as «Сообщить о проблеме» when clicked.
+struct FaultOffer: View {
+    @ObservedObject var model: HUDModel
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text("Сбой").font(NB.rowTitle)
+            InkButton(title: "Сообщить о проблеме", height: 28) {
+                model.dismissFaultOffer()
+                model.openIssue()
+            }
+            PillButton(title: "Закрыть", height: 28) { model.dismissFaultOffer() }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous).fill(NB.card))
+        .shadow(color: .black.opacity(0.12), radius: 12, y: 6)
     }
 }
