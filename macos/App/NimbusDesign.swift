@@ -475,7 +475,7 @@ struct InkButton: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let symbol { Image(systemName: symbol).font(.system(size: 11, weight: .bold)) }
-                Text(title).font(NB.buttonFont).lineLimit(1)
+                Text(title).font(NB.buttonFont).lineLimit(1).fixedSize()
             }
             .padding(.horizontal, height >= 40 ? 20 : 14)
             .frame(height: height)
@@ -502,7 +502,7 @@ struct PillButton: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let symbol { Image(systemName: symbol).font(.system(size: 11, weight: .semibold)) }
-                Text(title).font(NB.buttonFont).lineLimit(1)
+                Text(title).font(NB.buttonFont).lineLimit(1).fixedSize()
             }
             .padding(.horizontal, 14)
             .frame(height: height)
@@ -529,6 +529,7 @@ struct OutlineButton: View {
             Text(title)
                 .font(NB.buttonFont)
                 .lineLimit(1)
+                .fixedSize()
                 .padding(.horizontal, 16)
                 .frame(height: height)
                 .foregroundStyle(onInk ? NB.onInk : NB.t1)

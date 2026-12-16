@@ -962,30 +962,48 @@ struct ServiceTile: View {
 struct StrategyRow: View {
     @ObservedObject var model: HUDModel
 
+    // A SwiftUI Menu flattens a custom label to its text and image on macOS, so the row is a plain button that
+    // pops an NSMenu under the cursor.
     var body: some View {
-        Menu {
-            ForEach(model.strategies, id: \.id) { s in
-                Button {
-                    model.selectStrategy(s.id)
-                } label: {
-                    if s.id == model.selectedStrategyID {
-                        Label(s.name, systemImage: "checkmark")
-                    } else {
-                        Text(s.name)
-                    }
-                }
-            }
-            Divider()
-            Button(model.autoTitle) { model.findAndApply() }.disabled(!model.findEnabled)
-        } label: {
+        Button { popMenu() } label: {
             InkRow(symbol: "arrow.triangle.branch", title: "Способ") {
                 RowValue(text: model.strategyName, chevron: true)
             }
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
         .disabled(model.busy || model.testing)
     }
+
+    private func popMenu() {
+        let menu = NSMenu()
+        for s in model.strategies {
+            let id = s.id
+            let item = ClosureMenuItem(title: s.name) { model.selectStrategy(id) }
+            item.state = s.id == model.selectedStrategyID ? .on : .off
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        let auto = ClosureMenuItem(title: model.autoTitle) { model.findAndApply() }
+        auto.isEnabled = model.findEnabled
+        menu.addItem(auto)
+        menu.autoenablesItems = false
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+}
+
+/// NSMenuItem that runs a closure.
+final class ClosureMenuItem: NSMenuItem {
+    private let run: () -> Void
+
+    init(title: String, run: @escaping () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
+        target = self
+    }
+
+    required init(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    @objc private func fire() { run() }
 }
 
 /// Notice line: errors stay until dismissed.
