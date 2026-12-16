@@ -142,5 +142,9 @@ check 'skips come before every redirect' "$([ "$LAST_SKIP" -lt "$FIRST_REDIRECT"
 check 'every redirect is bound to the interface' "$(printf '%s\n' "$RULES" | grep route-to | grep -vc ' on en0 route-to')" '0'
 check 'only IPv4 entries' "$(pf_render en0 0 '' '203.0.113.7' '' | head -1)" 'pass out quick inet to { 203.0.113.7 } no state'
 
+check 'game filter ports' "$(pf_render en0 0 '' '' '' '3074,27000-27050' '1024-65535' | grep -c 'port {3074,27000:27050}\|port {1024:65535}')" '2'
+check 'no game rules by default' "$(pf_render en0 1 '' '' '' | grep -c '3074\|1024')" '0'
+check 'game filter on IPv6 too' "$(pf_render en0 1 '' '' '' '3074' '' | grep -c 'inet6 proto tcp from any to any port {3074}')" '1'
+
 printf '%s passed, %s failed\n' "$PASSED" "$FAILED"
 [ "$FAILED" -eq 0 ]

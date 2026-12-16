@@ -50,70 +50,31 @@ jobs:
           path: nfq2/${{ matrix.artifact }}
           if-no-files-found: error
 
+  # v1.9.1 on fe704eb failed here: GitHub never handed out a macos-15 (arm64) runner and the job died after
+  # 15 min. The fallback builds the same universal app on an Intel runner when the first try did not succeed.
   macos:
     needs: [utunws2]
     runs-on: macos-15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.TAG }}
+      - uses: ./.github/actions/macos-release
 
-      - uses: actions/download-artifact@v4
+  macos-fallback:
+    needs: [utunws2, macos]
+    if: ${{ always() && needs.utunws2.result == 'success' && needs.macos.result != 'success' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
         with:
-          pattern: utunws2*
-          path: nfq2
-          merge-multiple: true
-
-      - name: Lipo universal utunws2
-        run: |
-          test -f nfq2/utunws2a && test -f nfq2/utunws2x
-          lipo -create nfq2/utunws2a nfq2/utunws2x -output nfq2/utunws2
-          chmod +x nfq2/utunws2
-          lipo nfq2/utunws2 -verify_arch x86_64
-          lipo nfq2/utunws2 -verify_arch arm64
-
-      - name: Build
-        env:
-          NIMBUS_PREBUILT_UTUNWS2: "1"
-        run: bash ./macos/build.sh
-
-      - name: Check archive
-        run: |
-          ZIP=dist/Nimbus-macOS-universal.zip
-          test -s "$ZIP"
-          unzip -p "$ZIP" Nimbus.app/Contents/Info.plist > /tmp/Nimbus-Info.plist
-          APP_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /tmp/Nimbus-Info.plist)
-          TAG_VERSION=$(printf '%s' "$TAG" | sed -E 's/^[vV]//; s/-.*$//')
-          if [ "$APP_VERSION" != "$TAG_VERSION" ]; then
-            echo "App version $APP_VERSION does not match tag $TAG"
-            exit 1
-          fi
-          FULL_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :NimbusVersion' /tmp/Nimbus-Info.plist)
-          if [ "$FULL_VERSION" != "$(printf '%s' "$TAG" | sed -E 's/^[vV]//')" ]; then
-            echo "NimbusVersion $FULL_VERSION does not match tag $TAG"
-            exit 1
-          fi
-          lipo -archs build/macos/Nimbus.app/Contents/MacOS/Nimbus
-          lipo build/macos/Nimbus.app/Contents/MacOS/Nimbus -verify_arch x86_64
-          lipo build/macos/Nimbus.app/Contents/MacOS/Nimbus -verify_arch arm64
-          test -x build/macos/Nimbus.app/Contents/Resources/Payload/bin/utunws2
-          lipo build/macos/Nimbus.app/Contents/Resources/Payload/bin/utunws2 -verify_arch x86_64
-          lipo build/macos/Nimbus.app/Contents/Resources/Payload/bin/utunws2 -verify_arch arm64
-          test "$(ls build/macos/Nimbus.app/Contents/Resources/nimbus-menubar-*.png | wc -l | tr -d ' ')" -eq 32
-          for name in on off fail connecting-static connecting-11; do
-            test -f "build/macos/Nimbus.app/Contents/Resources/nimbus-menubar-$name.png"
-            test -f "build/macos/Nimbus.app/Contents/Resources/nimbus-menubar-$name@2x.png"
-          done
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-macos
-          path: dist/Nimbus-macOS-universal.zip
-          if-no-files-found: error
+          ref: ${{ env.TAG }}
+      - uses: ./.github/actions/macos-release
 
   windows:
     runs-on: windows-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
         with:
@@ -152,11 +113,23 @@ jobs:
             dist/Nimbus-Windows-x64-lite.exe
           if-no-files-found: error
 
+  # both platforms or nothing: a release without the exe would leave Windows updaters on the old version
   publish:
-    needs: [macos, windows]
-    if: ${{ needs.macos.result == 'success' }}
+    needs: [macos, macos-fallback, windows]
+    if: ${{ always() && (needs.macos.result == 'success' || needs.macos-fallback.result == 'success') && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Notes from CHANGELOG
+        run: |
+          VERSION=$(printf '%s' "$TAG" | sed -E 's/^[vV]//')
+          awk -v v="## $VERSION" '$0 == v { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md | sed '/./,$!d' > notes.md
+          test -s notes.md || { echo "CHANGELOG.md has no section for $VERSION"; exit 1; }
+          cat notes.md
+
       - uses: actions/download-artifact@v4
         with:
           pattern: release-*
@@ -168,10 +141,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la dist
-          FILES=(dist/Nimbus-macOS-universal.zip)
-          for extra in dist/Nimbus-Windows-x64.exe dist/Nimbus-Windows-x64-lite.exe; do
-            [ -f "$extra" ] && FILES+=("$extra")
-          done
+          FILES=(dist/Nimbus-macOS-universal.zip dist/Nimbus-Windows-x64.exe dist/Nimbus-Windows-x64-lite.exe)
+          for f in "${FILES[@]}"; do test -s "$f" || { echo "missing $f"; exit 1; }; done
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release upload "$TAG" "${FILES[@]}" --clobber --repo "${{ github.repository }}"
           else
@@ -180,5 +151,5 @@ jobs:
             gh release create "$TAG" "${FILES[@]}" \
               --repo "${{ github.repository }}" \
               --title "Nimbus $TAG" \
-              --generate-notes $PRERELEASE
+              --notes-file notes.md $PRERELEASE
           fi

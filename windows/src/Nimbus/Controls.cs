@@ -31,6 +31,52 @@ internal sealed class SpringEase : EasingFunctionBase
     protected override Freezable CreateInstanceCore() => new SpringEase();
 }
 
+/// <summary>
+/// Underdamped spring for the switch (B v2, Dictator): k = 178.7, c = 18.72, mass 1, i.e. response 0.47 s and
+/// ζ 0.70: 4.6 % overshoot peaking at 325 ms, at rest after about 750 ms (<see cref="Settle"/>).
+/// </summary>
+internal sealed class DampedSpringEase : EasingFunctionBase
+{
+    public double Stiffness { get; set; } = 178.7;
+    public double Damping { get; set; } = 18.72;
+    public double Settle { get; set; } = 0.75;
+
+    // the curve below is already the whole spring; EaseOut (the default) would flip it
+    public DampedSpringEase() => EasingMode = EasingMode.EaseIn;
+
+    protected override double EaseInCore(double t)
+    {
+        var w = Math.Sqrt(Stiffness);
+        var z = Damping / (2 * w);
+        var x = t * Settle;
+        if (z >= 1) return 1 - (1 + w * x) * Math.Exp(-w * x);
+        var wd = w * Math.Sqrt(1 - z * z);
+        return 1 - Math.Exp(-z * w * x) * (Math.Cos(wd * x) + z * w / wd * Math.Sin(wd * x));
+    }
+
+    protected override Freezable CreateInstanceCore() => new DampedSpringEase();
+}
+
+/// <summary>True when the bound value equals the converter parameter (sidebar selection).</summary>
+internal sealed class EqualsConverter : System.Windows.Data.IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) =>
+        Equals(value?.ToString(), parameter?.ToString());
+
+    public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) =>
+        System.Windows.Data.Binding.DoNothing;
+}
+
+/// <summary>Sidebar item glyph (Segoe Fluent Icons code point).</summary>
+internal static class Side
+{
+    public static readonly DependencyProperty GlyphProperty =
+        DependencyProperty.RegisterAttached("Glyph", typeof(string), typeof(Side), new PropertyMetadata(""));
+
+    public static string GetGlyph(DependencyObject o) => (string)o.GetValue(GlyphProperty);
+    public static void SetGlyph(DependencyObject o, string value) => o.SetValue(GlyphProperty, value);
+}
+
 internal enum SpringKind { Snappy, Smooth, Panel }
 
 internal static class Motion

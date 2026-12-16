@@ -4,6 +4,10 @@ Menu bar app for macOS and tray app for Windows. It runs zapret so Discord and Y
 
 <img src="docs/screenshots/macos-dark-main.png" width="320" alt="Nimbus, macOS"> <img src="docs/screenshots/windows-light-main.png" width="320" alt="Nimbus, Windows">
 
+<img src="docs/screenshots/macos-light-window.png" width="645" alt="Nimbus, window, macOS">
+
+<img src="docs/screenshots/windows-dark-window.png" width="645" alt="Nimbus, window, Windows">
+
 ## Download
 
 [Latest release](https://github.com/relocpe/Nimbus/releases/latest)
@@ -48,6 +52,10 @@ MIT. See [LICENSE](LICENSE).
 Приложение для строки меню macOS и области уведомлений Windows. Запускает zapret, чтобы открывались Discord и YouTube.
 
 <img src="docs/screenshots/macos-dark-main.png" width="320" alt="Nimbus, macOS"> <img src="docs/screenshots/windows-light-main.png" width="320" alt="Nimbus, Windows">
+
+<img src="docs/screenshots/macos-light-window.png" width="645" alt="Nimbus, окно на macOS">
+
+<img src="docs/screenshots/windows-dark-window.png" width="645" alt="Nimbus, окно на Windows">
 
 ## Скачать
 

@@ -20,8 +20,8 @@ internal sealed class AppController
     private readonly DispatcherTimer updateTimer = new() { Interval = TimeSpan.FromHours(1) };
     private readonly DispatcherTimer noticeTimer = new() { Interval = TimeSpan.FromSeconds(3.2) };
     private HudWindow hud = null!;
-    private ShellWindow? appWindow;
     private TrayIcon tray = null!;
+    private PopoverWindow popover = null!;
     private IReadOnlyList<Strategy> strategies = Array.Empty<Strategy>();
     private bool busy, testing, checkingForUpdate, updating;
     private ReleaseInfo? availableRelease;
@@ -40,13 +40,16 @@ internal sealed class AppController
         Updater.CleanupOldBinary();
 
         hud = new HudWindow(model);
+        popover = new PopoverWindow(model);
         tray = new TrayIcon();
-        tray.Clicked += ToggleHud;
+        tray.Clicked += TogglePopover;
+        tray.Menu = BuildTrayMenu();
         Wire();
         Theme.Watch(() => Application.Current.Dispatcher.BeginInvoke(() =>
         {
             Theme.Apply(Application.Current.Resources, Theme.AppsUseLightTheme);
             hud.RefreshThemeBrushes();
+            popover.RefreshThemeBrushes();
             tray.RebuildForTheme();
         }));
 
@@ -74,19 +77,6 @@ internal sealed class AppController
         if (showOnLaunch) hud.ShowHud();
     }
 
-    private void ShowAppWindow(ShellPage page)
-    {
-        if (page == ShellPage.Lists)
-        {
-            model.Lists = ListRows();
-            model.UserEntries = LoadUserEntries();
-        }
-        if (page == ShellPage.Diagnostics) OpenDiagnostics();
-        hud.HideHud();
-        appWindow ??= new ShellWindow(model);
-        appWindow.ShowPage(page);
-    }
-
     public void ShowFromSecondInstance()
     {
         RefreshLogin();
@@ -109,8 +99,7 @@ internal sealed class AppController
             if (model.TestRows.FirstOrDefault(r => r.IsBest) is { } row) ApplyNamedStrategy(row.Name);
         };
         model.ApplyTestRow = ApplyNamedStrategy;
-        model.OpenWindow = ShowAppWindow;
-        model.OpenLists = () => ShowAppWindow(ShellPage.Lists);
+        model.OpenLists = () => { model.Lists = ListRows(); model.UserEntries = LoadUserEntries(); model.Page = HudPage.Lists; };
         model.OpenList = OpenList;
         model.SaveList = SaveList;
         model.OpenLogs = () => { LoadLogs(); model.Page = HudPage.Logs; };
@@ -128,7 +117,7 @@ internal sealed class AppController
         model.DismissNotice = () => { noticeTimer.Stop(); model.Notice = ""; };
         model.FindAndApply = FindAndApply;
         model.UpdateLists = UpdateLists;
-        model.OpenDiagnostics = () => ShowAppWindow(ShellPage.Diagnostics);
+        model.OpenDiagnostics = OpenDiagnostics;
         model.CopyDiagnostics = CopyDiagnostics;
         model.ToggleAutoPause = ToggleAutoPause;
         model.LeaveAlone = State.Read(Paths.LeaveAlone);
@@ -136,6 +125,9 @@ internal sealed class AppController
         model.AddBypass = () => AddListEntry(exclude: false);
         model.AddExclude = () => AddListEntry(exclude: true);
         model.RemoveUserEntry = RemoveListEntry;
+        model.ToggleGameBypass = ToggleGameBypass;
+        model.ReportProblem = () => OpenShell(Updater.RepoUrl + "/issues/new");
+        model.OpenWindow = OpenWindow;
     }
 
     private string SelectedStrategy
@@ -374,6 +366,7 @@ internal sealed class AppController
                 switchedPreset = true;
             }
             State.Write(Paths.GameFilterMode, mode);
+            if (GameFilterModes.IsOn(mode)) State.Write(Paths.LastGameFilterMode, mode);
             Refresh();
             ApplyIfRunning();
             if (switchedPreset)
@@ -385,6 +378,65 @@ internal sealed class AppController
         {
             ShowError(ex.Message);
         }
+    }
+
+    /// <summary>«Обход для игр»: on = the last mode picked (Игры by default), off = Выкл.</summary>
+    private void ToggleGameBypass()
+    {
+        if (GameFilterModes.IsOn(SelectedGameFilter)) SelectGameFilter(GameFilterModes.Off);
+        else SelectGameFilter(State.Read(Paths.LastGameFilterMode) == GameFilterModes.Wide ? GameFilterModes.Wide : GameFilterModes.Games);
+    }
+
+    private void OpenWindow(HudPage page)
+    {
+        popover.HidePopover();
+        switch (page)
+        {
+            case HudPage.Lists: model.OpenLists(); break;
+            case HudPage.Diagnostics: model.OpenDiagnostics(); break;
+            case HudPage.Settings: model.OpenSettings(); break;
+            default: model.Page = page; break;
+        }
+        RefreshLogin();
+        if (!hud.IsVisible) hud.ShowHud();
+        else hud.Activate();
+    }
+
+    private void TogglePopover()
+    {
+        if (popover.IsVisible) popover.HidePopover();
+        else if (!popover.RecentlyHidden) { RefreshLogin(); ProbeServices(force: true); popover.ShowPopover(); }
+    }
+
+    private System.Windows.Forms.ContextMenuStrip BuildTrayMenu()
+    {
+        var menu = new System.Windows.Forms.ContextMenuStrip { ShowImageMargin = false, ShowCheckMargin = true, Font = new System.Drawing.Font("Segoe UI", 10.5f) };
+        var toggle = new System.Windows.Forms.ToolStripMenuItem { Font = new System.Drawing.Font("Segoe UI", 10.5f, System.Drawing.FontStyle.Bold) };
+        toggle.Click += (_, _) => model.PerformToggle();
+        var games = new System.Windows.Forms.ToolStripMenuItem("Обход для игр");
+        games.Click += (_, _) => ToggleGameBypass();
+        var open = new System.Windows.Forms.ToolStripMenuItem("Открыть Nimbus");
+        open.Click += (_, _) => OpenWindow(HudPage.Main);
+        var settings = new System.Windows.Forms.ToolStripMenuItem("Настройки");
+        settings.Click += (_, _) => OpenWindow(HudPage.Settings);
+        var report = new System.Windows.Forms.ToolStripMenuItem("Сообщить о проблеме…");
+        report.Click += (_, _) => model.ReportProblem();
+        var quit = new System.Windows.Forms.ToolStripMenuItem("Выйти");
+        quit.Click += (_, _) => model.Quit();
+        menu.Items.AddRange(new System.Windows.Forms.ToolStripItem[]
+        {
+            toggle, new System.Windows.Forms.ToolStripSeparator(), games, new System.Windows.Forms.ToolStripSeparator(),
+            open, settings, report, new System.Windows.Forms.ToolStripSeparator(), quit,
+        });
+        menu.Opening += (_, _) =>
+        {
+            toggle.Text = model.ToggleText;
+            toggle.Enabled = model.NotBusy;
+            games.Checked = model.GameBypassOn;
+            games.Enabled = model.NotBusy && !testing;
+            popover.HidePopover();
+        };
+        return menu;
     }
 
     private IReadOnlyList<GamePresetRow> GamePresetRows()

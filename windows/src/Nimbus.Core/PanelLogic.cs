@@ -161,155 +161,197 @@ public enum MarkState
 }
 
 /// <summary>
-/// Tray icons: the r15 dot N on a 5×5 grid, pixel-fitted at 16/20/24/32 px (tools/mark_icons.py); one set per
-/// taskbar theme (<c>SystemUsesLightTheme</c>): <c>tray/dark/</c> for a dark taskbar, <c>tray/light/</c> for a light one.
-/// Monochrome (white / black); off is 35 % alpha, fail drops the middle diagonal dot and tints the rest amber,
-/// connecting is the «Челнок» alpha wave.
+/// Tray icons: the pixel N (motion build icon-build/n-pixel, packed by tools/mark_icons.py), one ICO per frame with
+/// 16/20/24/32 px images (100/125/150/200 %), one set per taskbar theme (<c>SystemUsesLightTheme</c>):
+/// <c>tray/light/</c> for a light taskbar, <c>tray/dark/</c> for a dark one.
 /// </summary>
 public static class TrayIcons
 {
-    /// <summary>«Челнок»: an alpha wave runs across the dot columns and back, 12 frames (tools/mark_icons.py).</summary>
-    public const int ConnectingFrames = 12;
-
     public static string Folder(bool systemUsesLightTheme) => "tray/" + (systemUsesLightTheme ? "light" : "dark") + "/";
 
-    /// <summary>Still icon of a state; connecting is the still «подключается» frame.</summary>
-    public static string ResourceName(bool systemUsesLightTheme, MarkState state) =>
-        Folder(systemUsesLightTheme) + FileName(state);
-
-    /// <summary>One frame of the connecting loop, 0…11.</summary>
-    public static string FrameName(bool systemUsesLightTheme, int frame) =>
-        Folder(systemUsesLightTheme) + $"nimbus-tray-connecting-{frame:00}.ico";
-
     public static string ResourceName(bool systemUsesLightTheme, TrayFrame frame) =>
-        frame.Frame < 0 ? ResourceName(systemUsesLightTheme, frame.State) : FrameName(systemUsesLightTheme, frame.Frame);
+        Folder(systemUsesLightTheme) + "nimbus-tray-" + frame.Name + ".ico";
+
+    /// <summary>Still icon of a state.</summary>
+    public static string ResourceName(bool systemUsesLightTheme, MarkState state) =>
+        ResourceName(systemUsesLightTheme, TrayFrame.Pose(PixelN.Pose(state)));
 
     /// <summary>Every icon of one taskbar theme: the set the tray preloads.</summary>
-    public static IEnumerable<string> All(bool systemUsesLightTheme)
+    public static IEnumerable<string> All(bool systemUsesLightTheme) =>
+        TrayFrame.All.Select(f => ResourceName(systemUsesLightTheme, f));
+}
+
+/// <summary>One tray image: a pose (<c>on</c>) or a sequence frame (<c>switch-on-03</c>).</summary>
+public readonly record struct TrayFrame(string Name)
+{
+    public static TrayFrame Pose(string pose) => new(pose);
+    public static TrayFrame Of(string sequence, int index) => new($"{sequence}-{index:00}");
+
+    public static IEnumerable<TrayFrame> All =>
+        PixelN.Poses.Select(Pose).Concat(PixelN.Sequences.SelectMany(s => Enumerable.Range(0, s.Value).Select(i => Of(s.Key, i))));
+}
+
+/// <summary>
+/// The pixel N motion (motion README §8, tokens nicon.*): hard frames at 12 fps, the last frame of a sequence is the
+/// target pose. Checking loops for 20 s (12 cycles), then plays on to frame 9 (every step lit = pose <c>check</c>)
+/// and stops. Reduce Motion or a pause: the new pose at once, no frames, no loop.
+/// </summary>
+public static class PixelN
+{
+    public const double Fps = 12;
+    public static readonly TimeSpan FrameTime = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 12);
+    public static readonly TimeSpan CheckLimit = TimeSpan.FromSeconds(20);
+    public const int LoopFrames = 20;
+    public const int HoldFrame = 9;
+    public const string Loop = "checking-loop";
+
+    public static readonly string[] Poses = { "off", "on", "check", "fault" };
+
+    public static readonly IReadOnlyDictionary<string, int> Sequences = new Dictionary<string, int>
     {
-        foreach (var state in Enum.GetValues<MarkState>())
-            yield return ResourceName(systemUsesLightTheme, state);
-        for (var k = 0; k < ConnectingFrames; k++)
-            yield return FrameName(systemUsesLightTheme, k);
+        ["switch-on"] = 7, ["switch-off"] = 4, ["off-to-checking"] = 5, [Loop] = 20, ["checking-to-on"] = 6,
+        ["to-fault"] = 4, ["fault-to-off"] = 3, ["fault-to-checking"] = 5,
+        ["click-off"] = 2, ["click-on"] = 2, ["click-fault"] = 2,
+    };
+
+    public static string Pose(MarkState s) => s switch
+    {
+        MarkState.On => "on",
+        MarkState.Problem => "fault",
+        MarkState.Checking => "check",
+        _ => "off",
+    };
+
+    public static bool IsPose(string step) => Array.IndexOf(Poses, step) >= 0;
+
+    /// <summary>Steps for a state change; a pose in the middle of a plan stands for one frame.</summary>
+    public static string[] Plan(MarkState from, MarkState to, bool reduce)
+    {
+        if (reduce) return new[] { Pose(to) };
+        return (from, to) switch
+        {
+            (MarkState.Off, MarkState.On) => new[] { "switch-on", "on" },
+            (MarkState.On, MarkState.Off) => new[] { "switch-off", "off" },
+            (MarkState.Off, MarkState.Checking) => new[] { "off-to-checking", Loop },
+            (MarkState.Checking, MarkState.On) => new[] { "check", "checking-to-on", "on" },
+            (MarkState.Checking, MarkState.Off) => new[] { "on", "switch-off", "off" },
+            (MarkState.On, MarkState.Problem) or (MarkState.Checking, MarkState.Problem) => new[] { "to-fault", "fault" },
+            (MarkState.Problem, MarkState.Off) => new[] { "fault-to-off", "off" },
+            (MarkState.Problem, MarkState.Checking) => new[] { "fault-to-checking", Loop },
+            (MarkState.On, MarkState.Checking) => new[] { "on", "off-to-checking", Loop },
+            _ => new[] { Pose(to) },
+        };
     }
 
-    public static string FileName(MarkState state) => state switch
+    /// <summary>A click: two frames one pixel lower; nothing while checking.</summary>
+    public static string? Click(MarkState s) => s switch
     {
-        MarkState.On => "nimbus-tray-on.ico",
-        MarkState.Problem => "nimbus-tray-fail.ico",
-        MarkState.Checking => "nimbus-tray-connecting-static.ico",
-        _ => "nimbus-tray-off.ico",
+        MarkState.Off => "click-off",
+        MarkState.On => "click-on",
+        MarkState.Problem => "click-fault",
+        _ => null,
     };
 }
 
 /// <summary>
-/// What the tray shows: a still state icon (<see cref="Frame"/> = -1) or a connecting frame 0…11 (<see cref="State"/>
-/// = Checking).
+/// Which tray frame shows at a time (mirror of MarkPlayer in macos/App/StatusMark.swift). Pure: the caller passes
+/// the clock and runs a timer only while <see cref="NextChange"/> returns a value, so a still icon costs nothing.
 /// </summary>
-public readonly record struct TrayFrame(MarkState State, int Frame)
+public sealed class PixelPlayer
 {
-    public static TrayFrame Still(MarkState state) => new(state, -1);
-}
+    private string[] steps = { "off" };
+    private TimeSpan started;
+    private TimeSpan? checkingSince;
+    private bool still;
 
-/// <summary>
-/// Timing of the «Челнок» connecting loop in the tray (12 frames, 100 ms a frame, 1.2 s cycle): at most 20 s,
-/// then the still connecting frame; Reduce Motion or a pause shows the still frame at once. A failure or «off»
-/// switches at once. On «on» the cycle plays out when at most 300 ms of it are left,
-/// otherwise «on» shows at once. Pure: the caller passes the clock.
-/// </summary>
-public sealed class ConnectingClock
-{
-    public static readonly TimeSpan FrameTime = TimeSpan.FromMilliseconds(100);
-    public static readonly TimeSpan Cycle = FrameTime * TrayIcons.ConnectingFrames;
-    public static readonly TimeSpan Cap = TimeSpan.FromSeconds(20);
-    public static readonly TimeSpan FinishWindow = TimeSpan.FromMilliseconds(300);
+    public MarkState State { get; private set; } = MarkState.Off;
 
-    private TimeSpan started, finishAt;
-    private bool animating, finishing, held;
+    public bool Still => still;
 
-    public TrayFrame Current { get; private set; } = TrayFrame.Still(MarkState.Off);
-
-    /// <summary>True while frames have to be advanced (the caller runs its timer only then).</summary>
-    public bool Running => animating;
-
-    /// <summary>The state the app is in now. Returns the frame to show.</summary>
-    public TrayFrame Set(MarkState state, TimeSpan now, bool reduceMotion)
+    public void Set(MarkState next, TimeSpan now)
     {
-        if (state == MarkState.Checking)
+        if (next == State) return;
+        var previous = State;
+        State = next;
+        steps = PixelN.Plan(previous, next, still);
+        started = now;
+        checkingSince = next == MarkState.Checking ? now : null;
+    }
+
+    /// <summary>A new 20 s limit for the loop; for explicit user actions only.</summary>
+    public void RestartChecking(TimeSpan now)
+    {
+        if (State != MarkState.Checking || still) return;
+        steps = new[] { PixelN.Loop };
+        started = now;
+        checkingSince = now;
+    }
+
+    public void Click(TimeSpan now)
+    {
+        if (still || PixelN.Click(State) is not { } seq) return;
+        steps = new[] { seq, PixelN.Pose(State) };
+        started = now;
+    }
+
+    /// <summary>Stops all motion (pause, Reduce Motion) or lets it run again.</summary>
+    public void SetStill(bool value, TimeSpan now)
+    {
+        if (value == still) return;
+        still = value;
+        if (still)
         {
-            finishing = false;
-            if (animating) return Tick(now);
-            if (Current is { State: MarkState.Checking, Frame: < 0 }) return Current; // already capped, still or held
+            steps = new[] { PixelN.Pose(State) };
             started = now;
-            if (reduceMotion)
+        }
+        else if (State == MarkState.Checking && checkingSince is { } since && now - since < PixelN.CheckLimit)
+        {
+            steps = new[] { PixelN.Loop };
+            started = since;
+        }
+    }
+
+    public TrayFrame Frame(TimeSpan now) => Position(now).Frame;
+
+    /// <summary>Time to the next frame change, or null when the icon stands still.</summary>
+    public TimeSpan? NextChange(TimeSpan now) => Position(now).Change is { } at ? Max(at - now, TimeSpan.FromMilliseconds(1)) : null;
+
+    private (TrayFrame Frame, TimeSpan? Change) Position(TimeSpan now)
+    {
+        var frame = PixelN.FrameTime;
+        var t0 = started;
+        for (var i = 0; i < steps.Length; i++)
+        {
+            var step = steps[i];
+            var last = i == steps.Length - 1;
+            var n = (int)(Max(now - t0, TimeSpan.Zero).Ticks / frame.Ticks);
+            if (PixelN.IsPose(step))
             {
-                held = true; // a pause may end within the cap
-                return Current = TrayFrame.Still(MarkState.Checking);
+                if (last) return (TrayFrame.Pose(step), null);
+                if (n < 1) return (TrayFrame.Pose(step), t0 + frame);
+                t0 += frame;
+                continue;
             }
-            animating = true;
-            return Current = new TrayFrame(MarkState.Checking, 0);
-        }
-        held = false;
-        if (state == MarkState.On && animating)
-        {
-            var elapsed = Max(now - started, TimeSpan.Zero);
-            var cycleEnd = started + TimeSpan.FromTicks((elapsed.Ticks / Cycle.Ticks + 1) * Cycle.Ticks);
-            if (finishing || cycleEnd - now <= FinishWindow)
+            if (step == PixelN.Loop)
             {
-                if (!finishing) finishAt = cycleEnd;
-                finishing = true;
-                return Tick(now);
+                var limit = (int)Math.Round(PixelN.CheckLimit.Ticks / (double)frame.Ticks);
+                var freeze = limit + ((PixelN.HoldFrame - limit % PixelN.LoopFrames) % PixelN.LoopFrames + PixelN.LoopFrames) % PixelN.LoopFrames;
+                if (n >= freeze) return (TrayFrame.Pose("check"), null);
+                return (TrayFrame.Of(step, n % PixelN.LoopFrames), t0 + frame * (n + 1));
             }
+            var count = PixelN.Sequences[step];
+            if (n < count)
+            {
+                if (last && n == count - 1) return (TrayFrame.Of(step, n), null);
+                return (TrayFrame.Of(step, n), t0 + frame * (n + 1));
+            }
+            if (last) return (TrayFrame.Of(step, count - 1), null);
+            t0 += frame * count;
         }
-        animating = finishing = false;
-        return Current = TrayFrame.Still(state);
-    }
-
-    /// <summary>Stops the loop on its still frame (a play-out towards «on» ends on «on»); <see cref="Resume"/> may restart it.</summary>
-    public TrayFrame Hold()
-    {
-        if (!animating) return Current;
-        animating = false;
-        if (finishing)
-        {
-            finishing = false;
-            return Current = TrayFrame.Still(MarkState.On);
-        }
-        held = true;
-        return Current = TrayFrame.Still(MarkState.Checking);
-    }
-
-    /// <summary>Restarts a held loop if it is still within the 20 s cap of its start.</summary>
-    public TrayFrame Resume(TimeSpan now)
-    {
-        if (!held || Current != TrayFrame.Still(MarkState.Checking)) return Current;
-        held = false;
-        if (now - started >= Cap) return Current;
-        animating = true;
-        return Tick(now);
-    }
-
-    /// <summary>Advances the loop to <paramref name="now"/>.</summary>
-    public TrayFrame Tick(TimeSpan now)
-    {
-        if (!animating) return Current;
-        var elapsed = Max(now - started, TimeSpan.Zero);
-        if (finishing && now >= finishAt)
-        {
-            animating = finishing = false;
-            return Current = TrayFrame.Still(MarkState.On);
-        }
-        if (!finishing && elapsed >= Cap)
-        {
-            animating = false;
-            return Current = TrayFrame.Still(MarkState.Checking);
-        }
-        return Current = new TrayFrame(MarkState.Checking, FrameOf(elapsed));
+        return (TrayFrame.Pose(PixelN.Pose(State)), null);
     }
 
     private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
-
-    private static int FrameOf(TimeSpan elapsed) => (int)(elapsed.Ticks / FrameTime.Ticks % TrayIcons.ConnectingFrames);
 }
 
 /// <summary>

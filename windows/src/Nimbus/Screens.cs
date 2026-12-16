@@ -131,6 +131,12 @@ internal static class Screens
                 m.NoticeError = true;
             });
             Shoot(dir, $"{theme}-12-settings", strategies, m => { On(m); m.Page = HudPage.Settings; });
+            Shoot(dir, $"{theme}-14-gamefilter", strategies, m => { On(m); m.GamePresetRows = new[] { new GamePresetRow("bf6", "Battlefield 6", true) }; m.GameFilterMode = GameFilterModes.Wide; m.Page = HudPage.GameFilter; });
+            Shoot(dir, $"{theme}-14b-gamefilter-off", strategies, m => { On(m); m.GameFilterMode = GameFilterModes.Off; m.Page = HudPage.GameFilter; });
+            Pop(dir, $"{theme}-20-popover-on", strategies, On);
+            Pop(dir, $"{theme}-21-popover-off", strategies, m => { m.GameFilterMode = GameFilterModes.Off; });
+            Pop(dir, $"{theme}-22-popover-checking", strategies, m => { On(m); m.Discord = ServiceHealth.Checking; m.YouTube = ServiceHealth.Checking; m.Busy = true; m.SwitchIntent = true; });
+            Pop(dir, $"{theme}-23-popover-fail", strategies, m => { On(m); m.YouTube = ServiceHealth.Bad; m.YouTubeMs = null; });
             Shoot(dir, $"{theme}-13-settings-any", strategies, m => { On(m); m.IpsetMode = IpsetModes.Any; m.AutoPauseVpn = true; m.Page = HudPage.Settings; });
         }
         foreach (var light in new[] { false, true }) TraySheet(dir, light);
@@ -179,16 +185,26 @@ internal static class Screens
         encoder.Save(file);
     }
 
-    private static void Shoot(string dir, string name, System.Collections.Generic.IReadOnlyList<Strategy> strategies, Action<HudModel> setup)
+    private static HudModel Sample(System.Collections.Generic.IReadOnlyList<Strategy> strategies, Action<HudModel> setup)
     {
         var model = new HudModel { Strategies = strategies, StrategyName = "general (SIMPLE FAKE)", SelectedStrategyId = StrategyCatalog.DefaultId, VersionTitle = "Версия " + Updater.CurrentVersion, AppVersion = Updater.CurrentVersion };
         setup(model);
-        var window = new HudWindow(model) { Left = -20000, Top = -20000, ShowActivated = false };
+        return model;
+    }
+
+    private static void Pop(string dir, string name, System.Collections.Generic.IReadOnlyList<Strategy> strategies, Action<HudModel> setup) =>
+        Capture(dir, name, new PopoverWindow(Sample(strategies, setup)) { Left = -20000, Top = -20000, ShowActivated = false });
+
+    private static void Shoot(string dir, string name, System.Collections.Generic.IReadOnlyList<Strategy> strategies, Action<HudModel> setup) =>
+        Capture(dir, name, new HudWindow(Sample(strategies, setup)) { Left = -20000, Top = -20000, ShowActivated = false });
+
+    private static void Capture(string dir, string name, Window window)
+    {
         window.Show();
         window.UpdateLayout();
         // let the template storyboards (switch knobs) reach their final frame before the capture
         var settle = new System.Windows.Threading.DispatcherFrame();
-        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1000) };
         timer.Tick += (_, _) => { timer.Stop(); settle.Continue = false; };
         timer.Start();
         System.Windows.Threading.Dispatcher.PushFrame(settle);

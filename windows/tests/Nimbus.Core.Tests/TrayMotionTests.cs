@@ -5,104 +5,79 @@ using Xunit;
 public class TrayAnimatorTests
 {
     private static TimeSpan Ms(double ms) => TimeSpan.FromMilliseconds(ms);
+    private static TrayFrame P(string pose) => TrayFrame.Pose(pose);
 
     [Fact]
-    public void OnIsOneStillIconWithoutTimer()
+    public void StartsOffAndStill()
     {
         var a = new TrayAnimator();
-        Assert.Equal(TrayFrame.Still(MarkState.On), a.Set(MarkState.On, Ms(1000)));
-        Assert.Null(a.Interval);
-        Assert.Equal(TrayFrame.Still(MarkState.On), a.Tick(Ms(4000)));
-        Assert.Equal(TrayFrame.Still(MarkState.On), a.Set(MarkState.On, Ms(4450)));
+        Assert.Equal(P("off"), a.Tick(Ms(0)));
         Assert.Null(a.Interval);
     }
 
     [Fact]
-    public void ChelnokIsTwelveFramesOfAHundredMs()
-    {
-        Assert.Equal(12, TrayIcons.ConnectingFrames);
-        Assert.Equal(Ms(100), ConnectingClock.FrameTime);
-        Assert.Equal(Ms(1200), ConnectingClock.Cycle);
-        Assert.Equal(Ms(20_000), ConnectingClock.Cap);
-    }
-
-    [Theory]
-    [InlineData(MarkState.Off)]
-    [InlineData(MarkState.Problem)]
-    public void OffAndFailAreStillWithoutTimer(MarkState state)
+    public void SwitchOnPlaysSevenFramesAt12FpsThenStands()
     {
         var a = new TrayAnimator();
-        a.Set(MarkState.On, Ms(0));
-        a.Tick(Ms(700));
-        Assert.Equal(TrayFrame.Still(state), a.Set(state, Ms(710)));
-        Assert.Null(a.Interval);
-        Assert.Equal(TrayFrame.Still(state), a.Tick(Ms(5000)));
-    }
-
-    [Fact]
-    public void ConnectingPlaysTheChelnokOutThenStandsStill()
-    {
-        var a = new TrayAnimator();
-        Assert.Equal(new TrayFrame(MarkState.Checking, 0), a.Set(MarkState.Checking, Ms(0)));
-        Assert.Equal(ConnectingClock.FrameTime, a.Interval);
-        Assert.Equal(new TrayFrame(MarkState.Checking, 9), a.Set(MarkState.On, Ms(950))); // 250 ms left: play out
-        Assert.Equal(ConnectingClock.FrameTime, a.Interval);
-        Assert.Equal(TrayFrame.Still(MarkState.On), a.Tick(Ms(1200)));
+        Assert.Equal(TrayFrame.Of("switch-on", 0), a.Set(MarkState.On, Ms(0)));
+        Assert.NotNull(a.Interval);
+        Assert.Equal(TrayFrame.Of("switch-on", 3), a.Tick(Ms(260)));
+        Assert.Equal(P("on"), a.Tick(Ms(2000)));
         Assert.Null(a.Interval);
     }
 
     [Fact]
-    public void FailWhileConnectingIsImmediate()
+    public void CheckingLoopsForTwentySecondsThenHoldsCheck()
     {
         var a = new TrayAnimator();
         a.Set(MarkState.Checking, Ms(0));
-        a.Set(MarkState.On, Ms(950));
-        Assert.Equal(TrayFrame.Still(MarkState.Problem), a.Set(MarkState.Problem, Ms(960)));
+        Assert.Equal(TrayFrame.Of("checking-loop", 0), a.Tick(Ms(5 * 1000 / 12.0 + 1)));
+        Assert.NotNull(a.Interval);
+        Assert.Equal(P("check"), a.Tick(Ms(30_000)));
         Assert.Null(a.Interval);
     }
 
     [Fact]
-    public void PauseDuringThePlayOutEndsOnTheStillOnIcon()
-    {
-        var a = new TrayAnimator();
-        a.Set(MarkState.Checking, Ms(0));
-        a.Set(MarkState.On, Ms(950));
-        Assert.Equal(TrayFrame.Still(MarkState.On), a.SetPaused(true, Ms(1000)));
-        Assert.Null(a.Interval);
-        Assert.Equal(TrayFrame.Still(MarkState.On), a.SetPaused(false, Ms(5000)));
-        Assert.Null(a.Interval);
-    }
-
-    [Fact]
-    public void PauseHoldsTheChelnokAndResumeContinuesWithinTheCap()
-    {
-        var a = new TrayAnimator();
-        a.Set(MarkState.Checking, Ms(0));
-        Assert.Equal(TrayFrame.Still(MarkState.Checking), a.SetPaused(true, Ms(100)));
-        Assert.Null(a.Interval);
-        Assert.Equal(new TrayFrame(MarkState.Checking, 2), a.SetPaused(false, Ms(250)));
-        Assert.Equal(ConnectingClock.FrameTime, a.Interval);
-    }
-
-    [Fact]
-    public void ResumeAfterTheCapStaysOnTheStillConnectingFrame()
-    {
-        var a = new TrayAnimator();
-        a.Set(MarkState.Checking, Ms(0));
-        a.SetPaused(true, Ms(100));
-        Assert.Equal(TrayFrame.Still(MarkState.Checking), a.SetPaused(false, Ms(30_000)));
-        Assert.Null(a.Interval);
-    }
-
-    [Fact]
-    public void StateChangesWhilePausedShowStillIcons()
+    public void PausedShowsPosesAtOnce()
     {
         var a = new TrayAnimator();
         a.SetPaused(true, Ms(0));
-        Assert.Equal(TrayFrame.Still(MarkState.Checking), a.Set(MarkState.Checking, Ms(10)));
-        Assert.Equal(TrayFrame.Still(MarkState.On), a.Set(MarkState.On, Ms(20)));
-        Assert.Equal(TrayFrame.Still(MarkState.Problem), a.Set(MarkState.Problem, Ms(30)));
+        Assert.Equal(P("check"), a.Set(MarkState.Checking, Ms(10)));
         Assert.Null(a.Interval);
+        Assert.Equal(P("on"), a.Set(MarkState.On, Ms(20)));
+        Assert.Equal(P("fault"), a.Set(MarkState.Problem, Ms(30)));
+        Assert.Null(a.Interval);
+    }
+
+    [Fact]
+    public void ResumeWithinTheLimitRestartsTheLoop()
+    {
+        var a = new TrayAnimator();
+        a.Set(MarkState.Checking, Ms(0));
+        Assert.Equal(P("check"), a.SetPaused(true, Ms(1000)));
+        Assert.StartsWith("checking-loop-", a.SetPaused(false, Ms(1500)).Name);
+        Assert.NotNull(a.Interval);
+    }
+
+    [Fact]
+    public void ClickDipsTwoFramesExceptWhileChecking()
+    {
+        var a = new TrayAnimator();
+        Assert.Equal(TrayFrame.Of("click-off", 0), a.Click(Ms(0)));
+        Assert.Equal(P("off"), a.Tick(Ms(1000)));
+        a.Set(MarkState.Checking, Ms(2000));
+        var f = a.Click(Ms(2100));
+        Assert.DoesNotContain("click", f.Name);
+    }
+
+    [Fact]
+    public void FaultExitsPlayTheirSequences()
+    {
+        var a = new TrayAnimator();
+        a.Set(MarkState.On, Ms(0));
+        Assert.Equal(TrayFrame.Of("to-fault", 0), a.Set(MarkState.Problem, Ms(5000)));
+        Assert.Equal(TrayFrame.Of("fault-to-off", 0), a.Set(MarkState.Off, Ms(10_000)));
+        Assert.Equal(P("off"), a.Tick(Ms(20_000)));
     }
 }
 
@@ -172,8 +147,8 @@ public class IconReleaseTests
     {
         var loaded = new List<Counted>();
         var set = new IconSet<Counted>(TrayIcons.All(false), _ => { var c = new Counted(); loaded.Add(c); return c; });
-        Assert.Equal(4 + TrayIcons.ConnectingFrames, set.Count);
-        for (var k = 0; k < 100; k++) _ = set[TrayIcons.FrameName(false, k % TrayIcons.ConnectingFrames)];
+        Assert.Equal(TrayFrame.All.Count(), set.Count);
+        for (var k = 0; k < 100; k++) _ = set[TrayIcons.ResourceName(false, TrayFrame.Of("checking-loop", k % PixelN.LoopFrames))];
         Assert.Equal(set.Count, loaded.Count); // frames only swap references
         set.Dispose();
         set.Dispose();

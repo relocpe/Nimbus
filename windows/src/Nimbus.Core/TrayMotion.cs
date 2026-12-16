@@ -59,31 +59,48 @@ public static class PowerSignals
 }
 
 /// <summary>
-/// Which tray frame to show and how often to advance: the «Челнок» while connecting (<see cref="ConnectingClock"/>),
-/// still icons otherwise and whenever paused. «On» is one still mono icon: nothing moves while the bypass just works.
-/// Pure: the caller passes the clock and runs its timer at <see cref="Interval"/>, stopping it when that is null.
+/// Which tray frame to show and when the next one is due: the pixel N motion (<see cref="PixelPlayer"/>), still
+/// poses whenever paused. Pure: the caller passes the clock, sets its timer to <see cref="Interval"/> and stops it
+/// when that is null, so a still icon costs nothing.
 /// </summary>
 public sealed class TrayAnimator
 {
-    private readonly ConnectingClock connecting = new();
-    private bool paused;
+    private readonly PixelPlayer player = new();
 
-    public TrayFrame Current => connecting.Current;
+    public TrayFrame Current { get; private set; } = TrayFrame.Pose("off");
 
-    public bool Paused => paused;
+    public bool Paused => player.Still;
 
-    /// <summary>Timer period for the current frame, or null: nothing moves, the timer must be stopped.</summary>
-    public TimeSpan? Interval => !paused && connecting.Running ? ConnectingClock.FrameTime : null;
+    public MarkState State => player.State;
 
-    public TrayFrame Set(MarkState next, TimeSpan now) => connecting.Set(next, now, paused);
+    /// <summary>Time to the next frame, or null: nothing moves, the timer must be stopped.</summary>
+    public TimeSpan? Interval { get; private set; }
 
-    public TrayFrame Tick(TimeSpan now) => paused ? Current : connecting.Tick(now);
+    public TrayFrame Set(MarkState next, TimeSpan now)
+    {
+        player.Set(next, now);
+        return Update(now);
+    }
+
+    public TrayFrame Tick(TimeSpan now) => Update(now);
+
+    public TrayFrame Click(TimeSpan now)
+    {
+        player.Click(now);
+        return Update(now);
+    }
 
     public TrayFrame SetPaused(bool value, TimeSpan now)
     {
-        if (value == paused) return Current;
-        paused = value;
-        return paused ? connecting.Hold() : connecting.Resume(now);
+        player.SetStill(value, now);
+        return Update(now);
+    }
+
+    private TrayFrame Update(TimeSpan now)
+    {
+        Current = player.Frame(now);
+        Interval = player.NextChange(now);
+        return Current;
     }
 }
 

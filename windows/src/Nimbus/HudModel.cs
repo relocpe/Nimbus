@@ -10,9 +10,7 @@ namespace Nimbus;
 
 internal enum ServiceHealth { Off, Unknown, Checking, Ok, Bad }
 
-internal enum HudPage { Main, More, Settings, Logs, Lists, Editor, Diagnostics }
-
-internal enum ShellPage { Overview, Lists, Strategies, GameFilter, Diagnostics, Settings }
+internal enum HudPage { Main, More, Settings, Logs, Lists, Editor, Diagnostics, GameFilter }
 
 internal sealed record TestRow(string Name, string Score, bool IsBest);
 
@@ -128,7 +126,9 @@ internal sealed class HudModel : INotifyPropertyChanged
     public string StrategyName { get => strategyName; set => Set(ref strategyName, value); }
     public string SelectedStrategyId { get => selectedStrategyId; set => Set(ref selectedStrategyId, value); }
     public string IpsetMode { get => ipsetMode; set { if (Set(ref ipsetMode, value)) Raise(nameof(IpsetTitle), nameof(IpsetHint), nameof(HasIpsetHint)); } }
-    public string GameFilterMode { get => gameFilterMode; set { if (Set(ref gameFilterMode, value)) Raise(nameof(GameFilterTitle)); } }
+    public string GameFilterMode { get => gameFilterMode; set { if (Set(ref gameFilterMode, value)) Raise(nameof(GameFilterTitle), nameof(GameBypassOn)); } }
+    /// <summary>«Обход для игр» in the popover and the tray menu: on = any game filter mode.</summary>
+    public bool GameBypassOn => GameFilterModes.IsOn(gameFilterMode);
     /// <summary>The theme resources were replaced: re-run the converters that hand out theme brushes and effects.</summary>
     public void ThemeApplied() => Raise(nameof(Phase), nameof(Discord), nameof(YouTube));
     public bool LoginEnabled { get => loginEnabled; set => Set(ref loginEnabled, value); }
@@ -140,7 +140,7 @@ internal sealed class HudModel : INotifyPropertyChanged
         set
         {
             if (Set(ref page, value))
-                Raise(nameof(IsMain), nameof(IsMore), nameof(IsSettings), nameof(IsLogs), nameof(IsLists), nameof(IsEditor), nameof(IsDiagnostics));
+                Raise(nameof(IsMain), nameof(IsMore), nameof(IsSettings), nameof(IsLogs), nameof(IsLists), nameof(IsEditor), nameof(IsDiagnostics), nameof(IsGameFilter), nameof(SidebarKey), nameof(PageTitle), nameof(PageGlyph));
         }
     }
     public string TestTitle { get => testTitle; set => Set(ref testTitle, value); }
@@ -209,15 +209,10 @@ internal sealed class HudModel : INotifyPropertyChanged
     public bool SwitchOn => switchIntent ?? running;
     public bool IsProblem => Phase == MarkState.Problem;
     public bool IsOff => Phase == MarkState.Off;
+    public bool PhaseOn => Phase == MarkState.On;
+    public bool PhaseChecking => Phase == MarkState.Checking;
     private string[] FailingServices => new[] { discord == ServiceHealth.Bad ? "Discord" : null, youtube == ServiceHealth.Bad ? "YouTube" : null }.OfType<string>().ToArray();
     // r12 «Сигнал» texts (r12/src/panel.html, A_win_main)
-    public string CompactTitle => Phase switch
-    {
-        MarkState.Off => "Выключен",
-        MarkState.On => "Работает",
-        MarkState.Checking => running ? "Проверка" : "Запуск",
-        _ => "Нет ответа",
-    };
     public string HeroTitle => Phase switch
     {
         MarkState.Off => "Обход выключен",
@@ -451,7 +446,7 @@ internal sealed class HudModel : INotifyPropertyChanged
     public bool FullTestEnabled => testing ? (testEnabled && !testIsSmart) : testEnabled;
     public double TestFraction => StrategyOrder.ProgressFraction(testProgress);
     public bool ShowTestBar => testing;
-    public string ApplyBestTitle => "Применить лучшую";
+    public string ApplyBestTitle => testRows.FirstOrDefault(r => r.IsBest) is { } row ? $"Применить {row.Name}" : "Применить лучшую";
     public bool ShowRestart => running;
     public bool CanRestart => !busy;
     public bool ShowUpdateRow => canInstallUpdate || updating;
@@ -474,6 +469,51 @@ internal sealed class HudModel : INotifyPropertyChanged
     public bool IsLists => page == HudPage.Lists;
     public bool IsEditor => page == HudPage.Editor;
     public bool IsDiagnostics => page == HudPage.Diagnostics;
+    public bool IsGameFilter => page == HudPage.GameFilter;
+
+    /// <summary>Sidebar item of the page shown in the window.</summary>
+    public string SidebarKey => page switch
+    {
+        HudPage.Lists or HudPage.Editor => "lists",
+        HudPage.GameFilter => "games",
+        HudPage.More => "methods",
+        HudPage.Diagnostics or HudPage.Logs => "diagnostics",
+        HudPage.Settings => "settings",
+        _ => "overview",
+    };
+
+    public string PageTitle => page switch
+    {
+        HudPage.Lists => "Списки",
+        HudPage.Editor => EditorTitle,
+        HudPage.GameFilter => "Игровой фильтр",
+        HudPage.More => "Способы",
+        HudPage.Diagnostics => "Диагностика",
+        HudPage.Logs => "Журнал",
+        HudPage.Settings => "Настройки",
+        _ => "Обзор",
+    };
+
+    public string PageGlyph => SidebarKey switch
+    {
+        "lists" => "\uE8FD",
+        "games" => "\uE7FC",
+        "methods" => "\uE9F5",
+        "diagnostics" => "\uE9D9",
+        "settings" => "\uE713",
+        _ => "\uE80F",
+    };
+
+    /// <summary>Status in one word (B «Инверсия»): no subtitle that explains the obvious.</summary>
+    public string StatusWord => Phase switch
+    {
+        MarkState.On => "Работает",
+        MarkState.Checking => "Проверка",
+        MarkState.Problem => "Сбой",
+        _ => "Выключен",
+    };
+
+    public string ToggleText => SwitchOn ? "Выключить" : "Включить";
 
     public Action ToggleService = () => { };
     public Action<string> SelectStrategy = _ => { };
@@ -499,15 +539,21 @@ internal sealed class HudModel : INotifyPropertyChanged
     public Action FindAndApply = () => { };
     public Action UpdateLists = () => { };
     public Action OpenDiagnostics = () => { };
-    public Action<ShellPage> OpenWindow = _ => { };
     public Action CopyDiagnostics = () => { };
     public Action ToggleAutoPause = () => { };
     public Action<string> LeaveAloneChanged = _ => { };
     public Action AddBypass = () => { };
     public Action AddExclude = () => { };
     public Action<UserEntryRow> RemoveUserEntry = _ => { };
+    public Action ToggleGameBypass = () => { };
+    public Action ReportProblem = () => { };
+    public Action<HudPage> OpenWindow = _ => { };
 
-    public void OpenSettings() => OpenWindow(ShellPage.Settings);
+    public void OpenSettings()
+    {
+        settingsReturn = page == HudPage.More ? HudPage.More : HudPage.Main;
+        Page = HudPage.Settings;
+    }
 
     public void GoBack()
     {
@@ -522,7 +568,7 @@ internal sealed class HudModel : INotifyPropertyChanged
 
     private static readonly string[] Derived =
     {
-        nameof(Phase), nameof(SwitchOn), nameof(DiscordShape), nameof(YouTubeShape), nameof(DiscordText), nameof(YouTubeText), nameof(DiscordMeasured), nameof(YouTubeMeasured), nameof(SinceText), nameof(IsProblem), nameof(IsOff), nameof(HeroTitle), nameof(HeroSubtitle), nameof(CompactTitle), nameof(ToggleDetail), nameof(StrategyHint), nameof(AutoTitle), nameof(DiscordMeter), nameof(YouTubeMeter), nameof(UptimeText),
+        nameof(Phase), nameof(PhaseOn), nameof(PhaseChecking), nameof(StatusWord), nameof(ToggleText), nameof(SwitchOn), nameof(DiscordShape), nameof(YouTubeShape), nameof(DiscordText), nameof(YouTubeText), nameof(DiscordMeasured), nameof(YouTubeMeasured), nameof(SinceText), nameof(IsProblem), nameof(IsOff), nameof(HeroTitle), nameof(HeroSubtitle), nameof(ToggleDetail), nameof(StrategyHint), nameof(AutoTitle), nameof(DiscordMeter), nameof(YouTubeMeter), nameof(UptimeText),
         nameof(LatencySummary), nameof(ChartSamples), nameof(ProbeSince), nameof(LatencyMeta), nameof(DiscordBad), nameof(YouTubeBad), nameof(DiscordValue), nameof(YouTubeValue), nameof(DiscordOk), nameof(YouTubeOk),
         nameof(NetworkLabel), nameof(VpnLabel), nameof(FooterStatusText), nameof(FooterStatusBrush), nameof(FooterPulsing), nameof(ShowFindFooter),
         nameof(FooterVersionLine), nameof(NimbusVersion), nameof(AutoPauseLabel), nameof(LoginLabel), nameof(StrategyCountText), nameof(ListsCountText), nameof(DiagnosticsHaveFail), nameof(DiagnosticsHaveWarn),

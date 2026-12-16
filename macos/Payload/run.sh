@@ -114,7 +114,14 @@ esac
 
 YTWS=$(/usr/bin/tr -d '[:space:]' <"$DATA_ROOT/youtube-ws-mode" 2>/dev/null || true)
 [ -z "$YTWS" ] && YTWS=ws-disorder
-conf_assemble "$BASE" "$RUNTIME_LISTS" "$IPSET" "$BASE/strategies/$STRATEGY.conf.in" "$YTWS" > /var/run/zapret-macos.conf
+# game filter: off, games (known game ports) or wide (every high port), like the Windows app
+GAME_MODE=$(/usr/bin/tr -d '[:space:]' <"$DATA_ROOT/game-filter" 2>/dev/null || true)
+case "$GAME_MODE" in
+    games) GAME_TCP=3074,3075,1119,3724; GAME_UDP=3074,3075,3478-3480,3659,4379-4380,27000-27050 ;;
+    wide) GAME_TCP=1024-65535; GAME_UDP=1024-65535 ;;
+    *) GAME_TCP=""; GAME_UDP="" ;;
+esac
+conf_assemble "$BASE" "$RUNTIME_LISTS" "$IPSET" "$BASE/strategies/$STRATEGY.conf.in" "$YTWS" "${GAME_TCP:-12}" "${GAME_UDP:-12}" > /var/run/zapret-macos.conf
 
 export ZAPRET_IFACE="$PHYSICAL_IFACE"
 export ZAPRET_GATEWAY_MAC="$GATEWAY_MAC"
@@ -159,7 +166,7 @@ build_rules() {
         TUNNELS=$(/sbin/ifconfig -l 2>/dev/null | pf_tunnels)
         if [ -r "$LEAVE_ALONE_FILE" ]; then MANUAL=$(pf_valid_entries <"$LEAVE_ALONE_FILE" || true); fi
     fi
-    pf_render "$PHYSICAL_IFACE" "$IPV6_ON" "$TUNNELS" "$([ "${1:-}" = safe ] || printf '%s' "$VPN_ENDPOINTS")" "$MANUAL"
+    pf_render "$PHYSICAL_IFACE" "$IPV6_ON" "$TUNNELS" "$([ "${1:-}" = safe ] || printf '%s' "$VPN_ENDPOINTS")" "$MANUAL" "$GAME_TCP" "$GAME_UDP"
 }
 
 refresh_endpoints() {

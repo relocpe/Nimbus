@@ -31,7 +31,10 @@ internal sealed class TrayIcon : IDisposable
     private int size;
     private bool disposed;
 
+    /// <summary>Left click: the popover. Right click opens <see cref="Menu"/> (NotifyIcon does that itself).</summary>
     public event Action? Clicked;
+
+    public ContextMenuStrip? Menu { set => notifyIcon.ContextMenuStrip = value; }
 
     public TrayIcon()
     {
@@ -44,7 +47,9 @@ internal sealed class TrayIcon : IDisposable
         notifyIcon.Visible = true;
         notifyIcon.MouseUp += (_, e) =>
         {
-            if (e.Button is MouseButtons.Left or MouseButtons.Right) Clicked?.Invoke();
+            if (e.Button is not (MouseButtons.Left or MouseButtons.Right)) return;
+            if (!disposed) { animator.Click(time.Elapsed); Show(); }
+            if (e.Button == MouseButtons.Left) Clicked?.Invoke();
         };
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
