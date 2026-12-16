@@ -80,12 +80,13 @@ struct SidebarItem: Identifiable, Equatable {
     static let overview = SidebarItem(page: .main, title: "Обзор", symbol: "square.grid.2x2.fill")
     static let lists = SidebarItem(page: .lists, title: "Списки", symbol: "list.bullet")
     static let methods = SidebarItem(page: .more, title: "Способы", symbol: "arrow.triangle.branch")
+    static let games = SidebarItem(page: .games, title: "Игры", symbol: "gamecontroller.fill")
     static let diagnostics = SidebarItem(page: .diagnostics, title: "Диагностика", symbol: "waveform.path.ecg")
     static let settings = SidebarItem(page: .settings, title: "Настройки", symbol: "gearshape.fill")
 
     static let groups: [(title: String?, items: [SidebarItem])] = [
         (nil, [.overview]),
-        ("Обход", [.lists, .methods]),
+        ("Обход", [.lists, .methods, .games]),
         ("Система", [.diagnostics, .settings]),
     ]
 
@@ -94,6 +95,7 @@ struct SidebarItem: Identifiable, Equatable {
         case .main: return .overview
         case .lists, .editor: return .lists
         case .more: return .methods
+        case .games: return .games
         case .diagnostics, .logs: return .diagnostics
         case .settings: return .settings
         }
@@ -340,6 +342,7 @@ struct NimbusWindowView: View {
         case .more: MethodsPage(model: model)
         case .diagnostics, .logs: DiagnosticsPage(model: model)
         case .settings: SettingsPage(model: model)
+        case .games: GamesPage(model: model)
         }
     }
 }
@@ -1130,10 +1133,6 @@ struct SettingsPage: View {
                         InkSegmented(options: SegmentOption.presets, selection: model.ipsetMode, enabled: !model.busy, select: model.selectIPSet)
                     }
                     RowDivider()
-                    InkRow(symbol: "gamecontroller.fill", title: "Игровой фильтр") {
-                        InkSegmented(options: Self.gameModes, selection: model.gameFilterMode, enabled: !model.busy && !model.testing, select: model.selectGameFilter)
-                    }
-                    RowDivider()
                     InkRow(symbol: "pause.fill", title: "Автопауза при VPN") {
                         NimbusSwitch(isOn: model.autoPauseVpn, action: model.toggleAutoPause)
                     }
@@ -1263,5 +1262,35 @@ struct FaultOffer: View {
         .padding(.vertical, 10)
         .background(RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous).fill(NB.card))
         .shadow(color: .black.opacity(0.12), radius: 12, y: 6)
+    }
+}
+
+// MARK: - Игры
+
+struct GamesPage: View {
+    @ObservedObject var model: HUDModel
+
+    private static let gameModes = [
+        SegmentOption(id: "games", title: "Игры"),
+        SegmentOption(id: "wide", title: "Широкий"),
+    ]
+
+    var body: some View {
+        PageBody {
+            VStack(alignment: .leading, spacing: 8) {
+                Card {
+                    InkRow(symbol: "gamecontroller.fill", title: "Обход для игр") {
+                        NimbusSwitch(isOn: model.gameFilterOn, enabled: !model.busy && !model.testing) { model.toggleGameFilter() }
+                    }
+                    if model.gameFilterOn {
+                        RowDivider()
+                        InkRow(symbol: "slider.horizontal.3", title: "Режим") {
+                            InkSegmented(options: Self.gameModes, selection: model.gameFilterMode, enabled: !model.busy && !model.testing, select: model.selectGameFilter)
+                        }
+                    }
+                }
+            }
+            .cascadeIn(0)
+        }
     }
 }

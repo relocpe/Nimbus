@@ -103,7 +103,6 @@ internal sealed class AppController
         model.OpenLists = () => { model.Lists = ListRows(); model.UserEntries = LoadUserEntries(); model.Page = HudPage.Lists; };
         model.OpenList = OpenList;
         model.SaveList = SaveList;
-        model.OpenLogs = () => { LoadLogs(); model.Page = HudPage.Logs; };
         model.CopyLogs = () =>
         {
             var visible = model.VisibleLogRows;
@@ -119,6 +118,7 @@ internal sealed class AppController
         model.FindAndApply = FindAndApply;
         model.UpdateLists = UpdateLists;
         model.OpenDiagnostics = OpenDiagnostics;
+        model.OpenLogs = () => { LoadLogs(); model.Page = HudPage.Diagnostics; };
         model.CopyDiagnostics = CopyDiagnostics;
         model.ToggleAutoPause = ToggleAutoPause;
         model.LeaveAlone = State.Read(Paths.LeaveAlone);
@@ -978,6 +978,7 @@ internal sealed class AppController
     private async void OpenDiagnostics()
     {
         model.Page = HudPage.Diagnostics;
+        LoadLogs();
         if (model.DiagnosticsRunning) return;
         model.Dns = DnsVerdict.Checking;
         model.Diagnostics = Array.Empty<DiagnosticViewRow>();
