@@ -282,7 +282,7 @@ internal sealed class HudModel : INotifyPropertyChanged
     /// <summary>Uptime while running; empty (the line collapses) when off or starting: the hero already says so.</summary>
     public string ToggleDetail => running
         ? engineStarted is { } start ? EngineClock.Uptime(DateTime.Now - start) : ""
-        : ""
+        : "";
     public string StrategyHint => strategyAutomatic ? "Подобрана автоматически" : "Текущая стратегия";
     public string AutoTitle => testing && testIsSmart ? "Стоп" : "Подобрать";
     public double DiscordMeter => Meter(discord, discordMs);
