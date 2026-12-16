@@ -237,7 +237,7 @@ internal static class Screens
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
         {
             var child = VisualTreeHelper.GetChild(node, i);
-            if (child is System.Windows.Controls.Button b && b.Template?.FindName("KnobShift", b) is TranslateTransform shift)
+            if (child is System.Windows.Controls.Button b && b.Template?.FindName("Knob", b) is FrameworkElement knob && knob.RenderTransform is TranslateTransform shift)
             {
                 shift.BeginAnimation(TranslateTransform.XProperty, null);
                 shift.X = b.Tag is true ? 14 : 0;
