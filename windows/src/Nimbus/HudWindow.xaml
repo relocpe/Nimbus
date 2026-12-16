@@ -113,15 +113,6 @@
                             <Border Style="{StaticResource StatusBlock}" Padding="22,20">
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Style="{StaticResource BlockButton}" Height="40" Content="{Binding ToggleText}" IsEnabled="{Binding NotBusy}" Click="ToggleService_Click" VerticalAlignment="Center" ToolTip="Ctrl+Enter" />
-                                    <Grid DockPanel.Dock="Left" Width="24" Height="24" Margin="0,0,14,0" VerticalAlignment="Center">
-                                        <Ellipse Stroke="{DynamicResource T1Brush}" StrokeThickness="1.5" Visibility="{Binding IsOff, Converter={StaticResource Vis}}" />
-                                        <Ellipse Width="12" Height="12" Fill="{DynamicResource OnInkBrush}" Visibility="{Binding PhaseOn, Converter={StaticResource Vis}}" />
-                                        <local:ArcSpinner Visibility="{Binding PhaseChecking, Converter={StaticResource Vis}}" />
-                                        <Grid Visibility="{Binding IsProblem, Converter={StaticResource Vis}}">
-                                            <Ellipse Fill="{DynamicResource T1Brush}" />
-                                            <TextBlock Text="!" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource OnInkBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Grid>
-                                    </Grid>
                                     <StackPanel VerticalAlignment="Center">
                                         <local:SwapText Text="{Binding StatusWord}" Height="56"
                                                         TextElement.FontFamily="{StaticResource HeadingFont}" TextElement.FontWeight="Bold" TextElement.FontSize="44" />

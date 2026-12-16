@@ -764,39 +764,6 @@ struct Hatch: Shape {
     }
 }
 
-/// Status glyph: open ring (off), dot with a ping (on), arc (checking), «!» (fault).
-struct StatusGlyph: View {
-    let state: MarkState
-    var size: CGFloat = 28
-    /// Drawn on the ink block (onInk colours) or on the page.
-    var onInk = false
-    @Environment(\.panelActive) private var panelActive
-
-    private var fg: Color { onInk ? NB.onInk : NB.t1 }
-
-    var body: some View {
-        ZStack {
-            switch state {
-            case .off:
-                Circle().strokeBorder(NB.line, lineWidth: 2)
-            case .on:
-                Circle().strokeBorder(fg.opacity(0.35), lineWidth: 2)
-                Ping(color: fg, active: panelActive)
-                Circle().fill(fg).frame(width: size * 0.36, height: size * 0.36)
-            case .checking:
-                Circle().strokeBorder(fg.opacity(0.25), lineWidth: 2)
-                ArcSpinner(color: fg, size: size)
-            case .problem:
-                Circle().fill(NB.t1)
-                Text("!").font(.system(size: size * 0.55, weight: .heavy, design: .rounded)).foregroundStyle(NB.onInk)
-            }
-        }
-        .frame(width: size, height: size)
-        .transition(.scale(scale: 0.6).combined(with: .opacity))
-        .id(state)
-    }
-}
-
 /// Ring that expands and fades every 1.8 s while running.
 private struct Ping: View {
     let color: Color

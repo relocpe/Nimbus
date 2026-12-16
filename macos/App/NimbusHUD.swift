@@ -798,16 +798,13 @@ struct StatusBlock: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        VStack(alignment: .leading, spacing: large ? 18 : 12) {
-            HStack(alignment: .top) {
-                StatusGlyph(state: phase, size: large ? 36 : 28, onInk: inked)
-                Spacer()
-                actionButton
-            }
+        HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 StatusWord(state: phase, size: large ? 44 : 32, color: fg)
                 detail
             }
+            Spacer(minLength: 0)
+            actionButton
         }
         .padding(large ? 22 : 16)
         .frame(maxWidth: .infinity, alignment: .leading)
