@@ -66,6 +66,11 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
+          name: Nimbus-Windows-screens
+          path: screens/
+
+      - uses: actions/upload-artifact@v4
+        with:
           name: Nimbus-Windows-x64
           path: |
             dist/Nimbus-Windows-x64.exe
