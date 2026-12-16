@@ -110,10 +110,10 @@ internal static class Screens
                 On(m);
                 m.Page = HudPage.Diagnostics;
                 m.DiagnosticsElapsed = 1.4;
+                m.Dns = Nimbus.Core.DnsVerdict.Ok;
                 m.Diagnostics = new[]
                 {
                     new DiagnosticViewRow("OK", "winws", "работает копия Nimbus", false),
-                    new DiagnosticViewRow("OK", "DNS", "discord.com → 203.0.113.80", true),
                     new DiagnosticViewRow("OK", "VPN", "WireGuard: трафик туннеля Nimbus не трогает", true),
                     new DiagnosticViewRow("FAIL", "TCP timestamps", "выключены", true),
                 };

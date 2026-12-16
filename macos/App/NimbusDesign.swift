@@ -821,6 +821,7 @@ struct StatusWord: View {
                 .font(NB.rounded(size))
                 .foregroundStyle(color)
                 .lineLimit(1)
+                .fixedSize()
                 .id(state)
                 .transition(.blurTitle)
         }

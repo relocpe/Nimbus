@@ -869,6 +869,8 @@ internal partial class HudWindow : Window
     private void DismissNotice_Click(object sender, RoutedEventArgs e) => model.DismissNotice();
     private void TestStrategies_Click(object sender, RoutedEventArgs e) => model.TestStrategies();
     private void ApplyBest_Click(object sender, RoutedEventArgs e) => model.ApplyBest();
+    private void StrategyItem_Click(object sender, RoutedEventArgs e) => model.SelectStrategy((string)((Button)sender).Tag);
+
     private void TestRow_Click(object sender, RoutedEventArgs e) => model.ApplyTestRow((string)((Button)sender).Tag);
     private void Lists_Click(object sender, RoutedEventArgs e) => model.OpenLists();
     private void ListRow_Click(object sender, RoutedEventArgs e) => model.OpenList((string)((Button)sender).Tag);

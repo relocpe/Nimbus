@@ -50,7 +50,7 @@
                         <Border DockPanel.Dock="Bottom" Height="48" Margin="8,0,8,8" Padding="12,0" CornerRadius="12" Background="{DynamicResource CardBrush}">
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Style="{StaticResource HeadIcon}" Click="ToggleService_Click" IsEnabled="{Binding NotBusy}" ToolTip="{Binding ToggleText}">
-                                    <TextBlock Text="&#xE71A;" FontFamily="{StaticResource IconFont}" FontSize="10" />
+                                    <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource OnInkBrush}" />
                                 </Button>
                                 <local:PixelMark DockPanel.Dock="Left" State="{Binding Phase}" Width="18" Height="18" Margin="0,0,10,0" VerticalAlignment="Center" />
                                 <TextBlock Text="{Binding StatusWord}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -62,10 +62,10 @@
                             <Border Height="14" />
                             <Button Style="{StaticResource SideItem}" local:Side.Glyph="&#xE8FD;" Content="Списки" CommandParameter="lists" Click="Side_Click"
                                     Tag="{Binding SidebarKey, Converter={StaticResource Eq}, ConverterParameter=lists}" />
-                            <Button Style="{StaticResource SideItem}" local:Side.Glyph="&#xE7FC;" Content="Игры" CommandParameter="games" Click="Side_Click"
-                                    Tag="{Binding SidebarKey, Converter={StaticResource Eq}, ConverterParameter=games}" />
                             <Button Style="{StaticResource SideItem}" local:Side.Glyph="&#xE9F5;" Content="Способы" CommandParameter="methods" Click="Side_Click"
                                     Tag="{Binding SidebarKey, Converter={StaticResource Eq}, ConverterParameter=methods}" />
+                            <Button Style="{StaticResource SideItem}" local:Side.Glyph="&#xE7FC;" Content="Игры" CommandParameter="games" Click="Side_Click"
+                                    Tag="{Binding SidebarKey, Converter={StaticResource Eq}, ConverterParameter=games}" />
                             <Border Height="14" />
                             <Button Style="{StaticResource SideItem}" local:Side.Glyph="&#xE9D9;" Content="Диагностика" CommandParameter="diagnostics" Click="Side_Click"
                                     Tag="{Binding SidebarKey, Converter={StaticResource Eq}, ConverterParameter=diagnostics}" />
@@ -204,157 +204,75 @@
                                 <TextBlock DockPanel.Dock="Left" Text="Способы" Style="{StaticResource PageTitle}" />
                             </DockPanel>
                         </Border>
-                        <Border Style="{StaticResource Footer}">
-                            <DockPanel LastChildFill="False">
-                                <TextBlock DockPanel.Dock="Left" Text="{Binding FooterVersionLine}" Style="{StaticResource Num}" FontSize="11.5" />
-                                <Button DockPanel.Dock="Right" Style="{StaticResource FooterAction}" Click="Palette_Click">
-                                    <StackPanel Orientation="Horizontal"><TextBlock Text="Действия" Margin="0,0,6,0" VerticalAlignment="Center" /><local:KeyCaps Keys="Ctrl K" /></StackPanel>
-                                </Button>
-                            </DockPanel>
-                        </Border>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource BtnPri}" Height="36" Content="{Binding AutoTitle}" Click="FindAndApply_Click" IsEnabled="{Binding FindEnabled}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-52,32,0" />
                         <ScrollViewer Style="{StaticResource PageScroll}">
-                        <StackPanel x:Name="MoreRows" Margin="0,0,0,6">
-                            <Border Style="{StaticResource InputBox}" Margin="10,8">
+                        <StackPanel x:Name="MoreRows" Margin="32,0,32,16">
+                            <Border Style="{StaticResource InputBox}" Visibility="Collapsed">
+                                <TextBox x:Name="MoreSearch" Text="{Binding MoreQuery, UpdateSourceTrigger=PropertyChanged}" TextChanged="MoreSearch_TextChanged" />
+                            </Border>
+                            <TextBlock Text="Сейчас" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource T2Brush}" Margin="4,0,0,8" />
+                            <Border Style="{StaticResource WCard}" Padding="20,16">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE721;" Foreground="{DynamicResource T3Brush}" Margin="0,0,8,0" />
-                                    <Grid>
-                                        <TextBlock Text="Поиск действий…" Style="{StaticResource Placeholder}" Visibility="{Binding Text, ElementName=MoreSearch, Converter={StaticResource EmptyVis}}" />
-                                        <TextBox x:Name="MoreSearch" Style="{StaticResource Field}" Text="{Binding MoreQuery, UpdateSourceTrigger=PropertyChanged}" TextChanged="MoreSearch_TextChanged" />
-                                    </Grid>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Проверить все" Click="TestStrategies_Click" IsEnabled="{Binding FullTestEnabled}" VerticalAlignment="Center" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding StrategyName}" FontFamily="{StaticResource HeadingFont}" FontWeight="Bold" FontSize="24" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding TestProgress}" FontSize="13" Foreground="{DynamicResource T2Brush}" Margin="0,6,0,0" Visibility="{Binding Testing, Converter={StaticResource Vis}}" />
+                                    </StackPanel>
                                 </DockPanel>
                             </Border>
-
-                            <!-- test results -->
-                            <Border CornerRadius="8" Padding="10" Margin="10,0,10,4" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Visibility="{Binding HasTestPanel, Converter={StaticResource Vis}}">
-                                <StackPanel>
-                                    <DockPanel Margin="0,0,0,8" Visibility="{Binding HasTestProgress, Converter={StaticResource Vis}}">
-                                        <local:ArcSpinner DockPanel.Dock="Left" Margin="0,0,8,0" Visibility="{Binding Testing, Converter={StaticResource Vis}}" />
-                                        <local:RollingText Text="{Binding TestProgress}" Typography.NumeralAlignment="Tabular" TextElement.FontSize="11.5" TextElement.Foreground="{DynamicResource T2Brush}" />
-                                    </DockPanel>
-                                    <Grid Height="2" Margin="0,0,0,8" Visibility="{Binding ShowTestBar, Converter={StaticResource Vis}}">
-                                        <Border CornerRadius="1" Background="{DynamicResource Line2Brush}" />
-                                        <Border x:Name="TestBarFill" CornerRadius="1" Background="{DynamicResource AccentBrush}">
-                                            <Border.RenderTransform>
-                                                <ScaleTransform x:Name="TestBarScale" ScaleX="0" />
-                                            </Border.RenderTransform>
-                                        </Border>
-                                    </Grid>
-                                    <ScrollViewer MaxHeight="140" VerticalScrollBarVisibility="Auto" Visibility="{Binding HasTestRows, Converter={StaticResource Vis}}">
-                                        <ItemsControl ItemsSource="{Binding TestRows}">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <Button Style="{StaticResource Plain}" Click="TestRow_Click" Tag="{Binding Name}" Height="22"
-                                                            IsEnabled="{Binding DataContext.CanApplyRow, RelativeSource={RelativeSource AncestorType=Window}}">
-                                                        <DockPanel>
-                                                            <TextBlock DockPanel.Dock="Right" Text="&#xE735;" FontFamily="{StaticResource IconFont}" FontSize="8" Margin="5,0,0,0" VerticalAlignment="Center"
-                                                                       Foreground="{DynamicResource AccentBrush}" Visibility="{Binding IsBest, Converter={StaticResource Vis}}" />
-                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Score}" Typography.NumeralAlignment="Tabular" FontSize="12" VerticalAlignment="Center">
-                                                                <TextBlock.Style>
-                                                                    <Style TargetType="TextBlock">
-                                                                        <Setter Property="Foreground" Value="{DynamicResource T2Brush}" />
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding IsBest}" Value="True">
-                                                                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-                                                                                <Setter Property="FontWeight" Value="SemiBold" />
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </TextBlock.Style>
-                                                            </TextBlock>
-                                                            <TextBlock Text="{Binding Name}" Typography.NumeralAlignment="Tabular" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
-                                                                <TextBlock.Style>
-                                                                    <Style TargetType="TextBlock">
-                                                                        <Setter Property="Foreground" Value="{DynamicResource T2Brush}" />
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding IsBest}" Value="True">
-                                                                                <Setter Property="Foreground" Value="{DynamicResource T1Brush}" />
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </TextBlock.Style>
-                                                            </TextBlock>
-                                                        </DockPanel>
-                                                    </Button>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </ScrollViewer>
-                                    <TextBlock Text="{Binding TestBest}" FontSize="12" FontWeight="Medium" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="{Binding HasTestBest, Converter={StaticResource Vis}}" />
-                                    <Button Style="{StaticResource BtnPri}" Height="28" HorizontalAlignment="Left" Margin="0,8,0,0" Click="ApplyBest_Click" IsEnabled="{Binding NotBusy}"
-                                            Visibility="{Binding ApplyBestEnabled, Converter={StaticResource Vis}}" Content="{Binding ApplyBestTitle}" />
-                                </StackPanel>
-                            </Border>
-
-                            <DockPanel Style="{StaticResource Section}" Tag="actions"><TextBlock Style="{StaticResource SectionText}" Text="Действия" /></DockPanel>
-                            <Button ToolTip="Ctrl+F" Style="{StaticResource Row}" Tag="sel" Click="FindAndApply_Click" IsEnabled="{Binding FindEnabled}" local:Search.Keywords="найти применить подобрать стратегию">
+                            <Border Style="{StaticResource WCard}" Margin="0,8,0,0" Padding="14,0" Height="48">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE945;" />
-                                    <TextBlock Text="{Binding FindTitle}" VerticalAlignment="Center" />
-                                </DockPanel>
-                            </Button>
-                            <Button ToolTip="Ctrl+T" Style="{StaticResource Row}" Click="TestStrategies_Click" IsEnabled="{Binding FullTestEnabled}" local:Search.Keywords="тест всех стратегий повторить">
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE9D9;" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding StrategyCountText}" Style="{StaticResource NumT3}" Margin="0,0,8,0" />
-                                    <TextBlock Text="{Binding TestTitle}" VerticalAlignment="Center" />
-                                </DockPanel>
-                            </Button>
-                            <Border Style="{StaticResource InputBox}" Margin="10,4" Visibility="{Binding Testing, Converter={StaticResource NotVis}}" local:Search.Keywords="тест домен проверки">
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE774;" Foreground="{DynamicResource T3Brush}" Margin="0,0,8,0" />
-                                    <Grid>
-                                        <TextBlock Text="Доп. домен для проверки" Style="{StaticResource Placeholder}" Visibility="{Binding Text, ElementName=ExtraHostBox, Converter={StaticResource EmptyVis}}" />
-                                        <TextBox x:Name="ExtraHostBox" Style="{StaticResource Field}" Typography.NumeralAlignment="Tabular" FontSize="12.5" Text="{Binding ExtraHost, UpdateSourceTrigger=PropertyChanged}" />
-                                    </Grid>
+                                    <Border DockPanel.Dock="Right" Style="{StaticResource InputBox}" Width="200" Height="32" VerticalAlignment="Center">
+                                        <Grid>
+                                            <TextBlock Text="example.com" Style="{StaticResource Placeholder}" Visibility="{Binding Text, ElementName=ExtraHostBox, Converter={StaticResource EmptyVis}}" />
+                                            <TextBox x:Name="ExtraHostBox" Style="{StaticResource Field}" FontSize="12.5" Text="{Binding ExtraHost, UpdateSourceTrigger=PropertyChanged}" />
+                                        </Grid>
+                                    </Border>
+                                    <TextBlock Text="Ещё сайт для проверки" FontSize="14" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Border>
-                            <Button ToolTip="Ctrl+U" Style="{StaticResource Row}" Click="UpdateLists_Click" IsEnabled="{Binding CanUpdateLists}" local:Search.Keywords="обновить списки">
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE895;" />
-                                    <local:ArcSpinner DockPanel.Dock="Right" Margin="0,0,8,0" Visibility="{Binding UpdatingLists, Converter={StaticResource Vis}}" />
-                                    <TextBlock Text="{Binding UpdateListsTitle}" VerticalAlignment="Center" />
-                                </DockPanel>
-                            </Button>
-                            <Button ToolTip="Перезапустить движок (Ctrl+R)" Style="{StaticResource Row}" Click="Restart_Click" IsEnabled="{Binding CanRestart}" Visibility="{Binding ShowRestart, Converter={StaticResource Vis}}" local:Search.Keywords="перезапустить движок restart">
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE7E8;" />
-                                    <TextBlock Text="Перезапустить движок" VerticalAlignment="Center" />
-                                </DockPanel>
-                            </Button>
-
-                            <DockPanel Style="{StaticResource Section}" Tag="sections"><TextBlock Style="{StaticResource SectionText}" Text="Разделы" /></DockPanel>
-                            <Button ToolTip="Списки (Ctrl+L)" Style="{StaticResource Row}" Click="Lists_Click" local:Search.Keywords="списки домены">
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xEA37;" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding ListsCountText}" Style="{StaticResource NumT3}" Margin="0,0,8,0" />
-                                    <TextBlock Text="Списки" VerticalAlignment="Center" />
-                                </DockPanel>
-                            </Button>
-                            <Button ToolTip="Диагностика (Ctrl+D)" Style="{StaticResource Row}" Click="Diagnostics_Click" local:Search.Keywords="диагностика проверка">
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE9D2;" />
-                                    <Ellipse DockPanel.Dock="Right" Width="6" Height="6" Fill="{DynamicResource ErrBrush}" Margin="0,0,8,0" Visibility="{Binding DiagnosticsHaveFail, Converter={StaticResource Vis}}" />
-                                    <Ellipse DockPanel.Dock="Right" Width="6" Height="6" Fill="{DynamicResource WarnBrush}" Margin="0,0,8,0" Visibility="{Binding DiagnosticsHaveWarn, Converter={StaticResource Vis}}" />
-                                    <TextBlock Text="Диагностика" VerticalAlignment="Center" />
-                                </DockPanel>
-                            </Button>
-                            <Button ToolTip="Логи (Ctrl+J)" Style="{StaticResource Row}" Click="Logs_Click" local:Search.Keywords="логи журнал">
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE756;" />
-                                    <TextBlock Text="Логи" VerticalAlignment="Center" />
-                                </DockPanel>
-                            </Button>
-
-                            <Button ToolTip="Настройки (Ctrl+,)" Style="{StaticResource Row}" Click="Settings_Click" local:Search.Keywords="настройки пресет автозапуск vpn">
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE713;" />
-                                    <TextBlock Text="Настройки" VerticalAlignment="Center" />
-                                </DockPanel>
-                            </Button>
+                            <DockPanel Margin="4,24,4,8" Visibility="{Binding HasTestPanel, Converter={StaticResource Vis}}">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource BtnPri}" Height="28" Click="ApplyBest_Click" IsEnabled="{Binding NotBusy}" Visibility="{Binding ApplyBestEnabled, Converter={StaticResource Vis}}" Content="{Binding ApplyBestTitle}" />
+                                <TextBlock Text="Результаты проверки" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <Border Style="{StaticResource WCard}" Visibility="{Binding HasTestPanel, Converter={StaticResource Vis}}">
+                                <ItemsControl ItemsSource="{Binding TestRows}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Style="{StaticResource Row}" Click="TestRow_Click" Tag="{Binding Name}" Height="44" Padding="14,0"
+                                                    IsEnabled="{Binding DataContext.CanApplyRow, RelativeSource={RelativeSource AncestorType=Window}}">
+                                                <DockPanel>
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Score}" FontSize="13" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                                                    <TextBlock Text="{Binding Name}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                </DockPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Border>
+                            <DockPanel Margin="4,24,4,8">
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding StrategyCountText}" FontSize="12" Foreground="{DynamicResource T2Brush}" />
+                                <TextBlock Text="Все способы" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource T2Brush}" />
+                            </DockPanel>
+                            <Border Style="{StaticResource WCard}">
+                                <ItemsControl ItemsSource="{Binding Strategies}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Style="{StaticResource Row}" Height="44" Padding="14,0" Click="StrategyItem_Click" Tag="{Binding Id}">
+                                                <DockPanel>
+                                                    <TextBlock Text="{Binding Name}" FontSize="14" VerticalAlignment="Center" />
+                                                </DockPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Border>
                         </StackPanel>
                         </ScrollViewer>
                     </DockPanel>
 
+
+                    <Grid x:Name="TestBarFill" Visibility="Collapsed"><Grid.RenderTransform><ScaleTransform x:Name="TestBarScale" /></Grid.RenderTransform></Grid>
                     <!-- ===== Настройки: r12 A «Сигнал», Windows 11 (r12/png/A-win-dark-settings-on.png) ===== -->
                     <DockPanel x:Name="SettingsPage" Visibility="{Binding IsSettings, Converter={StaticResource Vis}}">
                         <DockPanel DockPanel.Dock="Top" Height="64" Margin="24,0,48,0" LastChildFill="False">
@@ -381,7 +299,6 @@
                                     <Button x:Name="PresetRow" DockPanel.Dock="Right" Style="{StaticResource Combo}" MinWidth="128" Click="PresetRow_Click" IsEnabled="{Binding NotBusy}" Content="{Binding IpsetTitle}" />
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="Адреса обхода" FontSize="14" />
-                                        <TextBlock Text="Что пускать через обход" FontSize="12" Style="{StaticResource T2}" />
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
@@ -391,10 +308,9 @@
                             <Border Style="{StaticResource SetCard}">
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding AutoPauseVpn}" Click="ToggleAutoPause_Click" IsEnabled="{Binding NotBusy}" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding AutoPauseLabel}" FontSize="13" Margin="0,0,12,0" VerticalAlignment="Center" />
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="Автопауза при VPN" FontSize="14" />
-                                        <TextBlock Text="{Binding VpnLabel}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding VpnWarning}">
+                                        <TextBlock Text="{Binding VpnLabel}" FontSize="12" Visibility="{Binding HasVpnWarning, Converter={StaticResource Vis}}" TextTrimming="CharacterEllipsis" ToolTip="{Binding VpnWarning}">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock" BasedOn="{StaticResource T2}">
                                                     <Style.Triggers>
@@ -424,7 +340,6 @@
                             <Border Style="{StaticResource SetCard}">
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding LoginEnabled}" Click="ToggleLogin_Click" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding LoginLabel}" FontSize="13" Margin="0,0,12,0" VerticalAlignment="Center" />
                                     <TextBlock Text="Запускать при входе" FontSize="14" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Border>
@@ -674,7 +589,6 @@
                                 </Button>
                                 <TextBlock DockPanel.Dock="Left" Text="{Binding EditorHeader}" Style="{StaticResource PageTitle}" FontSize="22" MaxWidth="420" />
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding EditorDirty, Converter={StaticResource Vis}}">
-                                    <Ellipse Width="6" Height="6" Fill="{DynamicResource AccentBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
                                     <TextBlock Text="изменён" FontSize="12" Style="{StaticResource T2}" />
                                 </StackPanel>
                             </DockPanel>
@@ -741,13 +655,10 @@
                         <ScrollViewer Style="{StaticResource PageScroll}">
                         <StackPanel x:Name="DiagnosticsRows" Margin="0,0,0,8">
                             <DockPanel Margin="16,12,16,10" LastChildFill="False" TextElement.FontSize="12">
-                                <Ellipse DockPanel.Dock="Left" Width="6" Height="6" Fill="{DynamicResource AccentBrush}" Margin="0,0,6,0" />
                                 <local:RollingText DockPanel.Dock="Left" Text="{Binding OkCountText}" Typography.NumeralAlignment="Tabular" />
                                 <TextBlock DockPanel.Dock="Left" Text="в норме" Style="{StaticResource T2}" Margin="6,0,16,0" />
-                                <Ellipse DockPanel.Dock="Left" Width="6" Height="6" Fill="{DynamicResource WarnBrush}" Margin="0,0,6,0" />
                                 <local:RollingText DockPanel.Dock="Left" Text="{Binding WarnCountText}" Typography.NumeralAlignment="Tabular" />
                                 <TextBlock DockPanel.Dock="Left" Text="внимание" Style="{StaticResource T2}" Margin="6,0,16,0" />
-                                <Ellipse DockPanel.Dock="Left" Width="6" Height="6" Fill="{DynamicResource ErrBrush}" Margin="0,0,6,0" />
                                 <local:RollingText DockPanel.Dock="Left" Text="{Binding FailCountText}" Typography.NumeralAlignment="Tabular" />
                                 <TextBlock DockPanel.Dock="Left" Text="ошибка" Style="{StaticResource T2}" Margin="6,0,0,0" />
                                 <local:ArcSpinner DockPanel.Dock="Right" Visibility="{Binding DiagnosticsRunning, Converter={StaticResource Vis}}" />

@@ -280,9 +280,9 @@ internal sealed class HudModel : INotifyPropertyChanged
     };
     /// <summary>Under the switch: uptime, not the state again (the hero already says it).</summary>
     /// <summary>Uptime while running; empty (the line collapses) when off or starting: the hero already says so.</summary>
-    public string ToggleDetail => running
-        ? engineStarted is { } start ? EngineClock.Uptime(DateTime.Now - start) : ""
-        : "";
+    public string ToggleDetail => Phase == MarkState.Problem
+        ? FailingSince is { } since ? "с " + since.ToString("HH:mm") : ""
+        : running && engineStarted is { } start ? EngineClock.UptimeShort(DateTime.Now - start) : "";
     public string StrategyHint => strategyAutomatic ? "Подобрана автоматически" : "Текущая стратегия";
     public string AutoTitle => testing && testIsSmart ? "Стоп" : "Подобрать";
     public double DiscordMeter => Meter(discord, discordMs);
