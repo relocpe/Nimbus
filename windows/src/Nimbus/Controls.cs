@@ -41,6 +41,9 @@ internal sealed class DampedSpringEase : EasingFunctionBase
     public double Damping { get; set; } = 18.72;
     public double Settle { get; set; } = 0.75;
 
+    // the curve below is already the whole spring; EaseOut (the default) would flip it
+    public DampedSpringEase() => EasingMode = EasingMode.EaseIn;
+
     protected override double EaseInCore(double t)
     {
         var w = Math.Sqrt(Stiffness);
