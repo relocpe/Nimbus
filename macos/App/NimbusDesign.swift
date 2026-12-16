@@ -56,7 +56,7 @@ enum NB {
     static let toggleOffFill = c(InkTokens.toggleOffFill)
     static let toggleOffLine = c(InkTokens.toggleOffLine)
 
-    static let popoverWidth: CGFloat = 360
+    static let popoverWidth: CGFloat = 320
     /// The popover hugs its content up to this height, then scrolls inside.
     static let maxPanelHeight: CGFloat = 560
     static let sidebarWidth: CGFloat = 196
