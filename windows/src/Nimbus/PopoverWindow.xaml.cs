@@ -25,6 +25,17 @@ internal partial class PopoverWindow : Window
         Deactivated += (_, _) => HidePopover();
         SizeChanged += (_, _) => { if (IsVisible) Reposition(); };
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { HidePopover(); e.Handled = true; } };
+        model.PropertyChanged += (_, _) => UpdateHero();
+        UpdateHero();
+    }
+
+    /// <summary>Fault: the hero button is «Подобрать». Otherwise the toggle.</summary>
+    private void UpdateHero()
+    {
+        var problem = model.IsProblem;
+        HeroPick.Visibility = problem ? Visibility.Visible : Visibility.Collapsed;
+        HeroToggle.Visibility = problem ? Visibility.Collapsed : Visibility.Visible;
+        HeroMark.Reload();
     }
 
     public bool RecentlyHidden => (DateTime.UtcNow - hiddenAt).TotalMilliseconds < 350;
@@ -84,4 +95,39 @@ internal partial class PopoverWindow : Window
     private void Pick_Click(object sender, RoutedEventArgs e) => model.FindAndApply();
     private void Report_Click(object sender, RoutedEventArgs e) => model.ReportProblem();
     private void Quit_Click(object sender, RoutedEventArgs e) => model.Quit();
+
+    private void Strategy_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new System.Windows.Controls.ContextMenu();
+        foreach (var strategy in model.Strategies)
+        {
+            var item = new System.Windows.Controls.MenuItem { Header = strategy.Name, IsChecked = strategy.Id == model.SelectedStrategyId };
+            var id = strategy.Id;
+            item.Click += (_, _) => model.SelectStrategy(id);
+            menu.Items.Add(item);
+        }
+        menu.PlacementTarget = (UIElement)sender;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
+    /// <summary>The «…» menu: Settings, report, restart, quit.</summary>
+    private void More_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new System.Windows.Controls.ContextMenu();
+        void Add(string title, Action run)
+        {
+            var item = new System.Windows.Controls.MenuItem { Header = title };
+            item.Click += (_, _) => run();
+            menu.Items.Add(item);
+        }
+        Add("Настройки", () => model.OpenWindow(HudPage.Settings));
+        Add("Сообщить о проблеме", () => model.ReportProblem());
+        if (model.Running) Add("Перезапустить", () => model.RestartService());
+        menu.Items.Add(new System.Windows.Controls.Separator());
+        Add("Выйти", () => model.Quit());
+        menu.PlacementTarget = (UIElement)sender;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
+        menu.IsOpen = true;
+    }
 }

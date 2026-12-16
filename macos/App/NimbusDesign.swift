@@ -56,7 +56,7 @@ enum NB {
     static let toggleOffFill = c(InkTokens.toggleOffFill)
     static let toggleOffLine = c(InkTokens.toggleOffLine)
 
-    static let popoverWidth: CGFloat = 360
+    static let popoverWidth: CGFloat = 320
     /// The popover hugs its content up to this height, then scrolls inside.
     static let maxPanelHeight: CGFloat = 560
     static let sidebarWidth: CGFloat = 196
@@ -821,6 +821,7 @@ struct StatusWord: View {
                 .font(NB.rounded(size))
                 .foregroundStyle(color)
                 .lineLimit(1)
+                .fixedSize()
                 .id(state)
                 .transition(.blurTitle)
         }
@@ -908,6 +909,7 @@ struct SinceText: View {
 struct UptimeText: View {
     let started: Date?
     var color: Color = NB.t2
+    var size: CGFloat = 13
     @Environment(\.panelActive) private var panelActive
 
     var body: some View {
@@ -922,7 +924,7 @@ struct UptimeText: View {
 
     private func text(now: Date) -> some View {
         Text(started.map { EngineClock.words(now.timeIntervalSince($0)) } ?? " ")
-            .font(NB.secondary)
+            .font(.system(size: size))
             .foregroundStyle(color)
             .monospacedDigit()
             .lineLimit(1)

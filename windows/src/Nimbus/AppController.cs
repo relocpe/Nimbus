@@ -75,6 +75,7 @@ internal sealed class AppController
             RunEngineOperation(() => Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter, youtubeWsMode: SelectedYoutubeWs));
         }
         if (showOnLaunch) hud.ShowHud();
+        ShowWizardIfFirstRun();
     }
 
     public void ShowFromSecondInstance()
@@ -102,7 +103,6 @@ internal sealed class AppController
         model.OpenLists = () => { model.Lists = ListRows(); model.UserEntries = LoadUserEntries(); model.Page = HudPage.Lists; };
         model.OpenList = OpenList;
         model.SaveList = SaveList;
-        model.OpenLogs = () => { LoadLogs(); model.Page = HudPage.Logs; };
         model.CopyLogs = () =>
         {
             var visible = model.VisibleLogRows;
@@ -118,6 +118,7 @@ internal sealed class AppController
         model.FindAndApply = FindAndApply;
         model.UpdateLists = UpdateLists;
         model.OpenDiagnostics = OpenDiagnostics;
+        model.OpenLogs = () => { LoadLogs(); model.Page = HudPage.Diagnostics; };
         model.CopyDiagnostics = CopyDiagnostics;
         model.ToggleAutoPause = ToggleAutoPause;
         model.LeaveAlone = State.Read(Paths.LeaveAlone);
@@ -128,6 +129,11 @@ internal sealed class AppController
         model.ToggleGameBypass = ToggleGameBypass;
         model.ReportProblem = () => OpenShell(Updater.RepoUrl + "/issues/new");
         model.OpenWindow = OpenWindow;
+        model.CheckDns = CheckDns;
+        model.OpenDnsSettings = () => OpenShell("ms-settings:network");
+        model.ToggleReportFaults = ToggleReportFaults;
+        model.OpenWizard = () => ShowWizard();
+        model.ReportFaults = State.Read(Paths.ReportFaults) == "1";
     }
 
     private string SelectedStrategy
@@ -226,10 +232,71 @@ internal sealed class AppController
     }
 
     private bool engineWasRunning;
+    private bool dnsRunning;
+    private WizardWindow? wizard;
+    private readonly bool hadData = File.Exists(Paths.SelectedStrategy);
+
+    /// <summary>First launch only. Earlier installs already have a selected strategy and skip it.</summary>
+    private void ShowWizardIfFirstRun()
+    {
+        if (State.Read(Paths.WizardDone) == "1") return;
+        if (hadData)
+        {
+            State.Write(Paths.WizardDone, "1");
+            return;
+        }
+        ShowWizard();
+    }
+
+    private void ShowWizard()
+    {
+        if (wizard != null) { wizard.Activate(); return; }
+        wizard = new WizardWindow(model, () =>
+        {
+            if (busy || testing) return;
+            model.TestIsSmart = true;
+            startingSmartTest = true;
+            TestStrategies(showWindow: false);
+        }, () =>
+        {
+            if (wizard?.Finished == true) State.Write(Paths.WizardDone, "1");
+            wizard = null;
+        });
+        wizard.Show();
+    }
+    private bool wasProblem;
+
+    private async void CheckDns()
+    {
+        if (dnsRunning) return;
+        dnsRunning = true;
+        model.Dns = DnsVerdict.Checking;
+        DnsVerdict verdict;
+        try { verdict = await DnsProbe.RunAsync(); }
+        catch (Exception ex) { Log.Write("dns check: " + ex.Message); verdict = DnsVerdict.Unknown; }
+        dnsRunning = false;
+        model.Dns = verdict;
+    }
+
+    private void ToggleReportFaults()
+    {
+        var next = State.Read(Paths.ReportFaults) != "1";
+        State.Write(Paths.ReportFaults, next ? "1" : "0");
+        model.ReportFaults = next;
+    }
+
+    /// <summary>A new fault brings the offer back if the user closed it last time.</summary>
+    private void TrackFault()
+    {
+        var problem = model.Phase == MarkState.Problem;
+        if (problem && !wasProblem) model.FaultOfferDismissed = false;
+        wasProblem = problem;
+    }
 
 
     private void UpdateTray()
     {
+        TrackFault();
         tray.Update(model.Phase, model.HeroTitle.ToLowerInvariant());
     }
 
@@ -542,7 +609,11 @@ internal sealed class AppController
         TestStrategies();
     }
 
-    private async void TestStrategies()
+    private void TestStrategies() => _ = TestStrategiesAsync(true);
+
+    private void TestStrategies(bool showWindow) => _ = TestStrategiesAsync(showWindow);
+
+    private async Task TestStrategiesAsync(bool showWindow)
     {
         if (busy) return;
         if (testing)
@@ -560,9 +631,13 @@ internal sealed class AppController
         model.TestRows = Array.Empty<TestRow>();
         model.TestBest = "";
         model.TestProgress = "Подготовка";
-        model.Page = HudPage.More;
-        Refresh();
-        if (!hud.IsVisible) hud.ShowHud();
+        if (showWindow)
+        {
+            model.Page = HudPage.More;
+            Refresh();
+            if (!hud.IsVisible) hud.ShowHud();
+        }
+        else Refresh();
 
         testCancel = new CancellationTokenSource();
         var tester = new StrategyTester();
@@ -601,10 +676,13 @@ internal sealed class AppController
             SelectStrategy(autoId, automatic: true);
             if (autoName != null) ShowNotice("Стратегия: " + autoName);
         }
-        model.Page = HudPage.More;
+        if (showWindow)
+        {
+            model.Page = HudPage.More;
+            if (!hud.IsVisible) hud.ShowHud();
+        }
         lastProbe = DateTime.MinValue;
         Refresh();
-        if (!hud.IsVisible) hud.ShowHud();
     }
 
     private IReadOnlyList<ListRow> ListRows()
@@ -900,7 +978,9 @@ internal sealed class AppController
     private async void OpenDiagnostics()
     {
         model.Page = HudPage.Diagnostics;
+        LoadLogs();
         if (model.DiagnosticsRunning) return;
+        model.Dns = DnsVerdict.Checking;
         model.Diagnostics = Array.Empty<DiagnosticViewRow>();
         model.DiagnosticsElapsed = 0;
         model.DiagnosticsRunning = true;
@@ -916,8 +996,19 @@ internal sealed class AppController
         }
         model.DiagnosticsElapsed = watch.Elapsed.TotalSeconds;
         model.DiagnosticsRunning = false;
-        model.Diagnostics = rows.Select((r, i) => new DiagnosticViewRow(r.LevelText, r.Name, r.Detail, i > 0)).ToList();
-        model.DiagnosticText = SystemDiagnostics.Format(rows);
+        // the DNS row comes from the substitution check, which already ran when the page opened
+        if (model.Dns == DnsVerdict.Checking)
+        {
+            try { model.Dns = await DnsProbe.RunAsync(); } catch { model.Dns = DnsVerdict.Unknown; }
+        }
+        var all = rows.ToList();
+        if (model.DnsChecked && model.Dns != DnsVerdict.Checking)
+        {
+            var level = DnsSubstitution.Level(model.Dns) == "WARN" ? DiagnosticLevel.Warn : DiagnosticLevel.Pass;
+            all.Add(new DiagnosticRow("DNS", level, DnsSubstitution.Text(model.Dns)));
+        }
+        model.Diagnostics = all.Select((r, i) => new DiagnosticViewRow(r.LevelText, r.Name, r.Detail, i > 0)).ToList();
+        model.DiagnosticText = SystemDiagnostics.Format(all);
     }
 
     private void CopyDiagnostics()

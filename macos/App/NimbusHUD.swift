@@ -11,13 +11,13 @@ enum ServiceHealth {
 }
 
 enum HUDPage: String {
-    case main, more, settings, logs, lists, editor, diagnostics
+    case main, more, settings, logs, lists, editor, diagnostics, games
 
     var depth: Int {
         switch self {
         case .main: return 0
         case .more, .settings: return 1
-        case .logs, .lists, .diagnostics: return 2
+        case .logs, .lists, .diagnostics, .games: return 2
         case .editor: return 3
         }
     }
@@ -177,6 +177,16 @@ final class HUDModel: ObservableObject {
     var openWindow: (HUDPage) -> Void = { _ in }
     var openIssue: () -> Void = {}
     var closeWindow: () -> Void = {}
+    var checkDns: () -> Void = {}
+    var openDnsSettings: () -> Void = {}
+    var toggleReportFaults: () -> Void = {}
+    var dismissFaultOffer: () -> Void = {}
+
+    @Published var dns: DnsVerdict = .none
+    /// «Сообщать о сбое»: on a fault the window offers «Сообщить о проблеме». Nothing is sent by itself.
+    @Published var reportFaults = false
+    @Published var faultOfferDismissed = false
+    var showFaultOffer: Bool { reportFaults && phase == .problem && !faultOfferDismissed }
 
     var hasTestPanel: Bool { testing || !testRows.isEmpty || !testBest.isEmpty }
     var hasVpnWarning: Bool { !vpnWarning.isEmpty }
@@ -305,7 +315,7 @@ final class HUDModel: ObservableObject {
         switch page {
         case .editor: page = .lists
         case .logs: page = .diagnostics
-        case .lists, .diagnostics, .settings: page = .main
+        case .lists, .diagnostics, .settings, .games: page = .main
         case .more: page = .main
         case .main: break
         }
@@ -694,15 +704,9 @@ struct PopoverView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 20) {
                 StatusBlock(model: model, large: false)
                     .cascadeIn(0)
-                if model.phase == .problem {
-                    WhatToDoCard(model: model, fill: NB.popCard)
-                        .cascadeIn(1)
-                        .transition(.opacity.combined(with: .offset(y: 8)))
-                }
                 if !model.notice.isEmpty {
                     NoticeBanner(model: model)
                         .transition(.toast)
@@ -727,6 +731,7 @@ struct PopoverView: View {
                 .cascadeIn(3)
             }
             .padding(.horizontal, 12)
+            .padding(.top, 12)
             .padding(.bottom, 12)
             .animation(Motion.cascade, value: model.phase)
             .animation(Motion.cascade, value: model.notice)
@@ -735,11 +740,14 @@ struct PopoverView: View {
         }
     }
 
-    private var header: some View {
+    private var footer: some View {
         HStack(spacing: 8) {
-            MarkImage(state: model.phase, size: 18)
-            Text("Nimbus").font(NB.rounded(15))
-            Spacer()
+            Button { model.openWindow(.main) } label: {
+                Text("Открыть Nimbus").font(NB.rowTitle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
             Menu {
                 Button(model.running ? "Перезапустить" : "Включить") {
                     model.running ? model.restartService() : model.performToggle()
@@ -764,75 +772,34 @@ struct PopoverView: View {
             .fixedSize()
             .accessibilityLabel("Ещё")
         }
-        .padding(.horizontal, 14)
-        .frame(height: 48)
-    }
-
-    private var footer: some View {
-        Button { model.openWindow(.main) } label: {
-            HStack {
-                Text("Открыть Nimbus").font(NB.rowTitle)
-                Spacer()
-                KeyHint(text: "⌘O")
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        .padding(.leading, 14)
+        .padding(.trailing, 10)
+        .frame(height: 44)
     }
 }
 
 // MARK: - Shared blocks (popover and window)
 
-/// The status block. Off: an outline; on: ink spreads from the button; checking: ink with a glint;
-/// fault: hatching in a 2 pt frame.
+/// v2 hero without the inverted card: the pixel N, the status word, uptime under it, the action on the right.
 struct StatusBlock: View {
     @ObservedObject var model: HUDModel
     let large: Bool
 
     private var phase: MarkState { model.phase }
-    private var inked: Bool { phase == .on || phase == .checking }
-    private var fg: Color { inked ? NB.onInk : NB.t1 }
-    private var radius: CGFloat { large ? 18 : 14 }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                StatusWord(state: phase, size: large ? 44 : 32, color: fg)
+            MarkImage(state: phase, size: large ? 44 : 36)
+            VStack(alignment: .leading, spacing: 2) {
+                StatusWord(state: phase, size: large ? 32 : 26)
                 detail
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 8)
             actionButton
         }
-        .padding(large ? 22 : 16)
+        .padding(.leading, large ? 0 : 4)
+        .padding(.top, large ? 0 : 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            ZStack {
-                if phase == .problem {
-                    Hatch().stroke(NB.sep, lineWidth: 1)
-                }
-                GeometryReader { geo in
-                    let d = 2.2 * hypot(geo.size.width, geo.size.height)
-                    Circle()
-                        .fill(NB.ink)
-                        .frame(width: d, height: d)
-                        .scaleEffect(inked ? 1 : 0.001)
-                        .position(x: geo.size.width - 48, y: 32)
-                        .animation(Motion.easeOut(0.5), value: inked)
-                }
-                if phase == .checking {
-                    Glint()
-                }
-            }
-            .clipShape(shape)
-        }
-        .overlay(
-            shape.strokeBorder(phase == .problem ? NB.t1 : phase == .off ? NB.line.opacity(0.6) : Color.clear,
-                               lineWidth: phase == .problem ? 2 : 1.5)
-        )
-        .contentShape(shape)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(StatusWord.word(phase))
     }
@@ -840,19 +807,31 @@ struct StatusBlock: View {
     @ViewBuilder private var detail: some View {
         switch phase {
         case .on:
-            UptimeText(started: model.engineStarted, color: NB.onInk2)
+            UptimeText(started: model.engineStarted, color: NB.t2, size: large ? 15 : 13)
         case .checking:
             Text(model.testing && !model.testProgress.isEmpty ? model.testProgress : " ")
-                .font(NB.secondary).foregroundStyle(NB.onInk2).monospacedDigit().lineLimit(1)
-        case .problem, .off:
-            Text(" ").font(NB.secondary)
+                .font(.system(size: large ? 15 : 13)).foregroundStyle(NB.t2).monospacedDigit().lineLimit(1)
+        case .problem:
+            Text(model.problemSince.map { "с " + Self.clock.string(from: $0) } ?? " ")
+                .font(.system(size: large ? 15 : 13)).foregroundStyle(NB.t2).monospacedDigit()
+        case .off:
+            Text(" ").font(.system(size: 13))
         }
     }
 
+    private static let clock: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ru_RU")
+        f.dateFormat = "HH:mm"
+        return f
+    }()
+
     @ViewBuilder private var actionButton: some View {
-        let height: CGFloat = large ? 40 : 32
-        if model.switchOn {
-            OutlineButton(title: "Выключить", onInk: inked, height: height, enabled: !model.busy) { model.performToggle() }
+        let height: CGFloat = large ? 36 : 32
+        if phase == .problem {
+            InkButton(title: model.autoTitle, height: height, enabled: model.findEnabled) { model.findAndApply() }
+        } else if model.switchOn {
+            PillButton(title: "Выключить", height: height, enabled: !model.busy) { model.performToggle() }
         } else {
             InkButton(title: "Включить", height: height, enabled: !model.busy) { model.performToggle() }
         }
@@ -946,7 +925,6 @@ struct ServiceTile: View {
             ZStack {
                 shape.fill(fill)
                 if health == .bad {
-                    Hatch().stroke(NB.sep, lineWidth: 1).clipShape(shape)
                     shape.strokeBorder(NB.t1, lineWidth: 1.5)
                 }
             }

@@ -141,6 +141,13 @@ public static class EngineClock
     }
 
     /// <summary>Uptime under the switch: "Работает меньше минуты" / "Работает 14 мин" / "Работает 2 ч 14 мин" / "Работает 3 д 5 ч".</summary>
+    /// <summary>Uptime without the leading «Работает»: the status word already says it.</summary>
+    public static string UptimeShort(TimeSpan elapsed)
+    {
+        var text = Uptime(elapsed);
+        return text.StartsWith("Работает ") ? text["Работает ".Length..] : text;
+    }
+
     public static string Uptime(TimeSpan elapsed)
     {
         var m = Math.Max(0, (long)elapsed.TotalMinutes);

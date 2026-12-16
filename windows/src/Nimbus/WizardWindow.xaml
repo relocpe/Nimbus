@@ -1,0 +1,110 @@
+<Window x:Class="Nimbus.WizardWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Nimbus"
+        Title="Nimbus" Width="720" Height="500"
+        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
+        Background="{DynamicResource PanelBaseBrush}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
+        Foreground="{DynamicResource T1Brush}">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Styles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="WizStep" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="{StaticResource HeadingFont}" />
+                <Setter Property="FontWeight" Value="Bold" />
+                <Setter Property="FontSize" Value="150" />
+                <Setter Property="Foreground" Value="{DynamicResource T1Brush}" />
+            </Style>
+            <Style x:Key="WizTitle" TargetType="TextBlock" BasedOn="{StaticResource PageTitle}">
+                <Setter Property="FontSize" Value="40" />
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+    <DockPanel Margin="32,24,32,24">
+        <StackPanel DockPanel.Dock="Left" Width="150">
+            <TextBlock x:Name="StepNumber" Text="1" Style="{StaticResource WizStep}" />
+            <StackPanel Orientation="Horizontal" Margin="6,8,0,0">
+                <Border x:Name="Dot1" Height="6" Width="34" CornerRadius="3" Background="{DynamicResource InkBrush}" Margin="0,0,6,0" />
+                <Border x:Name="Dot2" Height="6" Width="6" CornerRadius="3" Background="{DynamicResource LineBrush}" Margin="0,0,6,0" />
+                <Border x:Name="Dot3" Height="6" Width="6" CornerRadius="3" Background="{DynamicResource LineBrush}" />
+            </StackPanel>
+        </StackPanel>
+        <DockPanel Margin="24,0,0,0">
+            <DockPanel DockPanel.Dock="Bottom" Height="56" LastChildFill="False">
+                <Button x:Name="BackButton" DockPanel.Dock="Left" Style="{StaticResource Btn}" Content="Назад" Click="Back_Click" VerticalAlignment="Bottom" />
+                <Button x:Name="NextButton" DockPanel.Dock="Right" Style="{StaticResource BtnPri}" Content="Начать" Click="Next_Click" VerticalAlignment="Bottom" IsDefault="True" />
+            </DockPanel>
+
+            <!-- 1: intro -->
+            <StackPanel x:Name="IntroStep" Margin="0,24,0,0">
+                <TextBlock Text="Это Nimbus" Style="{StaticResource WizTitle}" Margin="0,0,0,20" />
+                <Border Style="{StaticResource WCard}" Padding="16,12" Margin="0,0,0,6"><TextBlock Text="Одна кнопка в трее" FontSize="15" /></Border>
+                <Border Style="{StaticResource WCard}" Padding="16,12" Margin="0,0,0,6"><TextBlock Text="Сам подберёт способ" FontSize="15" /></Border>
+                <Border Style="{StaticResource WCard}" Padding="16,12"><TextBlock Text="Ничего не отправляет" FontSize="15" /></Border>
+            </StackPanel>
+
+            <!-- 2: system check -->
+            <StackPanel x:Name="CheckStep" Margin="0,24,0,0" Visibility="Collapsed">
+                <TextBlock Text="Проверим систему" Style="{StaticResource WizTitle}" Margin="0,0,0,20" />
+                <Border Style="{StaticResource WCard}">
+                    <StackPanel>
+                        <DockPanel Height="48" Margin="16,0">
+                            <TextBlock DockPanel.Dock="Right" Text="Windows спросит разрешение при запуске" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
+                            <TextBlock Text="Права администратора" FontSize="14" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="16,0,0,0" />
+                        <DockPanel Height="48" Margin="16,0">
+                            <TextBlock x:Name="VpnValue" DockPanel.Dock="Right" Text="Проверяем…" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
+                            <TextBlock Text="VPN" FontSize="14" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="16,0,0,0" />
+                        <DockPanel Height="56" Margin="16,0">
+                            <Button x:Name="DnsFix" DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Как сменить DNS" Click="DnsFix_Click" VerticalAlignment="Center" Margin="12,0,0,0" Visibility="Collapsed" />
+                            <TextBlock x:Name="DnsValue" DockPanel.Dock="Right" Text="Проверяем…" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Адреса сайтов" FontSize="14" />
+                                <TextBlock x:Name="DnsNote" Text="DNS" FontSize="12" Foreground="{DynamicResource T2Brush}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- 3: strategy pick -->
+            <StackPanel x:Name="PickStep" Margin="0,24,0,0" Visibility="Collapsed">
+                <TextBlock Text="Подбираем способ" Style="{StaticResource WizTitle}" Margin="0,0,0,20" />
+                <Button x:Name="StartPick" Style="{StaticResource BtnPri}" Content="Подобрать сейчас" Click="StartPick_Click" HorizontalAlignment="Left" Margin="0,0,0,12" />
+                <Border Style="{StaticResource WCard}" Padding="16,12">
+                    <StackPanel>
+                        <DockPanel>
+                            <TextBlock x:Name="PickCount" DockPanel.Dock="Right" Text="" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" />
+                            <StackPanel>
+                                <TextBlock x:Name="PickName" Text="Ещё не запускали" FontSize="18" FontWeight="SemiBold" />
+                                <TextBlock x:Name="PickId" Text="" FontSize="12" Foreground="{DynamicResource T2Brush}" />
+                            </StackPanel>
+                        </DockPanel>
+                        <ProgressBar x:Name="PickBar" Height="6" Minimum="0" Maximum="1" Margin="0,10,0,0" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource WCard}" Margin="0,8,0,0">
+                    <StackPanel>
+                        <DockPanel Height="40" Margin="16,0">
+                            <TextBlock x:Name="DiscordValue" DockPanel.Dock="Right" Text="" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
+                            <TextBlock Text="Discord" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="16,0,0,0" />
+                        <DockPanel Height="40" Margin="16,0">
+                            <TextBlock x:Name="YouTubeValue" DockPanel.Dock="Right" Text="" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
+                            <TextBlock Text="YouTube" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+                <TextBlock Text="Окно можно закрыть" FontSize="12" Foreground="{DynamicResource T2Brush}" Margin="4,8,0,0" />
+            </StackPanel>
+        </DockPanel>
+    </DockPanel>
+</Window>
+

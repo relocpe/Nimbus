@@ -82,7 +82,7 @@ internal static class Screens
             Shoot(dir, $"{theme}-06-logs", strategies, m =>
             {
                 On(m);
-                m.Page = HudPage.Logs;
+                m.Page = HudPage.Diagnostics;
                 m.LogLines = LogParser.Parse(
                     "2026-11-26 17:40:01 started\n2026-11-26 17:40:02 — запуск: general (SIMPLE FAKE), пресет none —\n2026-11-26 17:40:02 windivert initialized. capture is started.\n2026-11-26 17:41:10 warning: retransmission to 203.0.113.80\n2026-11-26 17:42:33 error: connect timeout googlevideo.com",
                     "engine");
@@ -110,10 +110,10 @@ internal static class Screens
                 On(m);
                 m.Page = HudPage.Diagnostics;
                 m.DiagnosticsElapsed = 1.4;
+                m.Dns = Nimbus.Core.DnsVerdict.Ok;
                 m.Diagnostics = new[]
                 {
                     new DiagnosticViewRow("OK", "winws", "работает копия Nimbus", false),
-                    new DiagnosticViewRow("OK", "DNS", "discord.com → 203.0.113.80", true),
                     new DiagnosticViewRow("OK", "VPN", "WireGuard: трафик туннеля Nimbus не трогает", true),
                     new DiagnosticViewRow("FAIL", "TCP timestamps", "выключены", true),
                 };

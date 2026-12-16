@@ -80,12 +80,13 @@ struct SidebarItem: Identifiable, Equatable {
     static let overview = SidebarItem(page: .main, title: "Обзор", symbol: "square.grid.2x2.fill")
     static let lists = SidebarItem(page: .lists, title: "Списки", symbol: "list.bullet")
     static let methods = SidebarItem(page: .more, title: "Способы", symbol: "arrow.triangle.branch")
+    static let games = SidebarItem(page: .games, title: "Игры", symbol: "gamecontroller.fill")
     static let diagnostics = SidebarItem(page: .diagnostics, title: "Диагностика", symbol: "waveform.path.ecg")
     static let settings = SidebarItem(page: .settings, title: "Настройки", symbol: "gearshape.fill")
 
     static let groups: [(title: String?, items: [SidebarItem])] = [
         (nil, [.overview]),
-        ("Обход", [.lists, .methods]),
+        ("Обход", [.lists, .methods, .games]),
         ("Система", [.diagnostics, .settings]),
     ]
 
@@ -94,6 +95,7 @@ struct SidebarItem: Identifiable, Equatable {
         case .main: return .overview
         case .lists, .editor: return .lists
         case .more: return .methods
+        case .games: return .games
         case .diagnostics, .logs: return .diagnostics
         case .settings: return .settings
         }
@@ -222,17 +224,7 @@ struct NimbusWindowView: View {
 
     private var miniStatus: some View {
         HStack(spacing: 10) {
-            ZStack {
-                switch model.phase {
-                case .off: Circle().strokeBorder(NB.line, lineWidth: 1.5)
-                case .on: Circle().fill(NB.ink).padding(2)
-                case .checking: ArcSpinner(size: 12)
-                case .problem:
-                    Circle().fill(NB.ink)
-                    Text("!").font(.system(size: 9, weight: .heavy)).foregroundStyle(NB.onInk)
-                }
-            }
-            .frame(width: 12, height: 12)
+            MarkImage(state: model.phase, size: 18)
             StatusWord(state: model.phase, size: 13)
             Spacer()
             Button { model.performToggle() } label: {
@@ -277,6 +269,15 @@ struct NimbusWindowView: View {
             }
         }
         .animation(Motion.cascade, value: model.notice)
+        .overlay(alignment: .bottomTrailing) {
+            if model.showFaultOffer {
+                FaultOffer(model: model)
+                    .padding(.bottom, 20)
+                    .padding(.trailing, 24)
+                    .transition(.toast)
+            }
+        }
+        .animation(Motion.cascade, value: model.showFaultOffer)
     }
 
     private var header: some View {
@@ -341,6 +342,7 @@ struct NimbusWindowView: View {
         case .more: MethodsPage(model: model)
         case .diagnostics, .logs: DiagnosticsPage(model: model)
         case .settings: SettingsPage(model: model)
+        case .games: GamesPage(model: model)
         }
     }
 }
@@ -369,11 +371,11 @@ struct OverviewPage: View {
         PageBody {
             StatusBlock(model: model, large: true)
                 .cascadeIn(0)
-            if model.phase == .problem {
-                WhatToDoCard(model: model).cascadeIn(1)
-            }
             ServicesBlock(model: model, large: true)
                 .cascadeIn(2)
+            if model.dns == .substituted {
+                DnsRemarkRow(model: model).cascadeIn(2)
+            }
             VStack(alignment: .leading, spacing: 8) {
                 GroupLabel("Обход")
                 Card {
@@ -563,13 +565,13 @@ struct MethodsPage: View {
         }
     }
 
-    /// Ink block with the current method.
+    /// The current method, on a plain card.
     private var current: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Сейчас").font(NB.secondary).foregroundStyle(NB.onInk2)
+            Text("Сейчас").font(.system(size: 13)).foregroundStyle(NB.t2)
             Text(model.strategyName)
                 .font(NB.rounded(24))
-                .foregroundStyle(NB.onInk)
+                .foregroundStyle(NB.t1)
                 .lineLimit(1)
                 .id(model.strategyName)
                 .transition(.blurTitle)
@@ -577,23 +579,23 @@ struct MethodsPage: View {
                 VStack(alignment: .leading, spacing: 6) {
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(NB.onInk.opacity(0.2))
-                            Capsule().fill(NB.onInk).frame(width: max(6, geo.size.width * model.testFraction))
+                            Capsule().fill(NB.line.opacity(0.3))
+                            Capsule().fill(NB.ink).frame(width: max(6, geo.size.width * model.testFraction))
                                 .animation(Motion.easeOut(0.4), value: model.testFraction)
                         }
                     }
                     .frame(height: 4)
                     Text(model.testProgress.isEmpty ? " " : model.testProgress)
-                        .font(NB.secondary).foregroundStyle(NB.onInk2).monospacedDigit()
+                        .font(.system(size: 13)).foregroundStyle(NB.t2).monospacedDigit()
                 }
             }
-            InkButton(title: model.testing && !model.testIsSmart ? model.testTitle : "Проверить все", inverted: true, enabled: model.fullTestEnabled) {
+            PillButton(title: model.testing && !model.testIsSmart ? model.testTitle : "Проверить все", enabled: model.fullTestEnabled) {
                 model.testStrategies()
             }
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(NB.ink))
+        .background(RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous).fill(NB.card))
         .animation(Motion.cascade, value: model.strategyName)
         .animation(Motion.cascade, value: model.testing)
     }
@@ -653,6 +655,7 @@ struct DiagnosticsPage: View {
                             }
                             .frame(maxWidth: .infinity, minHeight: 56)
                         }
+                        DnsDiagnosticRow(model: model)
                         ForEach(Array(model.diagnostics.enumerated()), id: \.element.id) { i, item in
                             if i > 0 { RowDivider(inset: 12) }
                             DiagnosticRow(item: item)
@@ -754,10 +757,6 @@ struct SettingsPage: View {
                         InkSegmented(options: SegmentOption.presets, selection: model.ipsetMode, enabled: !model.busy, select: model.selectIPSet)
                     }
                     RowDivider()
-                    InkRow(symbol: "gamecontroller.fill", title: "Игровой фильтр") {
-                        InkSegmented(options: Self.gameModes, selection: model.gameFilterMode, enabled: !model.busy && !model.testing, select: model.selectGameFilter)
-                    }
-                    RowDivider()
                     InkRow(symbol: "pause.fill", title: "Автопауза при VPN") {
                         NimbusSwitch(isOn: model.autoPauseVpn, action: model.toggleAutoPause)
                     }
@@ -780,6 +779,10 @@ struct SettingsPage: View {
                 Card {
                     InkRow(symbol: "power", title: "Открывать при входе") {
                         NimbusSwitch(isOn: model.loginEnabled, action: model.toggleLogin)
+                    }
+                    RowDivider()
+                    InkRow(symbol: "exclamationmark.bubble", title: "Сообщать о сбое") {
+                        NimbusSwitch(isOn: model.reportFaults, action: model.toggleReportFaults)
                     }
                 }
             }
@@ -818,6 +821,100 @@ struct SettingsPage: View {
                 }
             }
             .cascadeIn(2)
+        }
+    }
+}
+
+// MARK: - DNS
+
+struct DnsRemarkRow: View {
+    @ObservedObject var model: HUDModel
+
+    var body: some View {
+        Card {
+            HStack(spacing: 10) {
+                Text("Есть замечание: DNS подменяется").font(NB.rowTitle)
+                Spacer()
+                PillButton(title: "Как сменить DNS") { model.openDnsSettings() }
+                PillButton(title: "Проверить DNS", enabled: model.dns != .checking) { model.checkDns() }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+        }
+    }
+}
+
+struct DnsDiagnosticRow: View {
+    @ObservedObject var model: HUDModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text("DNS").font(NB.rowTitle)
+                Spacer(minLength: 12)
+                Text(model.dns.text).font(NB.body).foregroundStyle(NB.t2)
+                if model.dns == .substituted {
+                    PillButton(title: "Как сменить DNS", height: 26) { model.openDnsSettings() }
+                }
+                if model.dns == .checking {
+                    ArcSpinner(size: 16)
+                } else {
+                    PillButton(title: "Проверить", height: 26) { model.checkDns() }
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            if !model.diagnostics.isEmpty { RowDivider(inset: 12) }
+        }
+    }
+}
+
+/// «Сообщать о сбое»: shown on a fault, opens the same issue page as «Сообщить о проблеме» when clicked.
+struct FaultOffer: View {
+    @ObservedObject var model: HUDModel
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text("Сбой").font(NB.rowTitle)
+            InkButton(title: "Сообщить о проблеме", height: 28) {
+                model.dismissFaultOffer()
+                model.openIssue()
+            }
+            PillButton(title: "Закрыть", height: 28) { model.dismissFaultOffer() }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous).fill(NB.card))
+        .shadow(color: .black.opacity(0.12), radius: 12, y: 6)
+    }
+}
+
+// MARK: - Игры
+
+struct GamesPage: View {
+    @ObservedObject var model: HUDModel
+
+    private static let gameModes = [
+        SegmentOption(id: "games", title: "Игры"),
+        SegmentOption(id: "wide", title: "Широкий"),
+    ]
+
+    var body: some View {
+        PageBody {
+            VStack(alignment: .leading, spacing: 8) {
+                Card {
+                    InkRow(symbol: "gamecontroller.fill", title: "Обход для игр") {
+                        NimbusSwitch(isOn: model.gameFilterOn, enabled: !model.busy && !model.testing) { model.toggleGameFilter() }
+                    }
+                    if model.gameFilterOn {
+                        RowDivider()
+                        InkRow(symbol: "slider.horizontal.3", title: "Режим") {
+                            InkSegmented(options: Self.gameModes, selection: model.gameFilterMode, enabled: !model.busy && !model.testing, select: model.selectGameFilter)
+                        }
+                    }
+                }
+            }
+            .cascadeIn(0)
         }
     }
 }
