@@ -158,9 +158,9 @@ final class RawWebSocket: @unchecked Sendable {
         if data.count < 126 {
             frame.append(0x80 | UInt8(data.count))
         } else if data.count <= 0xFFFF {
-            frame += [0x80 | 126, UInt8(data.count >> 8), UInt8(data.count & 0xFF)]
+            frame += [UInt8(0x80 | 126), UInt8(data.count >> 8), UInt8(data.count & 0xFF)]
         } else {
-            frame.append(0x80 | 127)
+            frame.append(UInt8(0x80 | 127))
             for shift in stride(from: 56, through: 0, by: -8) { frame.append(UInt8((UInt64(data.count) >> UInt64(shift)) & 0xFF)) }
         }
         let mask = TelegramProxy.secureRandom(4)
