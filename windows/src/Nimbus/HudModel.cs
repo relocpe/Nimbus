@@ -150,7 +150,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
         set
         {
             if (Set(ref page, value))
-                Raise(nameof(IsMain), nameof(IsMore), nameof(IsSettings), nameof(IsLogs), nameof(IsLists), nameof(IsEditor), nameof(IsDiagnostics), nameof(IsGameFilter), nameof(IsPhone), nameof(SidebarKey), nameof(PageTitle), nameof(PageGlyph));
+                Raise(nameof(IsMain), nameof(IsMore), nameof(IsSettings), nameof(IsLogs), nameof(IsLists), nameof(IsEditor), nameof(IsDiagnostics), nameof(IsGameFilter), nameof(IsTelegram), nameof(IsPhone), nameof(SidebarKey), nameof(PageTitle), nameof(PageGlyph));
         }
     }
     public string TestTitle { get => testTitle; set => Set(ref testTitle, value); }
