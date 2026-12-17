@@ -1459,15 +1459,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let started = Date()
         let out = dataRoot.appendingPathComponent("diagnostics.txt")
         try? fileManager.removeItem(at: out)
-        runPrivileged(script: "diagnose.sh", arguments: [out.path, String(getuid()), String(getgid())]) { [weak self] failure in
-            guard let self else { return }
-            let text = (try? String(contentsOf: out, encoding: .utf8)) ?? ""
-            self.hudModel.diagnosticsElapsed = Date().timeIntervalSince(started)
-            self.hudModel.diagnosticsRunning = false
-            self.hudModel.diagnostics = Self.parseDiagnosticRows(text)
-            self.hudModel.diagnosticText = Self.formatDiagnosticReport(self.hudModel.diagnostics)
-            self.loadLogs()
+        diagnosticsRun += 1
+        let run = diagnosticsRun
+        // another privileged job holds the helper: wait for it instead of dropping the check
+        waitForHelper(until: started.addingTimeInterval(60)) { [weak self] free in
+            guard let self, run == self.diagnosticsRun else { return }
+            guard free else {
+                self.finishDiagnostics(run: run, started: started, text: "", problem: "Другая операция не закончилась за минуту. Попробуйте ещё раз.")
+                return
+            }
+            self.runPrivileged(script: "diagnose.sh", arguments: [out.path, String(getuid()), String(getgid())], suppressErrorUI: true) { [weak self] failure in
+                guard let self else { return }
+                let text = (try? String(contentsOf: out, encoding: .utf8)) ?? ""
+                self.finishDiagnostics(run: run, started: started, text: text, problem: failure != nil && text.isEmpty ? "Проверка не выполнена. Попробуйте ещё раз." : nil)
+            }
         }
+        // whatever happens in the helper, the spinner ends
+        DispatchQueue.main.asyncAfter(deadline: .now() + 90) { [weak self] in
+            guard let self, run == self.diagnosticsRun, self.hudModel.diagnosticsRunning else { return }
+            self.finishDiagnostics(run: run, started: started, text: "", problem: "Проверка не ответила за 90 секунд. Попробуйте ещё раз.")
+        }
+    }
+
+    private var diagnosticsRun = 0
+
+    private func waitForHelper(until deadline: Date, done: @escaping (Bool) -> Void) {
+        if !busy { done(true); return }
+        if Date() > deadline { done(false); return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self else { return }
+            self.waitForHelper(until: deadline, done: done)
+        }
+    }
+
+    private func finishDiagnostics(run: Int, started: Date, text: String, problem: String?) {
+        guard run == diagnosticsRun, hudModel.diagnosticsRunning else { return }
+        hudModel.diagnosticsElapsed = Date().timeIntervalSince(started)
+        hudModel.diagnosticsRunning = false
+        var rows = Self.parseDiagnosticRows(text)
+        if let problem { rows.append(DiagnosticItem(level: "FAIL", name: "Проверка", detail: problem)) }
+        hudModel.diagnostics = rows
+        hudModel.diagnosticText = Self.formatDiagnosticReport(rows)
+        loadLogs()
     }
 
     private static func parseDiagnosticRows(_ text: String) -> [DiagnosticItem] {

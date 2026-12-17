@@ -49,11 +49,15 @@ final class Conn: @unchecked Sendable {
                 switch state {
                 case .ready:
                     if once.fire() { continuation.resume(returning: Conn(connection)) }
-                case .failed(let error), .waiting(let error):
+                case .failed(let error):
                     if once.fire() {
                         connection.cancel()
                         continuation.resume(throwing: error)
                     }
+                case .waiting:
+                    // not a failure: no route yet, or the local network permission is still pending.
+                    // The connection turns ready once it can go on; the timeout below ends it otherwise.
+                    break
                 case .cancelled:
                     if once.fire() { continuation.resume(throwing: NetError.closed) }
                 default:
@@ -557,5 +561,39 @@ enum SiteProbe {
         } catch {
             return .blocked
         }
+    }
+}
+
+extension DnsResolver {
+    /// DNS-over-HTTPS by the server's own address (no system DNS), JSON answers, for the DNS substitution check.
+    static func jsonAnswers(host: String, type: String = "A") async -> [String] {
+        let servers: [(ip: String, name: String)] = [("1.1.1.1", "cloudflare-dns.com"), ("8.8.8.8", "dns.google")]
+        for server in servers {
+            let query = "/dns-query?name=\(host)&type=\(type)"
+            let result: [String]? = try? await withTimeout(6) {
+                let conn = try await Conn.open(host: server.ip, port: 443, tls: Conn.tls(sni: server.name, verify: true), timeout: 4)
+                defer { conn.cancel() }
+                let head = "GET \(query) HTTP/1.1\r\nHost: \(server.name)\r\nAccept: application/dns-json\r\nConnection: close\r\n\r\n"
+                try await conn.send(Array(head.utf8))
+                let responseHead = try await conn.readHead()
+                guard responseHead.lowercased().hasPrefix("http/1.1 200") else { throw NetError.protocolError("status") }
+                var body: [UInt8] = []
+                while body.count < 65536 {
+                    let chunk = try await conn.receive()
+                    if chunk.isEmpty { break }
+                    body += chunk
+                }
+                let text = DnsResolver.dechunkIfNeeded(responseHead, body)
+                guard let json = try? JSONSerialization.jsonObject(with: Data(text)) as? [String: Any],
+                      let answers = json["Answer"] as? [[String: Any]] else { return [] }
+                return answers.compactMap { a in (a["type"] as? Int) == 1 ? a["data"] as? String : nil }
+            }
+            if let result, !result.isEmpty { return result }
+        }
+        return []
+    }
+
+    static func dechunkIfNeeded(_ head: String, _ body: [UInt8]) -> [UInt8] {
+        head.lowercased().contains("transfer-encoding: chunked") ? dechunk(body) : body
     }
 }

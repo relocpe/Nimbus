@@ -43,6 +43,20 @@ enum DnsSubstitution {
     }
 
     static func run() async -> DnsVerdict {
+        // hard limit: the check always ends
+        await withTaskGroup(of: DnsVerdict?.self) { group in
+            group.addTask { await runChecks() }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: 25_000_000_000)
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first ?? .unknown
+        }
+    }
+
+    private static func runChecks() async -> DnsVerdict {
         var samples: [Sample] = []
         for host in hosts {
             async let systemTask = systemResolve(host)
@@ -90,20 +104,8 @@ enum DnsSubstitution {
     }
 
     static func dohResolve(_ host: String) async -> [String] {
-        for base in ["https://cloudflare-dns.com/dns-query?type=A&name=", "https://dns.google/resolve?type=A&name="] {
-            guard let url = URL(string: base + host) else { continue }
-            var request = URLRequest(url: url, timeoutInterval: 5)
-            request.setValue("application/dns-json", forHTTPHeaderField: "Accept")
-            guard let (data, _) = try? await URLSession.shared.data(for: request),
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let answers = json["Answer"] as? [[String: Any]] else { continue }
-            let ips = answers.compactMap { a -> String? in
-                guard (a["type"] as? Int) == 1, let d = a["data"] as? String else { return nil }
-                return d
-            }
-            if !ips.isEmpty { return ips }
-        }
-        return []
+        // straight to 1.1.1.1 / 8.8.8.8: a blocked or substituted system DNS can't break the check itself
+        await DnsResolver.jsonAnswers(host: host)
     }
 
     static func anyReal(_ host: String, _ ips: [String]) async -> Bool {
@@ -132,7 +134,9 @@ enum DnsSubstitution {
                 switch state {
                 case .ready: finish(true)
                 case .failed, .cancelled: finish(false)
-                case .waiting: finish(false)
+                case .waiting:
+                    // may still become ready (path not up yet, permission pending); the timeout decides
+                    break
                 default: break
                 }
             }

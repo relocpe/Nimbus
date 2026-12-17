@@ -70,6 +70,10 @@ trim_log "$BASE/zapret.log"
 
 # The interface and gateway the engine sends on. While a VPN owns the default route the physical one is still
 # in the table as a scoped entry, so look for the first default route that is not a tunnel.
+gateway_mac() {
+    /usr/sbin/arp -n "$GATEWAY" 2>/dev/null | /usr/bin/awk '/ at /{print $4; exit}'
+}
+
 physical_default() {
     /usr/sbin/netstat -rn -f inet 2>/dev/null | pf_physical_default
 }
@@ -96,10 +100,6 @@ if /sbin/route -n get -inet6 default >/var/run/zapret-macos.route6 2>/dev/null; 
     fi
 fi
 /bin/rm -f /var/run/zapret-macos.route6
-
-gateway_mac() {
-    /usr/sbin/arp -n "$GATEWAY" 2>/dev/null | /usr/bin/awk '/ at /{print $4; exit}'
-}
 
 STRATEGY=$(/usr/bin/tr -d '[:space:]' <"$DATA_ROOT/selected-strategy" 2>/dev/null || true)
 if ! printf '%s\n' "$STRATEGY" | /usr/bin/grep -Eq '^general(-[a-z0-9]+)*$' || [ ! -f "$BASE/strategies/$STRATEGY.conf.in" ]; then
