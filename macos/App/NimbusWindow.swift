@@ -1103,7 +1103,6 @@ struct PhonePage: View {
                 VStack(alignment: .leading, spacing: 12) {
                     InkSegmented(options: [SegmentOption(id: "ios", title: "iPhone"), SegmentOption(id: "android", title: "Android")],
                                  selection: android ? "android" : "ios", enabled: true) { android = $0 == "android" }
-                    Text("YouTube и браузер").font(NB.rowTitle)
                     steps(wifi)
                     Text("Telegram").font(NB.rowTitle)
                     HStack(alignment: .top, spacing: 14) {
