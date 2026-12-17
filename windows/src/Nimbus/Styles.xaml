@@ -701,9 +701,16 @@
                                 <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,10,0" VerticalAlignment="Center">
                                     <Border x:Name="Tile" CornerRadius="6" Background="{DynamicResource TileBrush}" />
                                     <TextBlock x:Name="Glyph" Text="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=(local:Side.Glyph)}" FontFamily="{StaticResource IconFont}"
-                                               FontSize="12" Foreground="{DynamicResource TileGlyphBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                               FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <!-- style setter, not a local value, so the selected trigger can recolour the glyph -->
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource TileGlyphBrush}" />
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                 </Grid>
-                                <ContentPresenter VerticalAlignment="Center" />
+                                <ContentPresenter VerticalAlignment="Center" TextBlock.Foreground="{TemplateBinding Foreground}" />
                             </DockPanel>
                         </Border>
                         <ControlTemplate.Triggers>
