@@ -65,7 +65,7 @@
                 </Border>
                     <!-- hero A «Без плашки»: pixel N, word, uptime, button -->
                     <DockPanel Margin="4,0,2,0">
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel x:Name="HeroActions" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="HeroToggle" Style="{StaticResource Btn}" Height="32" MinWidth="96" Content="{Binding ToggleText}" IsEnabled="{Binding NotBusy}" Click="Toggle_Click" />
                             <Button x:Name="HeroPick" Style="{StaticResource BtnPri}" Height="32" MinWidth="96" Content="Подобрать" IsEnabled="{Binding FindEnabled}" Click="Pick_Click" Visibility="Collapsed" />
                         </StackPanel>
@@ -76,6 +76,11 @@
                             <TextBlock x:Name="HeroDetail" Text="{Binding ToggleDetail}" FontSize="15" Foreground="{DynamicResource T2Brush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </DockPanel>
+                    <!-- a fault: both buttons on their own row, the popover is too narrow for them next to the word -->
+                    <StackPanel x:Name="FaultActions" Orientation="Horizontal" Margin="4,12,0,0" Visibility="Collapsed">
+                        <Button Style="{StaticResource Btn}" Height="32" Padding="16,0" Margin="0,0,6,0" Content="Выключить" IsEnabled="{Binding NotBusy}" Click="Toggle_Click" />
+                        <Button Style="{StaticResource BtnPri}" Height="32" Padding="16,0" Content="Подобрать" IsEnabled="{Binding FindEnabled}" Click="Pick_Click" />
+                    </StackPanel>
                     <!-- services -->
                     <DockPanel Margin="4,20,4,8">
                         <TextBlock DockPanel.Dock="Right" Text="{Binding ProbeSince}" FontSize="12" Foreground="{DynamicResource T2Brush}" />

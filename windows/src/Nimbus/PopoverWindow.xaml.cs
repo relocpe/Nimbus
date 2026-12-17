@@ -29,15 +29,13 @@ internal partial class PopoverWindow : Window
         UpdateHero();
     }
 
-    /// <summary>Fault: the hero button is «Подобрать». Otherwise the toggle.</summary>
+    /// <summary>Fault: «Выключить» and «Подобрать» under the status. Otherwise the toggle next to it.</summary>
     private void UpdateHero()
     {
         var problem = model.IsProblem;
-        // a fault offers both: «Подобрать» first, «Выключить» next to it
-        HeroPick.Visibility = problem ? Visibility.Visible : Visibility.Collapsed;
-        HeroToggle.MinWidth = problem ? 0 : 96;
-        HeroPick.MinWidth = problem ? 0 : 96;
-        HeroToggle.Margin = problem ? new Thickness(0, 0, 6, 0) : new Thickness(0);
+        // a fault offers both, on their own row under the status word
+        HeroActions.Visibility = problem ? Visibility.Collapsed : Visibility.Visible;
+        FaultActions.Visibility = problem ? Visibility.Visible : Visibility.Collapsed;
         HeroMark.Reload();
     }
 
