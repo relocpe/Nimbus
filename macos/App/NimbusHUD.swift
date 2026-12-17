@@ -851,14 +851,15 @@ struct StatusBlock: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 12) {
-                MarkImage(state: phase, size: large ? 44 : 36)
-                VStack(alignment: .leading, spacing: 2) {
-                    StatusWord(state: phase, size: large ? 32 : 26)
-                    detail
+            if large {
+                heroRow(32)
+            } else {
+                // the popover is 320 pt: «Выключен» with «Включить» next to it needs the smaller size
+                ViewThatFits(in: .horizontal) {
+                    heroRow(26)
+                    heroRow(22)
+                    heroRow(19)
                 }
-                Spacer(minLength: 8)
-                if !faultRow { actionButton }
             }
             if faultRow {
                 HStack(spacing: 8) {
@@ -872,6 +873,18 @@ struct StatusBlock: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(StatusWord.word(phase))
+    }
+
+    private func heroRow(_ wordSize: CGFloat) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            MarkImage(state: phase, size: large ? 44 : 36)
+            VStack(alignment: .leading, spacing: 2) {
+                StatusWord(state: phase, size: wordSize)
+                detail
+            }
+            Spacer(minLength: 8)
+            if !faultRow { actionButton.fixedSize() }
+        }
     }
 
     @ViewBuilder private var detail: some View {
