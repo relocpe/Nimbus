@@ -846,15 +846,26 @@ struct StatusBlock: View {
 
     private var phase: MarkState { model.phase }
 
+    /// The popover is narrow: on a fault both buttons go on their own row under the status.
+    private var faultRow: Bool { !large && phase == .problem }
+
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            MarkImage(state: phase, size: large ? 44 : 36)
-            VStack(alignment: .leading, spacing: 2) {
-                StatusWord(state: phase, size: large ? 32 : 26)
-                detail
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                MarkImage(state: phase, size: large ? 44 : 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    StatusWord(state: phase, size: large ? 32 : 26)
+                    detail
+                }
+                Spacer(minLength: 8)
+                if !faultRow { actionButton }
             }
-            Spacer(minLength: 8)
-            actionButton
+            if faultRow {
+                HStack(spacing: 8) {
+                    PillButton(title: "Выключить", height: 32, enabled: !model.busy) { model.performToggle() }
+                    InkButton(title: model.autoTitle, height: 32, enabled: model.findEnabled) { model.findAndApply() }
+                }
+            }
         }
         .padding(.leading, large ? 0 : 4)
         .padding(.top, large ? 0 : 6)
@@ -1007,6 +1018,20 @@ struct StrategyRow: View {
     }
 }
 
+extension NoticeBanner {
+    @ViewBuilder var noticeActions: some View {
+        if model.noticeDiagnostics {
+            InkButton(title: "Открыть диагностику", height: 26) { model.dismissNotice(); model.openWindow(.diagnostics) }
+        }
+        if model.noticeCopy {
+            PillButton(title: "Скопировать отчёт", height: 26) { model.copyReport() }
+        }
+        if model.noticeMethods {
+            InkButton(title: "Открыть Способы", height: 26) { model.dismissNotice(); model.openMethods() }
+        }
+    }
+}
+
 /// «Telegram»: the local proxy, on its own, independent of the bypass.
 struct TelegramRow: View {
     @ObservedObject var model: HUDModel
@@ -1055,16 +1080,10 @@ struct NoticeBanner: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                 if model.noticeDiagnostics || model.noticeMethods {
-                    HStack(spacing: 6) {
-                        if model.noticeDiagnostics {
-                            InkButton(title: "Открыть диагностику", height: 26) { model.dismissNotice(); model.openWindow(.diagnostics) }
-                        }
-                        if model.noticeCopy {
-                            PillButton(title: "Скопировать отчёт", height: 26) { model.copyReport() }
-                        }
-                        if model.noticeMethods {
-                            InkButton(title: "Открыть Способы", height: 26) { model.dismissNotice(); model.openMethods() }
-                        }
+                    // one row when it fits, a column in the narrow popover
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) { noticeActions }
+                        VStack(alignment: .leading, spacing: 6) { noticeActions }
                     }
                 }
             }
