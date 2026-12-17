@@ -41,6 +41,12 @@ internal static class Program
         }
         if (args.Length >= 2 && args[0] == "--render-screens")
         {
+            var errorFile = Path.Combine(args[1], "render-error.txt");
+            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            {
+                Directory.CreateDirectory(args[1]);
+                File.WriteAllText(errorFile, e.ExceptionObject.ToString());
+            };
             try
             {
                 return Screens.Render(args[1]);
