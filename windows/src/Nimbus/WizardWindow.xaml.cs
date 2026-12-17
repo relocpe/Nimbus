@@ -35,7 +35,14 @@ internal partial class WizardWindow : Window
     public bool Finished => done;
 
     /// <summary>--render-screens: open on a given step.</summary>
-    internal void Preview(int n) => ShowStep(n);
+    // screenshots: no live checks, there is no dispatcher loop to come back to
+    private bool preview;
+
+    internal void Preview(int n)
+    {
+        preview = true;
+        ShowStep(n);
+    }
 
     private void ShowStep(int n)
     {
@@ -52,10 +59,10 @@ internal partial class WizardWindow : Window
             dots[i].Width = i == n - 1 ? 34 : 6;
             dots[i].Background = (System.Windows.Media.Brush)FindResource(i == n - 1 ? "InkBrush" : "LineBrush");
         }
-        if (n == 2) RunChecks();
+        if (n == 2 && !preview) RunChecks();
         if (n == 3)
         {
-            if (!model.Testing && model.TestBest.Length == 0) startPick();
+            if (!preview && !model.Testing && model.TestBest.Length == 0) startPick();
             UpdatePick();
         }
     }
