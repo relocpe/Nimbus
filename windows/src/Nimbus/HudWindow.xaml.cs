@@ -964,7 +964,7 @@ internal partial class HudWindow : Window
         TestBarScale.BeginAnimation(ScaleTransform.ScaleXProperty, Motion.To(target, SpringKind.Smooth));
     }
 
-    private void FillPhoneHelp() => PhoneHelp.Fill(PhoneHelp, this, model);
+    private void FillPhoneHelp() => PhoneHelpContent.Fill(PhoneHelp, this, model);
 }
 
 /// <summary>Keywords a row of the Ещё page matches in its search field.</summary>

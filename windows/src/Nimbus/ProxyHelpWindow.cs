@@ -7,7 +7,7 @@ using Nimbus.Core;
 namespace Nimbus;
 
 /// <summary>Steps for connecting a phone, with the real address, and a QR that adds the proxy to Telegram.</summary>
-internal static class PhoneHelp
+internal static class PhoneHelpContent
 {
     public static void Fill(Panel panel, FrameworkElement owner, HudModel model)
     {
