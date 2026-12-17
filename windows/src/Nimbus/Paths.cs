@@ -52,6 +52,7 @@ internal static class Paths
     public static string TelegramPort => Path.Combine(DataRoot, "telegram-port");
     public static string TelegramSecret => Path.Combine(DataRoot, "telegram-secret");
     public static string EncryptedDnsEnabled => Path.Combine(DataRoot, "encrypted-dns");
+    public static string LanProxyEnabled => Path.Combine(DataRoot, "lan-proxy");
     /// <summary>The adapter DNS as it was before encrypted DNS; its presence means ours is in place.</summary>
     public static string DnsBackup => Path.Combine(Base, "dns-backup");
 

@@ -174,5 +174,40 @@ eq(NetworkServices.service(forDevice: "en1", order: serviceOrder), nil, "unknown
 eq(NetworkServices.service(forDevice: "bridge0", order: serviceOrder), nil, "disabled service")
 eq(NetworkServices.service(forDevice: "en", order: serviceOrder), nil, "prefix is not a match")
 
+// phone proxy
+for ip in ["192.168.1.20", "10.0.0.7", "172.16.4.1", "172.31.255.254", "169.254.3.3", "127.0.0.1", "::1", "fe80::1%en0", "fd12::5", "::ffff:192.168.0.9"] {
+    check(LanProxy.isAllowedClient(ip), "allowed \(ip)")
+}
+for ip in ["203.0.113.7", "172.32.0.1", "172.15.255.255", "192.169.0.1", "11.0.0.1", "2001:db8::1", "::ffff:203.0.113.7", "", "host.local", "192.168.1"] {
+    check(!LanProxy.isAllowedClient(ip), "refused \(ip)")
+}
+eq(LanProxy.kind(firstByte: 5), .socks5, "socks5 byte")
+eq(LanProxy.kind(firstByte: UInt8(ascii: "C")), .http, "connect byte")
+eq(LanProxy.kind(firstByte: UInt8(ascii: "G")), .http, "get byte")
+check(LanProxy.isTelegram("149.154.167.51"), "tg dc2")
+check(LanProxy.isTelegram("91.108.56.130"), "tg dc5")
+check(!LanProxy.isTelegram("203.0.113.9"), "not tg")
+eq(LanProxy.parseHttp("CONNECT www.youtube.com:443 HTTP/1.1\r\nHost: www.youtube.com:443\r\n\r\n"),
+   LanProxy.HttpRequest(connect: true, host: "www.youtube.com", port: 443, forward: ""), "connect")
+eq(LanProxy.parseHttp("CONNECT [2001:db8::1]:8443 HTTP/1.1\r\n\r\n")?.host, "2001:db8::1", "connect v6")
+eq(LanProxy.parseHttp("GET http://example.com/a?b=1 HTTP/1.1\r\nHost: example.com\r\nProxy-Connection: keep-alive\r\n\r\n"),
+   LanProxy.HttpRequest(connect: false, host: "example.com", port: 80, forward: "GET /a?b=1 HTTP/1.1\r\nHost: example.com\r\n\r\n"), "plain http")
+eq(LanProxy.parseHttp("GET http://203.0.113.4:8081 HTTP/1.1\r\n\r\n")?.forward, "GET / HTTP/1.1\r\n\r\n", "no path")
+eq(LanProxy.parseHttp("GET /index.html HTTP/1.1\r\n\r\n"), nil, "origin form refused")
+eq(LanProxy.parseHttp("CONNECT host:0 HTTP/1.1\r\n\r\n"), nil, "port 0 refused")
+eq(LanProxy.parseHttp("garbage"), nil, "garbage refused")
+eq(LanProxy.telegramLink(host: "192.168.1.20", port: 8080), "tg://socks?server=192.168.1.20&port=8080", "tg link")
+do {
+    // a plain client init (no secret), as Telegram sends it through SOCKS5
+    var h = (0..<64).map { UInt8(truncatingIfNeeded: $0 &* 37 &+ 11) }
+    let ks = AesCtr(key: Array(h[8..<40]), iv: Array(h[40..<56]))!.transform([UInt8](repeating: 0, count: 64))
+    let want: [UInt8] = [0xEE, 0xEE, 0xEE, 0xEE, 0x02, 0x00, 0, 0]
+    for i in 0..<8 { h[56 + i] = want[i] ^ ks[56 + i] }
+    let parsed = TelegramProxy.parseInit(h, secret: nil)
+    eq(parsed?.dc, 2, "plain init dc")
+    check(TelegramProxy.parseInit(h, secret: secret) == nil, "plain init needs no secret")
+    check(TelegramProxy.buildCiphers(clientPrekeyAndIV: Array(h[8..<56]), secret: nil, relayInit: TelegramProxy.relayInit(proto: 0xEEEE_EEEE, dcIndex: 2)) != nil, "plain ciphers")
+}
+
 print("core: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

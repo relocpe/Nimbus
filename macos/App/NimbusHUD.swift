@@ -231,6 +231,14 @@ final class HUDModel: ObservableObject {
     // encrypted DNS
     @Published var encryptedDnsOn = false
     var toggleEncryptedDns: () -> Void = {}
+    @Published var lanProxyOn = false
+    /// Wi-Fi address of this computer, empty without a network.
+    @Published var lanProxyHost = ""
+    @Published var lanProxyHelpShown = false
+    var lanProxyPort: Int { LanProxy.defaultPort }
+    var lanProxyAddress: String { lanProxyHost.isEmpty ? "нет сети" : "\(lanProxyHost):\(lanProxyPort)" }
+    var toggleLanProxy: () -> Void = {}
+    var copyLanProxy: () -> Void = {}
     /// The DNS check found substituted answers and ours is off: one button turns it on.
     var offerEncryptedDns: Bool { !encryptedDnsOn && (dns == .substituted || siteRows.contains { $0.result == .substituted }) }
 

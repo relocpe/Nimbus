@@ -292,6 +292,11 @@ final class TelegramService: @unchecked Sendable {
         defer { client.cancel() }
         guard let handshake = try? await withTimeout(10, { try await client.readExactly(TelegramProxy.handshakeLength) }),
               let initPacket = TelegramProxy.parseInit(handshake, secret: secret) else { return }
+        await relay(client, initPacket, secret: secret)
+    }
+
+    /// Carries a parsed client to Telegram: WebSocket first, plain TCP to the DC last. Also used by the phone proxy.
+    static func relay(_ client: Conn, _ initPacket: TelegramProxy.ClientInit, secret: [UInt8]?) async {
         let relay = TelegramProxy.relayInit(proto: initPacket.proto, dcIndex: initPacket.dcIndex)
         guard let ciphers = TelegramProxy.buildCiphers(clientPrekeyAndIV: initPacket.prekeyAndIV, secret: secret, relayInit: relay) else { return }
         if let ws = await connectWebSocket(initPacket) {
@@ -595,5 +600,167 @@ extension DnsResolver {
 
     static func dechunkIfNeeded(_ head: String, _ body: [UInt8]) -> [UInt8] {
         head.lowercased().contains("transfer-encoding: chunked") ? dechunk(body) : body
+    }
+}
+
+// MARK: - Proxy for phones
+
+/// HTTP CONNECT / plain HTTP and SOCKS5 on one port for phones on the same Wi-Fi. Connections leave from this
+/// computer, so the bypass applies to them; SOCKS5 to Telegram goes the way of the local Telegram proxy.
+final class LanProxyService: @unchecked Sendable {
+    private var listener: NWListener?
+    private let queue = DispatchQueue(label: "nimbus.lanproxy")
+    var running: Bool { listener != nil }
+
+    func start(port: Int, completion: @escaping (Error?) -> Void) {
+        stop()
+        guard let nwPort = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else { completion(NetError.refused); return }
+        let params = NWParameters.tcp
+        params.allowLocalEndpointReuse = true
+        let listener: NWListener
+        do { listener = try NWListener(using: params, on: nwPort) } catch { completion(error); return }
+        let once = Once()
+        listener.stateUpdateHandler = { [weak self] state in
+            switch state {
+            case .ready:
+                if once.fire() { DispatchQueue.main.async { completion(nil) } }
+            case .failed(let error):
+                listener.cancel()
+                if once.fire() { DispatchQueue.main.async { self?.listener = nil; completion(error) } }
+            default:
+                break
+            }
+        }
+        listener.newConnectionHandler = { [weak self] connection in
+            guard let self, LanProxy.isAllowedClient(Self.host(connection.endpoint)) else { connection.cancel(); return }
+            connection.start(queue: self.queue)
+            Task.detached { await LanProxyService.handle(Conn(connection)) }
+        }
+        self.listener = listener
+        listener.start(queue: queue)
+    }
+
+    func stop() {
+        listener?.cancel()
+        listener = nil
+    }
+
+    static func host(_ endpoint: NWEndpoint) -> String {
+        guard case let .hostPort(host, _) = endpoint else { return "" }
+        switch host {
+        case .ipv4(let a): return "\(a)"
+        case .ipv6(let a): return "\(a)"
+        case .name(let name, _): return name
+        @unknown default: return ""
+        }
+    }
+
+    /// The Wi-Fi or Ethernet address phones should use; nil when there is none.
+    static func lanAddress() -> String? {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0, let first = list else { return nil }
+        defer { freeifaddrs(list) }
+        var found: String?
+        for item in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            let ifa = item.pointee
+            guard let addr = ifa.ifa_addr, addr.pointee.sa_family == UInt8(AF_INET),
+                  String(cString: ifa.ifa_name).hasPrefix("en"), ifa.ifa_flags & UInt32(IFF_UP) != 0 else { continue }
+            var name = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            guard getnameinfo(addr, socklen_t(addr.pointee.sa_len), &name, socklen_t(name.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
+            let ip = String(cString: name)
+            if found == nil, LanProxy.isAllowedClient(ip), !ip.hasPrefix("169.254."), !ip.hasPrefix("127.") { found = ip }
+        }
+        return found
+    }
+
+    private static func handle(_ client: Conn) async {
+        defer { client.cancel() }
+        guard let first = try? await withTimeout(15, { try await client.readExactly(1) }) else { return }
+        switch LanProxy.kind(firstByte: first[0]) {
+        case .socks5: await socks(client)
+        case .http: await http(client, first: first)
+        }
+    }
+
+    private static func socks(_ client: Conn) async {
+        guard let count = try? await client.readExactly(1), (try? await client.readExactly(Int(count[0]))) != nil,
+              (try? await client.send([5, 0])) != nil,
+              let request = try? await client.readExactly(4), request[0] == 5 else { return }
+        var host = ""
+        switch request[3] {
+        case 1:
+            guard let a = try? await client.readExactly(4) else { return }
+            host = a.map { String($0) }.joined(separator: ".")
+        case 3:
+            guard let length = try? await client.readExactly(1), let name = try? await client.readExactly(Int(length[0])) else { return }
+            host = String(decoding: name, as: UTF8.self)
+        case 4:
+            guard let a = try? await client.readExactly(16), let v6 = IPv6Address(Data(a)) else { return }
+            host = "\(v6)"
+        default:
+            return
+        }
+        guard let p = try? await client.readExactly(2) else { return }
+        let port = UInt16(p[0]) << 8 | UInt16(p[1])
+        let ok: [UInt8] = [5, 0, 0, 1, 0, 0, 0, 0, 0, 0]
+        guard request[1] == 1 else { _ = try? await client.send([5, 7, 0, 1, 0, 0, 0, 0, 0, 0]); return }
+        if LanProxy.isTelegram(host) {
+            guard (try? await client.send(ok)) != nil else { return }
+            // Telegram sends an obfuscated2 init: carry it like the local Telegram proxy does
+            if let handshake = try? await withTimeout(5, { try await client.readExactly(TelegramProxy.handshakeLength) }),
+               let initPacket = TelegramProxy.parseInit(handshake, secret: nil) {
+                await TelegramService.relay(client, initPacket, secret: nil)
+                return
+            }
+            guard let upstream = try? await Conn.open(host: host, port: port, timeout: 10) else { return }
+            defer { upstream.cancel() }
+            await pipe(client, upstream)
+            return
+        }
+        guard let upstream = try? await Conn.open(host: host, port: port, timeout: 10) else {
+            _ = try? await client.send([5, 5, 0, 1, 0, 0, 0, 0, 0, 0])
+            return
+        }
+        defer { upstream.cancel() }
+        guard (try? await client.send(ok)) != nil else { return }
+        await pipe(client, upstream)
+    }
+
+    private static func http(_ client: Conn, first: [UInt8]) async {
+        guard let rest = try? await withTimeout(15, { try await client.readHead() }),
+              let request = LanProxy.parseHttp(String(decoding: first, as: UTF8.self) + rest) else {
+            _ = try? await client.send(Array("HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8))
+            return
+        }
+        guard let upstream = try? await Conn.open(host: request.host, port: request.port, timeout: 10) else {
+            _ = try? await client.send(Array("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8))
+            return
+        }
+        defer { upstream.cancel() }
+        if request.connect {
+            guard (try? await client.send(Array("HTTP/1.1 200 Connection Established\r\n\r\n".utf8))) != nil else { return }
+        } else {
+            guard (try? await upstream.send(Array(request.forward.utf8))) != nil else { return }
+        }
+        await pipe(client, upstream)
+    }
+
+    private static func pipe(_ a: Conn, _ b: Conn) async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                while let data = try? await a.receive(), !data.isEmpty {
+                    guard (try? await b.send(data)) != nil else { return }
+                }
+            }
+            group.addTask {
+                while let data = try? await b.receive(), !data.isEmpty {
+                    guard (try? await a.send(data)) != nil else { return }
+                }
+            }
+            _ = await group.next()
+            a.cancel()
+            b.cancel()
+            group.cancelAll()
+        }
     }
 }

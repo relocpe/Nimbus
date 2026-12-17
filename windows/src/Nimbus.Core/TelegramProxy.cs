@@ -92,11 +92,19 @@ public static class TelegramProxy
     }
 
     /// <summary>Reads the DC and protocol from the client's 64-byte init; null for a wrong secret or protocol.</summary>
-    public static ClientInit? ParseInit(ReadOnlySpan<byte> handshake, ReadOnlySpan<byte> secret)
+    public static ClientInit? ParseInit(ReadOnlySpan<byte> handshake, ReadOnlySpan<byte> secret) => ParseInit(handshake, secret, false);
+
+    /// <summary>A plain obfuscated2 client without an MTProxy secret, as Telegram talks through SOCKS5.</summary>
+    public static ClientInit? ParseInitPlain(ReadOnlySpan<byte> handshake) => ParseInit(handshake, default, true);
+
+    private static byte[] ClientKey(ReadOnlySpan<byte> prekey, ReadOnlySpan<byte> secret, bool plain) =>
+        plain ? prekey.ToArray() : SHA256.HashData(Concat(prekey, secret));
+
+    private static ClientInit? ParseInit(ReadOnlySpan<byte> handshake, ReadOnlySpan<byte> secret, bool noSecret)
     {
         if (handshake.Length < HandshakeLength) return null;
         var prekeyAndIv = handshake.Slice(SkipLength, PrekeyLength + IvLength).ToArray();
-        var key = SHA256.HashData(Concat(prekeyAndIv.AsSpan(0, PrekeyLength), secret));
+        var key = ClientKey(prekeyAndIv.AsSpan(0, PrekeyLength), secret, noSecret);
         var plain = new AesCtr(key, prekeyAndIv.AsSpan(PrekeyLength, IvLength)).Transform(handshake[..HandshakeLength]);
         var proto = BinaryPrimitives.ReadUInt32LittleEndian(plain.AsSpan(ProtoTagPos));
         if (proto is not (Abridged or Intermediate or PaddedIntermediate)) return null;
@@ -139,11 +147,17 @@ public static class TelegramProxy
         public required AesCtr TelegramDecrypt { get; init; }
     }
 
-    public static Ciphers BuildCiphers(byte[] clientPrekeyAndIv, ReadOnlySpan<byte> secret, byte[] relayInit)
+    public static Ciphers BuildCiphers(byte[] clientPrekeyAndIv, ReadOnlySpan<byte> secret, byte[] relayInit) =>
+        BuildCiphers(clientPrekeyAndIv, secret, relayInit, false);
+
+    public static Ciphers BuildCiphersPlain(byte[] clientPrekeyAndIv, byte[] relayInit) =>
+        BuildCiphers(clientPrekeyAndIv, default, relayInit, true);
+
+    private static Ciphers BuildCiphers(byte[] clientPrekeyAndIv, ReadOnlySpan<byte> secret, byte[] relayInit, bool plain)
     {
-        var decKey = SHA256.HashData(Concat(clientPrekeyAndIv.AsSpan(0, PrekeyLength), secret));
+        var decKey = ClientKey(clientPrekeyAndIv.AsSpan(0, PrekeyLength), secret, plain);
         var reversed = Enumerable.Reverse(clientPrekeyAndIv).ToArray();
-        var encKey = SHA256.HashData(Concat(reversed.AsSpan(0, PrekeyLength), secret));
+        var encKey = ClientKey(reversed.AsSpan(0, PrekeyLength), secret, plain);
         var clientDecrypt = new AesCtr(decKey, clientPrekeyAndIv.AsSpan(PrekeyLength, IvLength));
         var clientEncrypt = new AesCtr(encKey, reversed.AsSpan(PrekeyLength, IvLength));
         clientDecrypt.Transform(new byte[HandshakeLength]);

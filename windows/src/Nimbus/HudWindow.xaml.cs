@@ -907,6 +907,9 @@ internal partial class HudWindow : Window
         model.CommitTelegramPort();
     }
     private void ToggleEncryptedDns_Click(object sender, RoutedEventArgs e) => model.ToggleEncryptedDns();
+    private void ToggleLanProxy_Click(object sender, RoutedEventArgs e) => model.ToggleLanProxy();
+    private void CopyLanProxy_Click(object sender, RoutedEventArgs e) => model.CopyLanProxy();
+    private void LanProxyHelp_Click(object sender, RoutedEventArgs e) => ProxyHelpWindow.Show(this, model);
     private void CheckSite_Click(object sender, RoutedEventArgs e) => model.CheckSite();
     private void AddSite_Click(object sender, RoutedEventArgs e) => model.AddSiteToList();
     private void SiteInput_KeyDown(object sender, KeyEventArgs e)
