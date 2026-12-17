@@ -655,7 +655,7 @@ internal sealed class AppController
             var ordered = model.TestIsSmart
                 ? StrategyOrder.ForSmart(strategies, SelectedStrategy, StrategyOrder.ParseWinners(model.TestBest))
                 : strategies;
-            var report = await tester.RunAsync(ordered, SelectedStrategy, SelectedIpset, SelectedGameFilter, Engine.IsRunning, testCancel.Token, model.TestIsSmart, model.ExtraHost);
+            var report = await tester.RunAsync(ordered, SelectedStrategy, SelectedIpset, SelectedGameFilter, SelectedYoutubeWs, Engine.IsRunning, testCancel.Token, model.TestIsSmart, model.ExtraHost);
             summary = report.Summary;
             autoId = report.AutoApplyId;
             autoName = report.AutoApplyName;

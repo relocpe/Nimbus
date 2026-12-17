@@ -49,8 +49,29 @@
                         </StackPanel>
                         <Border DockPanel.Dock="Bottom" Height="48" Margin="8,0,8,8" Padding="12,0" CornerRadius="12" Background="{DynamicResource CardBrush}">
                             <DockPanel>
-                                <Button DockPanel.Dock="Right" Style="{StaticResource HeadIcon}" Click="ToggleService_Click" IsEnabled="{Binding NotBusy}" ToolTip="{Binding ToggleText}">
-                                    <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource OnInkBrush}" />
+                                <Button DockPanel.Dock="Right" Style="{StaticResource HeadIcon}" Width="26" Height="26" Click="ToggleService_Click" IsEnabled="{Binding NotBusy}" ToolTip="{Binding ToggleText}">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="Root" Width="26" Height="26" CornerRadius="8" Background="{DynamicResource InkBrush}">
+                                                <Grid>
+                                                    <Path x:Name="StopGlyph" Data="{StaticResource GlyphStop}" Fill="{DynamicResource OnInkBrush}" Width="9" Height="9" Stretch="Fill" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                                                    <Path x:Name="PlayGlyph" Data="{StaticResource GlyphPlay}" Fill="{DynamicResource OnInkBrush}" Width="9" Height="9" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="1,0,0,0" />
+                                                </Grid>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding SwitchOn}" Value="True">
+                                                    <Setter TargetName="StopGlyph" Property="Visibility" Value="Visible" />
+                                                    <Setter TargetName="PlayGlyph" Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                                <Trigger Property="IsPressed" Value="True">
+                                                    <Setter TargetName="Root" Property="Opacity" Value="0.7" />
+                                                </Trigger>
+                                                <Trigger Property="IsEnabled" Value="False">
+                                                    <Setter TargetName="Root" Property="Opacity" Value="0.45" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
                                 </Button>
                                 <local:PixelMark DockPanel.Dock="Left" State="{Binding Phase}" Width="18" Height="18" Margin="0,0,10,0" VerticalAlignment="Center" />
                                 <TextBlock Text="{Binding StatusWord}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -149,12 +170,14 @@
                             <UniformGrid Columns="2">
                                 <Border Style="{StaticResource WCard}" CornerRadius="10" Padding="14,12" Margin="0,0,4,0">
                                     <StackPanel>
+                                        <Grid Width="28" Height="28" HorizontalAlignment="Left" Margin="0,0,0,14"><Border CornerRadius="8" Background="{DynamicResource TileBrush}" /><Path Data="{StaticResource GlyphDiscord}" Fill="{DynamicResource TileGlyphBrush}" Width="17.4" Height="17.4" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" /></Grid>
                                         <TextBlock Text="Discord" FontSize="12" Foreground="{DynamicResource T2Brush}" />
                                         <TextBlock Text="{Binding DiscordText}" FontFamily="{StaticResource HeadingFont}" FontWeight="Bold" FontSize="24" Margin="0,8,0,0" Typography.NumeralAlignment="Tabular" />
                                     </StackPanel>
                                 </Border>
                                 <Border Style="{StaticResource WCard}" CornerRadius="10" Padding="14,12" Margin="4,0,0,0">
                                     <StackPanel>
+                                        <Grid Width="28" Height="28" HorizontalAlignment="Left" Margin="0,0,0,14"><Border CornerRadius="8" Background="{DynamicResource TileBrush}" /><Path Data="{StaticResource GlyphYouTubePlay}" Fill="{DynamicResource TileGlyphBrush}" Width="17.4" Height="17.4" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" /></Grid>
                                         <TextBlock Text="YouTube" FontSize="12" Foreground="{DynamicResource T2Brush}" />
                                         <TextBlock Text="{Binding YouTubeText}" FontFamily="{StaticResource HeadingFont}" FontWeight="Bold" FontSize="24" Margin="0,8,0,0" Typography.NumeralAlignment="Tabular" />
                                     </StackPanel>
@@ -171,7 +194,7 @@
                                             <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="{Binding AutoTitle}" Click="FindAndApply_Click" IsEnabled="{Binding FindEnabled}" VerticalAlignment="Center" Margin="0,0,12,0" />
                                             <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,12,0" VerticalAlignment="Center">
                                                 <Border CornerRadius="6" Background="{DynamicResource TileBrush}" />
-                                                <TextBlock Text="&#xE90F;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{DynamicResource TileGlyphBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                <Path Data="{StaticResource GlyphBranch}" Fill="{DynamicResource TileGlyphBrush}" Width="12.5" Height="12.5" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                             </Grid>
                                             <TextBlock Text="Способ" Style="{StaticResource Body}" VerticalAlignment="Center" />
                                         </DockPanel>
@@ -181,7 +204,7 @@
                                         <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding GameBypassOn}" IsEnabled="{Binding NotBusy}" Click="ToggleGameBypass_Click" />
                                         <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,12,0">
                                             <Border CornerRadius="6" Background="{DynamicResource TileBrush}" />
-                                            <TextBlock Text="&#xE7FC;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{DynamicResource TileGlyphBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            <Path Data="{StaticResource GlyphGamepad}" Fill="{DynamicResource TileGlyphBrush}" Width="12.5" Height="12.5" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Grid>
                                         <TextBlock Text="Обход для игр" Style="{StaticResource Body}" VerticalAlignment="Center" />
                                     </DockPanel>

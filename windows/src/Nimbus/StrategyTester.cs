@@ -23,7 +23,7 @@ internal sealed class StrategyTester
     public event Action<string>? Progress;
     public event Action<StrategyResult>? Result;
 
-    public async Task<StrategyTestReport> RunAsync(IReadOnlyList<Strategy> strategies, string originalStrategy, string originalIpset, string originalGameFilter, bool originalRunning, CancellationToken cancel, bool smart = false, string? extraHost = null)
+    public async Task<StrategyTestReport> RunAsync(IReadOnlyList<Strategy> strategies, string originalStrategy, string originalIpset, string originalGameFilter, string originalYoutubeWs, bool originalRunning, CancellationToken cancel, bool smart = false, string? extraHost = null)
     {
         var report = new StringBuilder();
         var best = new BestTracker();
@@ -140,7 +140,7 @@ internal sealed class StrategyTester
             {
                 try
                 {
-                    if (originalRunning) Engine.Start(originalStrategy, originalIpset, gameFilterMode: originalGameFilter, youtubeWsMode: YoutubeWsModes.DefaultId);
+                    if (originalRunning) Engine.Start(originalStrategy, originalIpset, gameFilterMode: originalGameFilter, youtubeWsMode: originalYoutubeWs);
                     else Engine.Stop();
                 }
                 catch (Exception ex)

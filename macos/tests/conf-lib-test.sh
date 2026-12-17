@@ -45,6 +45,9 @@ for FILE in "$PAYLOAD"/strategies/*.conf.in; do
     DISC_RC=1
     printf '%s\n' "$OUT" | grep -qi 'discord' && DISC_RC=0
     ok "$NAME: Discord profile in template" "$DISC_RC"
+    # youtube.com and the other Google domains are only in list-google; QUIC to them needs it too
+    QUIC_GOOGLE=$(printf '%s\n' "$OUT" | awk '/^--name="Domain Quic"/ { q = 1; next } /^--new$/ { q = 0 } q && /list-google\.txt/' | grep -c .)
+    check "$NAME: Domain Quic uses the Google hostlist" "$QUIC_GOOGLE" 1
     check "$NAME: Googlevideo WS profile injected" "$(printf '%s\n' "$OUT" | grep -c 'GooglevideoWS')" 1
 
     EXCL=$(printf '%s\n' "$OUT" | grep -c 'ipset-exclude-user\.txt')
