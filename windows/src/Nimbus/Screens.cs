@@ -148,7 +148,7 @@ internal static class Screens
                 m.NoticeDiagnostics = true;
                 m.NoticeCopy = true;
             });
-            Shoot(dir, $"{theme}-15-telegram", strategies, m => { On(m); m.TelegramOn = true; m.Telegram = ServiceHealth.Ok; m.Page = HudPage.Telegram; });
+            Shoot(dir, $"{theme}-15-telegram", strategies, m => { On(m); m.TelegramOn = true; m.Telegram = ServiceHealth.Ok; m.TelegramMs = 64; m.Page = HudPage.Telegram; });
             Shoot(dir, $"{theme}-15b-telegram-off", strategies, m => { On(m); m.Page = HudPage.Telegram; });
             Shoot(dir, $"{theme}-16-site-check", strategies, m =>
             {
@@ -180,8 +180,8 @@ internal static class Screens
                 m.SiteVerdict = SiteCheck.Verdict(results);
             });
             Shoot(dir, $"{theme}-12b-settings-dns", strategies, m => { On(m); m.EncryptedDnsOn = true; m.Page = HudPage.Settings; });
-            Pop(dir, $"{theme}-24-popover-pick-result", strategies, m => { On(m); m.TelegramOn = true; m.Telegram = ServiceHealth.Ok; m.Notice = "Лучше текущего способа не нашлось, оставили его"; m.NoticeMethods = true; });
-            Pop(dir, $"{theme}-25-popover-telegram", strategies, m => { m.TelegramOn = true; m.Telegram = ServiceHealth.Ok; m.GameFilterMode = GameFilterModes.Off; });
+            Pop(dir, $"{theme}-24-popover-pick-result", strategies, m => { On(m); m.TelegramOn = true; m.Telegram = ServiceHealth.Ok; m.TelegramMs = 64; m.Notice = "Лучше текущего способа не нашлось, оставили его"; m.NoticeMethods = true; });
+            Pop(dir, $"{theme}-25-popover-telegram", strategies, m => { m.TelegramOn = true; m.Telegram = ServiceHealth.Ok; m.TelegramMs = 64; m.GameFilterMode = GameFilterModes.Off; });
             Wiz(dir, $"{theme}-30-wizard-1", strategies, 1);
             Wiz(dir, $"{theme}-31-wizard-2", strategies, 2);
             Wiz(dir, $"{theme}-32-wizard-3", strategies, 3);

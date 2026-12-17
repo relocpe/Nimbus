@@ -1046,7 +1046,12 @@ internal sealed class AppController
         if ((DateTime.UtcNow - lastTelegramProbe).TotalSeconds < (visible ? 20 : 120)) return;
         lastTelegramProbe = DateTime.UtcNow;
         if (model.Telegram is ServiceHealth.Off or ServiceHealth.Unknown) model.Telegram = ServiceHealth.Checking;
-        TelegramService.ProbeAsync().ContinueWith(t => model.Telegram = t.IsCompletedSuccessfully && t.Result ? ServiceHealth.Ok : ServiceHealth.Bad,
+        TelegramService.ProbeAsync().ContinueWith(t =>
+        {
+            var ms = t.IsCompletedSuccessfully ? t.Result : null;
+            model.Telegram = ms != null ? ServiceHealth.Ok : ServiceHealth.Bad;
+            model.TelegramMs = ms;
+        },
             TaskScheduler.FromCurrentSynchronizationContext());
     }
 
