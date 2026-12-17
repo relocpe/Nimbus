@@ -11,13 +11,13 @@ enum ServiceHealth {
 }
 
 enum HUDPage: String {
-    case main, more, settings, logs, lists, editor, diagnostics, games
+    case main, more, settings, logs, lists, editor, diagnostics, games, telegram
 
     var depth: Int {
         switch self {
         case .main: return 0
         case .more, .settings: return 1
-        case .logs, .lists, .diagnostics, .games: return 2
+        case .logs, .lists, .diagnostics, .games, .telegram: return 2
         case .editor: return 3
         }
     }
@@ -41,6 +41,18 @@ struct TestRow: Identifiable, Equatable {
     let name: String
     let score: String
     let isBest: Bool
+    var detail = ""
+    var isError: Bool { score == "ошибка" }
+    var scoreTip: String { isError ? (detail.isEmpty ? "Способ не запустился" : detail) : "Успешных проверок из всех" }
+}
+
+/// One step of «Не открывается сайт».
+struct SiteRow: Identifiable, Equatable {
+    let step: SiteStep
+    let result: SiteResult
+    var id: Int { step.rawValue }
+    var title: String { SiteCheck.title(step) }
+    var word: String { SiteCheck.word(result) }
 }
 
 struct ListInfo: Identifiable, Equatable {
@@ -183,6 +195,56 @@ final class HUDModel: ObservableObject {
     var dismissFaultOffer: () -> Void = {}
 
     @Published var dns: DnsVerdict = .none
+
+    // notice actions
+    @Published var noticeDiagnostics = false
+    @Published var noticeCopy = false
+    @Published var noticeMethods = false
+    var openMethods: () -> Void = {}
+    var copyReport: () -> Void = {}
+    var showTestError: (TestRow) -> Void = { _ in }
+    /// Unsaved list edits: save, drop or stay. True when the editor may close.
+    var confirmLeaveEditor: () -> Bool = { true }
+
+    // Telegram
+    @Published var telegramOn = false
+    @Published var telegramPort = TelegramProxy.defaultPort
+    @Published var telegramPortText = String(TelegramProxy.defaultPort)
+    @Published var telegramSecret = ""
+    @Published var telegram: ServiceHealth = .off
+    var toggleTelegram: () -> Void = {}
+    var connectTelegram: () -> Void = {}
+    var copyTelegramLink: () -> Void = {}
+    var commitTelegramPort: () -> Void = {}
+    var telegramLink: String { TelegramProxy.link(port: telegramPort, secret: telegramSecret) }
+    var telegramText: String {
+        guard telegramOn else { return "—" }
+        switch telegram {
+        case .ok: return "есть связь"
+        case .bad: return "нет связи"
+        default: return "проверка"
+        }
+    }
+
+    // encrypted DNS
+    @Published var encryptedDnsOn = false
+    var toggleEncryptedDns: () -> Void = {}
+    /// The DNS check found substituted answers and ours is off: one button turns it on.
+    var offerEncryptedDns: Bool { !encryptedDnsOn && (dns == .substituted || siteRows.contains { $0.result == .substituted }) }
+
+    // «Не открывается сайт»
+    @Published var siteInput = ""
+    @Published var siteTarget = ""
+    @Published var siteRows: [SiteRow] = []
+    @Published var siteVerdict = ""
+    @Published var siteChecking = false
+    @Published var siteCanAdd = false
+    var checkSite: () -> Void = {}
+    var addSiteToList: () -> Void = {}
+    var canCheckSite: Bool { !siteChecking && SiteCheck.target(siteInput) != nil }
+
+    /// Strategy choice and the game switch do nothing during a test, so they look it too.
+    var canChange: Bool { !busy && !testing }
     /// «Сообщать о сбое»: on a fault the window offers «Сообщить о проблеме». Nothing is sent by itself.
     @Published var reportFaults = false
     @Published var faultOfferDismissed = false
@@ -315,7 +377,7 @@ final class HUDModel: ObservableObject {
         switch page {
         case .editor: page = .lists
         case .logs: page = .diagnostics
-        case .lists, .diagnostics, .settings, .games: page = .main
+        case .lists, .diagnostics, .settings, .games, .telegram: page = .main
         case .more: page = .main
         case .main: break
         }
@@ -373,6 +435,7 @@ final class HUDModel: ObservableObject {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let code = event.keyCode
         if code == Key.escape {
+            if page == .editor, !confirmLeaveEditor() { return true }
             if page == .editor || page == .logs {
                 withAnimation(Motion.cascade) { goBack() }
                 return true
@@ -716,11 +779,7 @@ struct PopoverView: View {
                 Card(fill: NB.popCard) {
                     StrategyRow(model: model)
                     RowDivider()
-                    InkRow(symbol: "gamecontroller", title: "Обход для игр") {
-                        NimbusSwitch(isOn: model.gameFilterOn, enabled: !model.busy && !model.testing) {
-                            model.toggleGameFilter()
-                        }
-                    }
+                    TelegramRow(model: model)
                     if model.canInstallUpdate {
                         RowDivider()
                         InkRow(symbol: "arrow.down", title: model.versionTitle) {
@@ -829,39 +888,15 @@ struct StatusBlock: View {
     @ViewBuilder private var actionButton: some View {
         let height: CGFloat = large ? 36 : 32
         if phase == .problem {
-            InkButton(title: model.autoTitle, height: height, enabled: model.findEnabled) { model.findAndApply() }
+            HStack(spacing: 6) {
+                PillButton(title: "Выключить", height: height, enabled: !model.busy) { model.performToggle() }
+                InkButton(title: model.autoTitle, height: height, enabled: model.findEnabled) { model.findAndApply() }
+            }
         } else if model.switchOn {
             PillButton(title: "Выключить", height: height, enabled: !model.busy) { model.performToggle() }
         } else {
             InkButton(title: "Включить", height: height, enabled: !model.busy) { model.performToggle() }
         }
-    }
-}
-
-/// «Что делать» on a fault: one line and «Подобрать».
-struct WhatToDoCard: View {
-    @ObservedObject var model: HUDModel
-    var fill: Color = NB.card
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Что делать").font(NB.groupLabel)
-            Text("Подберите другой способ, это около минуты.")
-                .font(NB.body)
-                .foregroundStyle(NB.t2)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 12) {
-                InkButton(title: model.autoTitle, enabled: model.findEnabled) { model.findAndApply() }
-                Button("Сообщить о проблеме") { model.openIssue() }
-                    .buttonStyle(.plain)
-                    .font(NB.rowTitle)
-                    .foregroundStyle(NB.t1)
-                    .underline()
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous).fill(fill))
     }
 }
 
@@ -879,6 +914,10 @@ struct ServicesBlock: View {
             HStack(spacing: 8) {
                 ServiceTile(name: "Discord", symbol: "bubble.left.and.bubble.right.fill", health: model.discord, ms: model.discordMs, fill: fill, large: large)
                 ServiceTile(name: "YouTube", symbol: "play.rectangle.fill", health: model.youtube, ms: model.youtubeMs, fill: fill, large: large)
+                if large {
+                    ServiceTile(name: "Telegram", symbol: "paperplane.fill", health: model.telegramOn ? model.telegram : .off, ms: nil, fill: fill, large: large,
+                                words: ("есть связь", "нет связи"))
+                }
             }
         }
     }
@@ -891,14 +930,16 @@ struct ServiceTile: View {
     let ms: Int?
     var fill: Color = NB.card
     var large = false
+    /// Words for a tile without a time: Telegram says «есть связь» / «нет связи».
+    var words: (ok: String, bad: String)?
 
     private var value: String {
         switch health {
         case .off: return "—"
         case .unknown: return "—"
         case .checking: return "…"
-        case .ok: return ms.map { "\($0) мс" } ?? "ок"
-        case .bad: return "нет ответа"
+        case .ok: return words?.ok ?? ms.map { "\($0) мс" } ?? "ок"
+        case .bad: return words?.bad ?? "нет ответа"
         }
     }
 
@@ -966,6 +1007,22 @@ struct StrategyRow: View {
     }
 }
 
+/// «Telegram»: the local proxy, on its own, independent of the bypass.
+struct TelegramRow: View {
+    @ObservedObject var model: HUDModel
+
+    var body: some View {
+        InkRow(symbol: "paperplane", title: "Telegram") {
+            HStack(spacing: 10) {
+                if model.telegramOn {
+                    Text(model.telegramText).font(NB.secondary).foregroundStyle(NB.t2)
+                }
+                NimbusSwitch(isOn: model.telegramOn) { model.toggleTelegram() }
+            }
+        }
+    }
+}
+
 /// NSMenuItem that runs a closure.
 final class ClosureMenuItem: NSMenuItem {
     private let run: () -> Void
@@ -992,10 +1049,25 @@ struct NoticeBanner: View {
                 .foregroundStyle(NB.onInk)
                 .frame(width: 18, height: 18)
                 .background(Circle().fill(NB.ink))
-            Text(model.notice)
-                .font(NB.body)
-                .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
+            VStack(alignment: .leading, spacing: 10) {
+                Text(model.notice)
+                    .font(NB.body)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                if model.noticeDiagnostics || model.noticeMethods {
+                    HStack(spacing: 6) {
+                        if model.noticeDiagnostics {
+                            InkButton(title: "Открыть диагностику", height: 26) { model.dismissNotice(); model.openWindow(.diagnostics) }
+                        }
+                        if model.noticeCopy {
+                            PillButton(title: "Скопировать отчёт", height: 26) { model.copyReport() }
+                        }
+                        if model.noticeMethods {
+                            InkButton(title: "Открыть Способы", height: 26) { model.dismissNotice(); model.openMethods() }
+                        }
+                    }
+                }
+            }
             Spacer(minLength: 4)
             Button { model.dismissNotice() } label: {
                 Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(NB.t2)

@@ -142,5 +142,37 @@ check(debounce.report(ok: false, visible: false), "two misses")
 check(!debounce.report(ok: true, visible: false), "ok resets")
 check(debounce.report(ok: false, visible: true), "visible shows at once")
 
+eq(GoogleVideo.cacheHost("203.0.113.5 => lax17s08 (203.0.113.0/24)"), "rr1---sn-a5mekn7r.googlevideo.com", "video node")
+eq(GoogleVideo.cacheHost("203.0.113.5 => waw40s03 (203.0.113.0/24)\n"), "rr1---sn-f5fz7n7s.googlevideo.com", "video node newline")
+eq(GoogleVideo.cacheHost("203.0.113.5 => renater-cdg1 (203.0.113.0/24)"), "rr1---sn-gxo5uxg-jqbe.googlevideo.com", "video node dash")
+eq(GoogleVideo.cacheHost(""), nil, "empty mapping")
+eq(GoogleVideo.cacheHost("<html>error</html>"), nil, "html mapping")
+eq(GoogleVideo.cacheHost("203.0.113.5 => ../etc (x)"), nil, "bad mapping")
+
+eq(DefaultListRefresh.decide(current: nil, recorded: nil, bundled: "B", currentLines: 0, bundledLines: 10), .replace, "missing list")
+eq(DefaultListRefresh.decide(current: "B", recorded: "B", bundled: "B", currentLines: 10, bundledLines: 10), .keep, "same list")
+eq(DefaultListRefresh.decide(current: "B", recorded: nil, bundled: "B", currentLines: 10, bundledLines: 10), .record, "record")
+eq(DefaultListRefresh.decide(current: "A", recorded: "A", bundled: "B", currentLines: 8, bundledLines: 10), .replace, "old default")
+eq(DefaultListRefresh.decide(current: "U", recorded: "A", bundled: "B", currentLines: 9, bundledLines: 10), .keep, "user edit")
+eq(DefaultListRefresh.decide(current: "A", recorded: nil, bundled: "B", currentLines: 8, bundledLines: 10), .replace, "smaller, no record")
+eq(DefaultListRefresh.decide(current: "A", recorded: nil, bundled: "B", currentLines: 30, bundledLines: 10), .keep, "bigger, no record")
+
+let serviceOrder = """
+An asterisk (*) denotes that a network service is disabled.
+(1) Wi-Fi
+(Hardware Port: Wi-Fi, Device: en0)
+
+(2) USB 10/100/1000 LAN
+(Hardware Port: USB 10/100/1000 LAN, Device: en7)
+
+(*) Thunderbolt Bridge
+(Hardware Port: Thunderbolt Bridge, Device: bridge0)
+"""
+eq(NetworkServices.service(forDevice: "en0", order: serviceOrder), "Wi-Fi", "service for en0")
+eq(NetworkServices.service(forDevice: "en7", order: serviceOrder), "USB 10/100/1000 LAN", "service for en7")
+eq(NetworkServices.service(forDevice: "en1", order: serviceOrder), nil, "unknown device")
+eq(NetworkServices.service(forDevice: "bridge0", order: serviceOrder), nil, "disabled service")
+eq(NetworkServices.service(forDevice: "en", order: serviceOrder), nil, "prefix is not a match")
+
 print("core: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

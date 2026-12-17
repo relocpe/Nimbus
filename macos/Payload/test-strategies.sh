@@ -194,17 +194,32 @@ wait_for_engine() {
     return 1
 }
 
+# the log of the last failed start; empty when the engine started but did not stay up
+START_LOG=
+
+start_error() {
+    detail=
+    if [ -n "$START_LOG" ] && [ -s "$START_LOG" ]; then
+        detail=$(/usr/bin/grep -v '^[[:space:]]*$' "$START_LOG" | /usr/bin/tail -n 1 | /usr/bin/tr '\t\r' '  ' | /usr/bin/cut -c1-200)
+    fi
+    [ -n "$detail" ] || detail='Движок не запустился за отведённое время'
+    printf '%s' "$detail"
+}
+
 start_strategy() {
     STRATEGY=$1
     OLD_PID=$(/usr/bin/pgrep -x utunws2 2>/dev/null | /usr/bin/head -1)
     printf '%s\n' "$STRATEGY" >"$DATA_ROOT/selected-strategy"
     printf 'any\n' >"$DATA_ROOT/ipset-mode"
     if [ "$INSTALLED" -eq 0 ]; then
-        if ! /bin/sh "$SOURCE/install.sh" "$SOURCE" "$DATA_ROOT" >"$TMP/install.log" 2>&1; then return 1; fi
+        START_LOG=$TMP/install.log
+        if ! /bin/sh "$SOURCE/install.sh" "$SOURCE" "$DATA_ROOT" >"$START_LOG" 2>&1; then return 1; fi
         INSTALLED=1
     else
-        if ! /bin/sh "$BASE/restart.sh" >"$TMP/restart.log" 2>&1; then return 1; fi
+        START_LOG=$TMP/restart.log
+        if ! /bin/sh "$BASE/restart.sh" >"$START_LOG" 2>&1; then return 1; fi
     fi
+    START_LOG=
     wait_for_engine "$OLD_PID"
 }
 
@@ -312,7 +327,7 @@ while IFS="$TAB" read -r STRATEGY_ID STRATEGY_NAME; do
     if ! start_strategy "$STRATEGY_ID"; then
         if cancel_requested; then CANCELLED=1; break; fi
         printf '%-34s %s\n' "$STRATEGY_NAME" 'ошибка запуска' >>"$REPORT"
-        printf '%s\terr\t0\t0\t0\t0\n' "$STRATEGY_NAME" >>"$LIVE"
+        printf '%s\terr\t0\t0\t0\t0\t%s\n' "$STRATEGY_NAME" "$(start_error)" >>"$LIVE"
         /usr/sbin/chown -h "$TEST_UID:$TEST_GID" "$LIVE" 2>/dev/null || true
         continue
     fi

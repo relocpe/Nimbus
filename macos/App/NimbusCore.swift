@@ -528,3 +528,62 @@ final class FaultDebounce {
         return !ok && (visible || failures >= needed)
     }
 }
+
+/// The YouTube page opens without the bypass too often; video comes from a googlevideo node.
+enum GoogleVideo {
+    static let mappingURL = "https://redirector.googlevideo.com/report_mapping?di=no"
+    // report_mapping names the node like "fra16s12"; the sn- host spells the same name with this cipher
+    private static let plain = Array("0123456789abcdefghijklmnopqrstuvwxyz")
+    private static let cipher = Array("7elsz6dkry5cjqx4bipw3ahov29gnu08fmt1")
+
+    static func cacheHost(_ mapping: String?) -> String? {
+        guard let mapping, let arrow = mapping.range(of: "=>") else { return nil }
+        let rest = mapping[arrow.upperBound...].drop { $0 == " " || $0 == "\t" }
+        let name = String(rest.prefix { !$0.isWhitespace && $0 != "(" }).lowercased()
+        guard (3...40).contains(name.count), name.first != "-", name.last != "-" else { return nil }
+        var sn = ""
+        for ch in name {
+            if ch == "-" { sn.append("-"); continue }
+            guard let at = plain.firstIndex(of: ch) else { return nil }
+            sn.append(cipher[at])
+        }
+        return "rr1---sn-" + sn + ".googlevideo.com"
+    }
+}
+
+/// Built-in lists follow the app version unless the user edited them.
+enum DefaultListRefresh {
+    /// ipset-all.txt ships as a stub and is filled by «Обновить списки».
+    static let managed = ["list-general.txt", "list-google.txt", "list-exclude.txt", "ipset-exclude.txt"]
+
+    enum Decision { case keep, replace, record }
+
+    static func decide(current: String?, recorded: String?, bundled: String, currentLines: Int, bundledLines: Int) -> Decision {
+        guard let current else { return .replace }
+        if current == bundled { return recorded == bundled ? .keep : .record }
+        if let recorded { return current == recorded ? .replace : .keep }
+        // no record yet: a copy smaller than ours is an older default, a bigger one came from «Обновить» or the user
+        return currentLines < bundledLines ? .replace : .keep
+    }
+}
+
+/// networksetup speaks service names («Wi-Fi»), the route table device names («en0»).
+enum NetworkServices {
+    /// The service for a device from `networksetup -listnetworkserviceorder`; nil when it is not there or disabled.
+    static func service(forDevice device: String, order: String) -> String? {
+        guard !device.isEmpty else { return nil }
+        var name: String?
+        for raw in order.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("(Hardware Port:") {
+                if line.contains("Device: " + device + ")"), let name { return name }
+                name = nil
+            } else if line.hasPrefix("("), let close = line.firstIndex(of: ")") {
+                let tag = line[line.index(after: line.startIndex)..<close]
+                // "(*)" marks a disabled service
+                name = tag == "*" ? nil : String(line[line.index(after: close)...]).trimmingCharacters(in: .whitespaces)
+            }
+        }
+        return nil
+    }
+}

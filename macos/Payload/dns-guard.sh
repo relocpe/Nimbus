@@ -116,6 +116,11 @@ case "${1:-}" in
         root=${2:?}
         pid=${3:?}
         valid_root "$root" || { echo 'invalid user data path'; exit 1; }
+        # the app runs a staged copy; the watcher and the boot job use the one next to the engine
+        if [ -z "${NIMBUS_DNS_STATE:-}" ] && [ "$0" != "$SELF" ] && [ -f "$0" ]; then
+            /bin/mkdir -p "$(/usr/bin/dirname "$SELF")"
+            /bin/cp "$0" "$SELF" && /bin/chmod 755 "$SELF"
+        fi
         /bin/mkdir -p "$STATE"
         write_plist
         if [ -s "$PIDFILE" ]; then

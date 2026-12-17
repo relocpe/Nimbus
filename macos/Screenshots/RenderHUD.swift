@@ -44,6 +44,9 @@ struct RenderHUD {
             m.leaveAlone = "203.0.113.7, 203.0.113.0/24"
             m.appVersion = "1.9.0"
             m.versionTitle = "Версия 1.9.0"
+            m.telegramOn = true
+            m.telegram = .ok
+            m.telegramSecret = "00112233445566778899aabbccddeeff"
         }
         let logText = """
         11:24:01 запуск · general (ALT3)
@@ -113,7 +116,7 @@ struct RenderHUD {
                 m.testRows = [
                     TestRow(name: "general (ALT3)", score: "23/27", isBest: true),
                     TestRow(name: "general", score: "20/27", isBest: false),
-                    TestRow(name: "general (ALT4)", score: "ошибка", isBest: false),
+                    TestRow(name: "general (ALT4)", score: "ошибка", isBest: false, detail: "pf did not load"),
                 ]
                 m.testBest = "general (ALT3)"
                 m.applyBestEnabled = true
@@ -142,7 +145,48 @@ struct RenderHUD {
             shootWindow("\(stem)-\(theme)-window-settings", dark: dark) { m in
                 base(m)
                 m.page = .settings
+                m.encryptedDnsOn = true
             }
+            shootWindow("\(stem)-\(theme)-window-telegram", dark: dark) { m in
+                base(m)
+                m.page = .telegram
+            }
+            shootWindow("\(stem)-\(theme)-window-games", dark: dark) { m in
+                base(m)
+                m.page = .games
+                m.ipsetMode = "any"
+            }
+            shootWindow("\(stem)-\(theme)-window-site-check", dark: dark) { m in
+                base(m)
+                m.page = .diagnostics
+                m.diagnostics = diagnostics
+                m.dns = .substituted
+                m.siteInput = "example.com"
+                m.siteTarget = "example.com"
+                m.siteRows = [
+                    SiteRow(step: .dns, result: .ok),
+                    SiteRow(step: .tcp, result: .ok),
+                    SiteRow(step: .tls, result: .blocked),
+                    SiteRow(step: .quic, result: .timeout),
+                ]
+                m.siteVerdict = SiteCheck.verdict([.dns: .ok, .tcp: .ok, .tls: .blocked, .quic: .timeout])
+                m.siteCanAdd = true
+            }
+            shoot("\(stem)-\(theme)-main-pick-result", dark: dark, setup: { m in
+                base(m)
+                m.notice = "Подобран способ: general (ALT3)"
+                m.noticeMethods = true
+            })
+            shoot("\(stem)-\(theme)-main-error", dark: dark, setup: { m in
+                base(m)
+                m.running = false
+                m.discord = .off
+                m.youtube = .off
+                m.notice = EngineErrors.explain("pf did not load").text
+                m.noticeError = true
+                m.noticeDiagnostics = true
+                m.noticeCopy = true
+            })
         }
         menuBarSheet("\(out)/macos-menubar-icons")
         exit(0)
