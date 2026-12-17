@@ -6,7 +6,7 @@ ANCHOR=com.apple/zapret-macos
 TOKEN_FILE=/var/run/zapret-macos.pf-token
 
 while kill -0 "$SUPERVISOR_PID" 2>/dev/null && kill -0 "$ENGINE_PID" 2>/dev/null; do
-    sleep 0.2
+    sleep 1
 done
 
 /sbin/pfctl -a "$ANCHOR" -F all >/dev/null 2>&1 || true

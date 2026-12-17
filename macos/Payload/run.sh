@@ -56,6 +56,18 @@ clear_intercept
 /usr/bin/pkill -9 -x utunws >/dev/null 2>&1 || true
 # legacy zapret1 engine from older installs
 
+# engine.log and zapret.log only ever grow: keep the last 512 KB once they pass 1 MB.
+# Both are opened for append, so rewriting in place is safe while the engine writes.
+trim_log() {
+    SIZE=$(/usr/bin/stat -f %z "$1" 2>/dev/null || echo 0)
+    if [ "$SIZE" -gt 1048576 ]; then
+        /usr/bin/tail -c 524288 "$1" >"$1.trim" 2>/dev/null && /bin/cat "$1.trim" >"$1"
+        /bin/rm -f "$1.trim"
+    fi
+}
+trim_log "$BASE/engine.log"
+trim_log "$BASE/zapret.log"
+
 # The interface and gateway the engine sends on. While a VPN owns the default route the physical one is still
 # in the table as a scoped entry, so look for the first default route that is not a tunnel.
 physical_default() {
@@ -70,7 +82,7 @@ PHYSICAL_IFACE=${PHYSICAL% *}
 GATEWAY=${PHYSICAL#* }
 if [ -z "$PHYSICAL" ] || [ -z "$PHYSICAL_IFACE" ] || [ -z "$GATEWAY" ]; then exit 1; fi
 /sbin/ping -c 1 -t 1 "$GATEWAY" >/dev/null 2>&1 || true
-GATEWAY_MAC=$(/usr/sbin/arp -n "$GATEWAY" | /usr/bin/awk '/ at /{print $4; exit}')
+GATEWAY_MAC=$(gateway_mac)
 case "$GATEWAY_MAC" in
     *:*:*:*:*:*) ;;
     *) exit 1 ;;
@@ -84,6 +96,10 @@ if /sbin/route -n get -inet6 default >/var/run/zapret-macos.route6 2>/dev/null; 
     fi
 fi
 /bin/rm -f /var/run/zapret-macos.route6
+
+gateway_mac() {
+    /usr/sbin/arp -n "$GATEWAY" 2>/dev/null | /usr/bin/awk '/ at /{print $4; exit}'
+}
 
 STRATEGY=$(/usr/bin/tr -d '[:space:]' <"$DATA_ROOT/selected-strategy" 2>/dev/null || true)
 if ! printf '%s\n' "$STRATEGY" | /usr/bin/grep -Eq '^general(-[a-z0-9]+)*$' || [ ! -f "$BASE/strategies/$STRATEGY.conf.in" ]; then
@@ -99,7 +115,7 @@ for NAME in list-general.txt list-general-user.txt list-google.txt list-exclude.
     /usr/bin/install -m 0644 "$SOURCE_LIST" "$RUNTIME_LISTS/$NAME"
 done
 # the Discord and Valve ranges ship with the app, so they are never missing or stale
-for NAME in ipset-discord.txt ipset-valve.txt; do
+for NAME in ipset-discord.txt ipset-valve.txt list-nimbus.txt; do
     /usr/bin/install -m 0644 "$BASE/default-lists/$NAME" "$RUNTIME_LISTS/$NAME"
 done
 /usr/sbin/chown -R root:wheel "$RUNTIME_LISTS"
@@ -192,11 +208,17 @@ apply_rules() {
 refresh_endpoints
 if ! apply_rules; then
     # a stale interface name or a bad entry: redirect without the extras rather than not at all
-    apply_rules safe
+    apply_rules safe || true
+fi
+# without the redirect nothing reaches the engine: fail the start instead of looking like it works
+if ! /sbin/pfctl -a "$ANCHOR" -s rules 2>/dev/null | /usr/bin/grep -q 'route-to'; then
+    echo "nimbus: pf did not load the redirect rules" >>"$BASE/engine.log"
+    exit 1
 fi
 
 TICK=0
 LOST=0
+LAST_SECONDS=$(/bin/date +%s)
 while kill -0 "$ENGINE_PID" 2>/dev/null; do
     # waited on, so a stop does not sit out the whole interval
     /bin/sleep 2 &
@@ -213,5 +235,25 @@ while kill -0 "$ENGINE_PID" 2>/dev/null; do
     if [ "$CURRENT" != "$PHYSICAL_IFACE $GATEWAY" ]; then exit 1; fi
     if [ $((TICK % 3)) -eq 1 ]; then refresh_endpoints; fi
     apply_rules || true
+    # after sleep, or on a new router that took the old one's address, the engine would keep sending
+    # to a gateway MAC that is gone: check it after a wake and once a minute
+    NOW_SECONDS=$(/bin/date +%s)
+    if [ $((NOW_SECONDS - LAST_SECONDS)) -gt 20 ] || [ $((TICK % 30)) -eq 0 ]; then
+        NOW_MAC=$(gateway_mac)
+        if [ -z "$NOW_MAC" ]; then
+            /sbin/ping -c 1 -t 1 "$GATEWAY" >/dev/null 2>&1 || true
+            NOW_MAC=$(gateway_mac)
+        fi
+        case "$NOW_MAC" in
+            *:*:*:*:*:*)
+                if [ "$NOW_MAC" != "$GATEWAY_MAC" ]; then
+                    echo "nimbus: gateway MAC changed, restarting" >>"$BASE/engine.log"
+                    exit 1
+                fi
+                ;;
+        esac
+    fi
+    LAST_SECONDS=$NOW_SECONDS
+    if [ $((TICK % 300)) -eq 0 ]; then trim_log "$BASE/engine.log"; fi
 done
 exit 1

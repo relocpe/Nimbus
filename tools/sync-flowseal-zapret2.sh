@@ -105,5 +105,8 @@ for bat in "$TMP/flow"/general*.bat; do
 done
 
 /usr/bin/sort -t "$(printf '\t')" -k1,1 -o "$TSV" "$TSV"
+
+echo "Applying Nimbus overrides..."
+sh "$ROOT/tools/nimbus-overrides.sh" "$PAYLOAD"/strategies/*.conf.in
 count=$(wc -l <"$TSV" | tr -d ' ')
 echo "Done: $count strategies, lua, bin, lists."

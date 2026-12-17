@@ -54,6 +54,9 @@ function emit_token(tok) {
     sub(/[ \t\r]+$/, "", tok)
     if (tok == "") return
     print tok
+    # Telegram WebSocket and DoH hosts of the built-in proxy and DNS ride every domain profile
+    if (tok ~ /^--hostlist=.*list-general-user\.txt"?$/)
+        print "--hostlist=\"" lists "/list-nimbus.txt\""
     if (tok ~ /ipset-exclude-user\.txt/)
         print "--ipset-exclude=\"" lists "/ipset-valve.txt\""
     # user subnets only widen the IP profiles; in template i they narrowed every domain profile

@@ -150,6 +150,7 @@ internal static class Engine
     private static void CopyLists()
     {
         Directory.CreateDirectory(Paths.RuntimeLists);
+        File.WriteAllBytes(Path.Combine(Paths.RuntimeLists, EngineArguments.NimbusHostlist), Payload.Read("payload/default-lists/" + EngineArguments.NimbusHostlist));
         foreach (var name in ListCatalog.Names)
         {
             var source = Path.Combine(Paths.UserLists, name);

@@ -48,6 +48,17 @@ for FILE in "$PAYLOAD"/strategies/*.conf.in; do
     # youtube.com and the other Google domains are only in list-google; QUIC to them needs it too
     QUIC_GOOGLE=$(printf '%s\n' "$OUT" | awk '/^--name="Domain Quic"/ { q = 1; next } /^--new$/ { q = 0 } q && /list-google\.txt/' | grep -c .)
     check "$NAME: Domain Quic uses the Google hostlist" "$QUIC_GOOGLE" 1
+    GOOGLE_TCP=$(printf '%s\n' "$OUT" | awk '/^--name="(Youtube|Domain TLS)"/ { q = 1; next } /^--new$/ { q = 0 } q && /list-google\.txt/' | grep -c .)
+    GOOGLE_TCP_RC=1
+    [ "$GOOGLE_TCP" -ge 1 ] && GOOGLE_TCP_RC=0
+    ok "$NAME: Google domains over TCP have a profile" "$GOOGLE_TCP_RC"
+    YT=$(printf '%s\n' "$OUT" | grep -c '^--name="Youtube"$')
+    if [ "$YT" = 1 ]; then
+        check "$NAME: Youtube profile is TCP 443 on list-google" "$(printf '%s\n' "$OUT" | awk '/^--name="Youtube"$/ { q = 1; next } /^--new$/ { q = 0 } q && (/^--filter-tcp=443$/ || /list-google\.txt/)' | grep -c .)" 2
+    fi
+    check "$NAME: Telegram and DoH hosts follow every user hostlist" "$(printf '%s\n' "$OUT" | grep -c "^--hostlist=\"$LISTS/list-nimbus.txt\"$")" "$(printf '%s\n' "$OUT" | grep -c 'list-general-user\.txt')"
+    TLS_NIMBUS=$(printf '%s\n' "$OUT" | awk '/^--name="Domain TLS"$/ { q = 1; next } /^--new$/ { q = 0 } q && /list-nimbus\.txt/' | grep -c .)
+    check "$NAME: Domain TLS covers Telegram WS and DoH" "$TLS_NIMBUS" 1
     check "$NAME: Googlevideo WS profile injected" "$(printf '%s\n' "$OUT" | grep -c 'GooglevideoWS')" 1
 
     EXCL=$(printf '%s\n' "$OUT" | grep -c 'ipset-exclude-user\.txt')
