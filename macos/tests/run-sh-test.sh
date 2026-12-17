@@ -23,11 +23,13 @@ done
 echo general-simple-fake > "$DATA/selected-strategy"
 echo loaded > "$DATA/ipset-mode"
 
-sed -i "s#/Users/\*/'Library/Application Support/ZapretMac') ;;#*/'Library/Application Support/ZapretMac') ;;#; s#BASE='/Library/Application Support/ZapretMac'#BASE='$BASE'#; s#/var/run/#$T/var/run/#g; s#/var/db/#$T/var/run/#g" "$BASE/run.sh"
-sed -i "s#/var/run/#$T/var/run/#g" "$BASE/watchdog.sh"
+sedi() { expr=$1; shift; perl -pi -e "$expr" "$@"; }
+
+sedi "s#^    /Users/\*/#    */#; s#BASE='/Library/Application Support/ZapretMac'#BASE='$BASE'#; s#/var/run/#$T/var/run/#g; s#/var/db/#$T/var/run/#g" "$BASE/run.sh"
+sedi "s#/var/run/#$T/var/run/#g" "$BASE/watchdog.sh"
 for tool in /sbin/pfctl /sbin/route /sbin/ping /sbin/ifconfig /usr/sbin/netstat /usr/sbin/arp /usr/sbin/ndp /usr/sbin/sysctl /usr/sbin/chown /usr/sbin/lsof /usr/bin/pkill /usr/bin/stat /usr/bin/install; do
     name=$(basename "$tool")
-    sed -i "s#$tool#$BIN/$name#g" "$BASE/run.sh" "$BASE/watchdog.sh"
+    sedi "s#$tool#$BIN/$name#g" "$BASE/run.sh" "$BASE/watchdog.sh"
 done
 
 stub() { printf '#!/bin/sh\n%s\n' "$2" > "$BIN/$1"; chmod 755 "$BIN/$1"; }
