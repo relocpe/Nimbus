@@ -93,6 +93,7 @@ internal sealed class AppController
         LoadTelegram();
         if (model.TelegramOn) StartTelegram(quiet: true);
         model.EncryptedDnsOn = State.Read(Paths.EncryptedDnsEnabled) == "1";
+        if (State.Read(Paths.LanProxyEnabled) == "1") StartLanProxy();
         Microsoft.Win32.SystemEvents.PowerModeChanged += (_, e) => Application.Current.Dispatcher.BeginInvoke(() => OnPower(e.Mode));
         System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += (_, _) => Application.Current.Dispatcher.BeginInvoke(() => { networkChanged = true; lastVpnProbe = DateTime.MinValue; });
         if (showOnLaunch) hud.ShowHud();
@@ -167,6 +168,14 @@ internal sealed class AppController
         };
         model.CommitTelegramPort = CommitTelegramPort;
         model.ToggleEncryptedDns = ToggleEncryptedDns;
+        model.ToggleLanProxy = ToggleLanProxy;
+        model.CopyLanProxy = () =>
+        {
+            model.LanProxyHost = LanProxyService.LanAddress();
+            if (!model.LanProxyHasHost) return;
+            try { Clipboard.SetText(model.LanProxyAddress); ShowNotice("Адрес скопирован"); }
+            catch (Exception ex) { ShowError(ex.Message); }
+        };
         model.CheckSite = CheckSite;
         model.AddSiteToList = AddSiteToList;
     }
@@ -1055,6 +1064,38 @@ internal sealed class AppController
             TaskScheduler.FromCurrentSynchronizationContext());
     }
 
+    // Прокси для телефона
+
+    private readonly LanProxyService lanProxy = new();
+
+    private void StartLanProxy()
+    {
+        try { lanProxy.Start(LanProxy.DefaultPort); }
+        catch (Exception ex)
+        {
+            Log.Write("lan proxy: " + ex.Message);
+            model.LanProxyOn = false;
+            State.Write(Paths.LanProxyEnabled, "0");
+            ShowNotice($"Прокси для телефона не запустился: порт {LanProxy.DefaultPort} занят", error: true);
+            return;
+        }
+        model.LanProxyOn = true;
+        model.LanProxyHost = LanProxyService.LanAddress();
+    }
+
+    private void ToggleLanProxy()
+    {
+        if (model.LanProxyOn)
+        {
+            lanProxy.Stop();
+            model.LanProxyOn = false;
+            State.Write(Paths.LanProxyEnabled, "0");
+            return;
+        }
+        try { State.Write(Paths.LanProxyEnabled, "1"); } catch (Exception ex) { ShowError(ex.Message); return; }
+        StartLanProxy();
+    }
+
     // Зашифрованный DNS
 
     private void ToggleEncryptedDns()
@@ -1261,6 +1302,7 @@ internal sealed class AppController
         model.VpnNote = match.IsVpn && !fullTunnel ? (match.Reason ?? "VPN") + " · не трогаем" : "";
         model.NetworkInterface = nicName;
         model.NetworkAddress = nicAddress;
+        if (model.LanProxyOn) model.LanProxyHost = LanProxyService.LanAddress();
         FollowNetwork(snapshot);
         vpnActive = match.IsVpn;
         FollowDns();

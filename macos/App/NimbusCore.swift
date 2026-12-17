@@ -63,10 +63,11 @@ enum TelegramProxy {
     }
 
     /// Reads the DC and protocol from the client's 64-byte init; nil for a wrong secret or protocol.
-    static func parseInit(_ handshake: [UInt8], secret: [UInt8]) -> ClientInit? {
+    /// secret nil: a plain obfuscated2 client (no MTProxy secret), as Telegram talks through SOCKS5.
+    static func parseInit(_ handshake: [UInt8], secret: [UInt8]?) -> ClientInit? {
         guard handshake.count >= handshakeLength else { return nil }
         let prekeyAndIV = Array(handshake[8..<56])
-        let key = sha256(Array(prekeyAndIV[0..<32]) + secret)
+        let key = clientKey(Array(prekeyAndIV[0..<32]), secret)
         guard let ctr = AesCtr(key: key, iv: Array(prekeyAndIV[32..<48])) else { return nil }
         let plain = ctr.transform(Array(handshake[0..<handshakeLength]))
         let proto = le32(plain, 56)
@@ -114,13 +115,18 @@ enum TelegramProxy {
         }
     }
 
-    static func buildCiphers(clientPrekeyAndIV: [UInt8], secret: [UInt8], relayInit: [UInt8]) -> Ciphers? {
+    static func clientKey(_ prekey: [UInt8], _ secret: [UInt8]?) -> [UInt8] {
+        guard let secret else { return prekey }
+        return sha256(prekey + secret)
+    }
+
+    static func buildCiphers(clientPrekeyAndIV: [UInt8], secret: [UInt8]?, relayInit: [UInt8]) -> Ciphers? {
         let reversed = Array(clientPrekeyAndIV.reversed())
         let relay = Array(relayInit[8..<56])
         let relayReversed = Array(relay.reversed())
         guard
-            let clientDecrypt = AesCtr(key: sha256(Array(clientPrekeyAndIV[0..<32]) + secret), iv: Array(clientPrekeyAndIV[32..<48])),
-            let clientEncrypt = AesCtr(key: sha256(Array(reversed[0..<32]) + secret), iv: Array(reversed[32..<48])),
+            let clientDecrypt = AesCtr(key: clientKey(Array(clientPrekeyAndIV[0..<32]), secret), iv: Array(clientPrekeyAndIV[32..<48])),
+            let clientEncrypt = AesCtr(key: clientKey(Array(reversed[0..<32]), secret), iv: Array(reversed[32..<48])),
             let telegramEncrypt = AesCtr(key: Array(relay[0..<32]), iv: Array(relay[32..<48])),
             let telegramDecrypt = AesCtr(key: Array(relayReversed[0..<32]), iv: Array(relayReversed[32..<48]))
         else { return nil }
@@ -586,4 +592,108 @@ enum NetworkServices {
         }
         return nil
     }
+}
+
+// MARK: - Proxy for phones on the local network
+
+/// One port for HTTP CONNECT / plain HTTP (Wi-Fi proxy on a phone) and SOCKS5 (Telegram), local network only.
+enum LanProxy {
+    static let defaultPort = 8080
+
+    enum Kind: Equatable { case socks5, http }
+
+    /// SOCKS5 opens with its version byte; anything else is read as an HTTP request.
+    static func kind(firstByte: UInt8) -> Kind { firstByte == 5 ? .socks5 : .http }
+
+    static func ipv4(_ s: String) -> UInt32? {
+        let parts = s.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 4 else { return nil }
+        var v: UInt32 = 0
+        for p in parts {
+            guard !p.isEmpty, p.count <= 3, let n = UInt32(p), n <= 255 else { return nil }
+            v = v << 8 | n
+        }
+        return v
+    }
+
+    private static func inRange(_ v: UInt32, _ cidr: String) -> Bool {
+        let parts = cidr.split(separator: "/")
+        guard parts.count == 2, let base = ipv4(String(parts[0])), let bits = UInt32(parts[1]) else { return false }
+        let mask: UInt32 = bits == 0 ? 0 : ~UInt32(0) << (32 - bits)
+        return v & mask == base & mask
+    }
+
+    private static let privateV4 = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "127.0.0.0/8"]
+
+    /// Clients we serve: private and link-local ranges (and loopback), nothing from outside.
+    static func isAllowedClient(_ address: String) -> Bool {
+        var a = address.lowercased()
+        if let pct = a.firstIndex(of: "%") { a = String(a[..<pct]) }
+        if a.hasPrefix("::ffff:") { a = String(a.dropFirst(7)) }
+        if let v = ipv4(a) { return privateV4.contains { inRange(v, $0) } }
+        guard a.contains(":") else { return false }
+        if a == "::1" { return true }
+        if a.hasPrefix("fe8") || a.hasPrefix("fe9") || a.hasPrefix("fea") || a.hasPrefix("feb") { return true }
+        return a.hasPrefix("fc") || a.hasPrefix("fd")
+    }
+
+    private static let telegramV4 = [
+        "91.108.4.0/22", "91.108.8.0/22", "91.108.12.0/22", "91.108.16.0/22", "91.108.20.0/22", "91.108.56.0/22",
+        "91.105.192.0/23", "95.161.64.0/20", "149.154.160.0/20", "185.76.151.0/24",
+    ]
+
+    static func isTelegram(_ address: String) -> Bool {
+        guard let v = ipv4(address) else { return false }
+        return telegramV4.contains { inRange(v, $0) }
+    }
+
+    struct HttpRequest: Equatable {
+        let connect: Bool
+        let host: String
+        let port: UInt16
+        /// For plain HTTP: the head to send upstream, origin-form and without proxy headers.
+        let forward: String
+    }
+
+    static func splitHostPort(_ s: String, defaultPort: UInt16) -> (String, UInt16)? {
+        var host = s
+        var port = defaultPort
+        if s.hasPrefix("[") {
+            guard let end = s.firstIndex(of: "]") else { return nil }
+            host = String(s[s.index(after: s.startIndex)..<end])
+            let rest = s[s.index(after: end)...]
+            if rest.hasPrefix(":") { guard let p = UInt16(rest.dropFirst()) else { return nil }; port = p }
+        } else if let colon = s.lastIndex(of: ":") {
+            host = String(s[..<colon])
+            guard let p = UInt16(s[s.index(after: colon)...]) else { return nil }
+            port = p
+        }
+        return host.isEmpty || port == 0 ? nil : (host, port)
+    }
+
+    static func parseHttp(_ head: String) -> HttpRequest? {
+        var lines = head.components(separatedBy: "\r\n")
+        let first = lines.removeFirst().split(separator: " ", omittingEmptySubsequences: true).map(String.init)
+        guard first.count == 3 else { return nil }
+        let method = first[0].uppercased()
+        if method == "CONNECT" {
+            guard let target = splitHostPort(first[1], defaultPort: 443) else { return nil }
+            return HttpRequest(connect: true, host: target.0, port: target.1, forward: "")
+        }
+        guard first[1].lowercased().hasPrefix("http://") else { return nil }
+        let rest = first[1].dropFirst(7)
+        let slash = rest.firstIndex(of: "/") ?? rest.endIndex
+        guard let target = splitHostPort(String(rest[..<slash]), defaultPort: 80) else { return nil }
+        let path = slash == rest.endIndex ? "/" : String(rest[slash...])
+        let kept = lines.filter { line in
+            let l = line.lowercased()
+            return !l.hasPrefix("proxy-connection:") && !l.hasPrefix("proxy-authorization:")
+        }
+        let headers = kept.filter { !$0.isEmpty }
+        let forward = ([first[0] + " " + path + " " + first[2]] + headers).joined(separator: "\r\n") + "\r\n\r\n"
+        return HttpRequest(connect: false, host: target.0, port: target.1, forward: forward)
+    }
+
+    /// Opens Telegram's "add proxy" screen when scanned with the phone camera.
+    static func telegramLink(host: String, port: Int) -> String { "tg://socks?server=\(host)&port=\(port)" }
 }

@@ -97,30 +97,7 @@ internal sealed class TelegramService
                     Log.Write("telegram: wrong secret or protocol");
                     return;
                 }
-                var relay = TelegramProxy.RelayInit(init.Proto, init.DcIndex);
-                var ciphers = TelegramProxy.BuildCiphers(init.PrekeyAndIv, secret, relay);
-
-                var ws = await ConnectWebSocketAsync(init, token);
-                if (ws != null)
-                {
-                    using (ws)
-                    {
-                        await ws.SendAsync(relay, token);
-                        await BridgeWebSocketAsync(stream, ws, ciphers, new MtProtoSplitter(init.Proto), token);
-                    }
-                    return;
-                }
-                var table = init.TestDc ? TelegramProxy.TestDcIps : TelegramProxy.DcIps;
-                if (!table.TryGetValue(init.Dc, out var ip)) return;
-                using var tcp = new TcpClient { NoDelay = true };
-                using (var connect = CancellationTokenSource.CreateLinkedTokenSource(token))
-                {
-                    connect.CancelAfter(TimeSpan.FromSeconds(10));
-                    await tcp.ConnectAsync(IPAddress.Parse(ip), 443, connect.Token);
-                }
-                var upstream = tcp.GetStream();
-                await upstream.WriteAsync(relay, token);
-                await BridgeTcpAsync(stream, upstream, ciphers, token);
+                await RelayAsync(stream, init, secret, token);
             }
             catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or EndOfStreamException or System.Security.Authentication.AuthenticationException)
             {
@@ -130,6 +107,38 @@ internal sealed class TelegramService
                 Log.Write("telegram: " + ex.Message);
             }
         }
+    }
+
+    /// <summary>Carries a parsed client to Telegram: WebSocket first, plain TCP to the DC last. Secret null: a plain
+    /// client from the phone proxy.</summary>
+    internal static async Task RelayAsync(NetworkStream stream, TelegramProxy.ClientInit init, byte[]? secret, CancellationToken token)
+    {
+        var relay = TelegramProxy.RelayInit(init.Proto, init.DcIndex);
+        var ciphers = secret == null
+            ? TelegramProxy.BuildCiphersPlain(init.PrekeyAndIv, relay)
+            : TelegramProxy.BuildCiphers(init.PrekeyAndIv, secret, relay);
+
+        var ws = await ConnectWebSocketAsync(init, token);
+        if (ws != null)
+        {
+            using (ws)
+            {
+                await ws.SendAsync(relay, token);
+                await BridgeWebSocketAsync(stream, ws, ciphers, new MtProtoSplitter(init.Proto), token);
+            }
+            return;
+        }
+        var table = init.TestDc ? TelegramProxy.TestDcIps : TelegramProxy.DcIps;
+        if (!table.TryGetValue(init.Dc, out var ip)) return;
+        using var tcp = new TcpClient { NoDelay = true };
+        using (var connect = CancellationTokenSource.CreateLinkedTokenSource(token))
+        {
+            connect.CancelAfter(TimeSpan.FromSeconds(10));
+            await tcp.ConnectAsync(IPAddress.Parse(ip), 443, connect.Token);
+        }
+        var upstream = tcp.GetStream();
+        await upstream.WriteAsync(relay, token);
+        await BridgeTcpAsync(stream, upstream, ciphers, token);
     }
 
     /// <summary>The original's order: Telegram's WS front (direct SNI, then fronted), then the Cloudflare proxy domains.</summary>

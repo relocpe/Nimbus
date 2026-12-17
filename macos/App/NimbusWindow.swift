@@ -1,3 +1,5 @@
+import CoreImage
+import CoreImage.CIFilterBuiltins
 import AppKit
 import SwiftUI
 
@@ -788,6 +790,17 @@ struct SettingsPage: View {
                         NimbusSwitch(isOn: model.encryptedDnsOn, enabled: !model.busy, action: model.toggleEncryptedDns)
                     }
                     RowDivider()
+                    InkRow(symbol: "iphone", title: "Прокси для телефона") {
+                        NimbusSwitch(isOn: model.lanProxyOn, action: model.toggleLanProxy)
+                    }
+                    if model.lanProxyOn {
+                        InkRow(title: model.lanProxyAddress) {
+                            PillButton(title: "Копировать", height: 26, enabled: !model.lanProxyHost.isEmpty) { model.copyLanProxy() }
+                            PillButton(title: "Как подключить", height: 26) { model.lanProxyHelpShown = true }
+                        }
+                        .sheet(isPresented: $model.lanProxyHelpShown) { ProxyHelpView(model: model) }
+                    }
+                    RowDivider()
                     InkRow(symbol: "pause.fill", title: "Автопауза при VPN") {
                         NimbusSwitch(isOn: model.autoPauseVpn, action: model.toggleAutoPause)
                     }
@@ -1062,5 +1075,68 @@ struct SiteCheckCard: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - Proxy for phones: how to connect
+
+struct ProxyHelpView: View {
+    @ObservedObject var model: HUDModel
+    @State private var android = false
+
+    private var host: String { model.lanProxyHost.isEmpty ? "адрес компьютера" : model.lanProxyHost }
+    private var port: String { String(model.lanProxyPort) }
+
+    private var wifi: [String] {
+        android
+            ? ["Настройки > Wi-Fi > ваша сеть > Изменить (или Дополнительно)", "Прокси > Вручную", "Узел: \(host), порт: \(port)", "Сохранить"]
+            : ["Настройки > Wi-Fi > (i) у вашей сети", "Настройка прокси > Вручную", "Сервер: \(host), порт: \(port)", "Сохранить"]
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Как подключить телефон").font(NB.rowTitle)
+                Spacer()
+                PillButton(title: "Готово", height: 26) { model.lanProxyHelpShown = false }
+            }
+            InkSegmented(options: [SegmentOption(id: "ios", title: "iPhone"), SegmentOption(id: "android", title: "Android")],
+                         selection: android ? "android" : "ios", enabled: true) { android = $0 == "android" }
+            Text("YouTube и браузер").font(NB.rowTitle)
+            steps(wifi)
+            Text("Telegram").font(NB.rowTitle)
+            HStack(alignment: .top, spacing: 14) {
+                steps(["Наведите камеру телефона на код и откройте Telegram", "Или вручную: Настройки > Данные и память > Прокси > Добавить прокси > SOCKS5", "Сервер: \(host), порт: \(port)"])
+                if let qr = QRImage.make(LanProxy.telegramLink(host: model.lanProxyHost, port: model.lanProxyPort)), !model.lanProxyHost.isEmpty {
+                    Image(nsImage: qr).interpolation(.none).resizable().frame(width: 132, height: 132)
+                }
+            }
+            Text("Компьютер должен быть включён и в той же сети Wi-Fi. Чтобы отключить, верните «Прокси: Выкл» в настройках Wi-Fi и выключите прокси в Telegram.")
+                .font(NB.secondary).foregroundStyle(NB.t2).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(20)
+        .frame(width: 460)
+    }
+
+    private func steps(_ items: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(items.enumerated()), id: \.offset) { i, text in
+                Text("\(i + 1). \(text)").font(NB.body).foregroundStyle(NB.t1)
+                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+enum QRImage {
+    static func make(_ text: String) -> NSImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(text.utf8)
+        filter.correctionLevel = "M"
+        guard let output = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 8, y: 8)) else { return nil }
+        let rep = NSCIImageRep(ciImage: output)
+        let image = NSImage(size: rep.size)
+        image.addRepresentation(rep)
+        return image
     }
 }

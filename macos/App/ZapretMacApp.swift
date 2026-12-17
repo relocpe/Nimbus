@@ -85,6 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var vpnProbing = false
     private var startingSmartTest = false
     private let telegramService = TelegramService()
+    private let lanProxy = LanProxyService()
     private let dnsResolver = DnsResolver()
     private let discordDebounce = FaultDebounce()
     private let youtubeDebounce = FaultDebounce()
@@ -314,6 +315,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hudModel.copyTelegramLink = { [weak self] in self?.copyTelegramLink() }
         hudModel.commitTelegramPort = { [weak self] in self?.commitTelegramPort() }
         hudModel.toggleEncryptedDns = { [weak self] in self?.toggleEncryptedDns() }
+        hudModel.toggleLanProxy = { [weak self] in self?.toggleLanProxy() }
+        hudModel.copyLanProxy = { [weak self] in self?.copyLanProxy() }
         hudModel.checkSite = { [weak self] in self?.checkSite() }
         hudModel.addSiteToList = { [weak self] in self?.addSiteToList() }
     }
@@ -1300,6 +1303,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         hudModel.update(\.networkInterface, interface)
         hudModel.update(\.networkAddress, address)
+        if hudModel.lanProxyOn { hudModel.update(\.lanProxyHost, LanProxyService.lanAddress() ?? "") }
         // VPN traffic is left alone, so a VPN is a note, not a warning; only a client that takes over every connection is
         let fullTunnel = reason.map(TunnelProbe.isFullTunnelClient) ?? false
         hudModel.update(\.vpnWarning, fullTunnel ? "\(reason ?? "WARP") · обход не сработает" : "")
@@ -1669,6 +1673,7 @@ extension AppDelegate {
         // whatever an earlier session left in dns-want must not be applied before our resolver is up
         writeDnsWant("off")
         loadTelegram()
+        if readState(from: dataFile("lan-proxy-enabled")) == "1" { startLanProxy() }
         if readState(from: dataFile("encrypted-dns")) == "1" { startEncryptedDns(announce: false) }
         let center = NSWorkspace.shared.notificationCenter
         center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
@@ -1787,6 +1792,42 @@ extension AppDelegate {
     }
 
     // MARK: Telegram
+
+    // MARK: proxy for phones
+
+    private func startLanProxy() {
+        lanProxy.start(port: LanProxy.defaultPort) { [weak self] error in
+            guard let self else { return }
+            guard error == nil else {
+                self.hudModel.lanProxyOn = false
+                try? self.writeState("0", to: self.dataFile("lan-proxy-enabled"))
+                self.showNotice("Прокси для телефона не запустился: порт \(LanProxy.defaultPort) занят.", error: true)
+                return
+            }
+            self.hudModel.lanProxyOn = true
+            self.hudModel.lanProxyHost = LanProxyService.lanAddress() ?? ""
+        }
+    }
+
+    fileprivate func toggleLanProxy() {
+        if hudModel.lanProxyOn {
+            lanProxy.stop()
+            hudModel.lanProxyOn = false
+            hudModel.lanProxyHelpShown = false
+            try? writeState("0", to: dataFile("lan-proxy-enabled"))
+        } else {
+            try? writeState("1", to: dataFile("lan-proxy-enabled"))
+            startLanProxy()
+        }
+    }
+
+    fileprivate func copyLanProxy() {
+        hudModel.lanProxyHost = LanProxyService.lanAddress() ?? ""
+        guard !hudModel.lanProxyHost.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(hudModel.lanProxyAddress, forType: .string)
+        showNotice("Адрес скопирован")
+    }
 
     fileprivate func loadTelegram() {
         let port = Int(readState(from: dataFile("telegram-port"))) ?? TelegramProxy.defaultPort

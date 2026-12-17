@@ -415,6 +415,20 @@
                                     <TextBlock Text="Зашифрованный DNS" FontSize="14" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Border>
+
+                            <Border Style="{StaticResource SetCard}">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding LanProxyOn}" Click="ToggleLanProxy_Click" />
+                                        <TextBlock Text="Прокси для телефона" FontSize="14" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <DockPanel Margin="0,10,0,0" Visibility="{Binding LanProxyOn, Converter={StaticResource Vis}}">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Height="28" Content="Как подключить" Click="LanProxyHelp_Click" />
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Height="28" Content="Копировать" Margin="0,0,6,0" IsEnabled="{Binding LanProxyHasHost}" Click="CopyLanProxy_Click" />
+                                        <TextBlock Text="{Binding LanProxyAddress}" FontSize="13" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
                             <TextBlock Text="Приложение" Style="{StaticResource GroupLabel}" Margin="0,6,0,6" />
                             <Border Style="{StaticResource SetCard}">
                                 <DockPanel>
