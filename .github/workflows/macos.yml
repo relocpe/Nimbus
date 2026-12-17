@@ -16,8 +16,9 @@ jobs:
       - name: Shell checks and pf helper tests
         run: |
           command -v shellcheck >/dev/null || brew install shellcheck
-          shellcheck -x -S warning macos/Payload/run.sh macos/Payload/stop.sh macos/Payload/pf-lib.sh macos/Payload/conf-lib.sh macos/tests/pf-lib-test.sh macos/tests/conf-lib-test.sh macos/tests/overrides-test.sh macos/Payload/update-app.sh tools/update-ipsets.sh tools/nimbus-overrides.sh macos/Payload/dns-guard.sh macos/tests/dns-guard-test.sh macos/tests/run-sh-test.sh
+          shellcheck -x -S warning macos/Payload/run.sh macos/Payload/stop.sh macos/Payload/pf-lib.sh macos/Payload/conf-lib.sh macos/tests/pf-lib-test.sh macos/tests/conf-lib-test.sh macos/tests/overrides-test.sh macos/Payload/update-app.sh tools/update-ipsets.sh tools/nimbus-overrides.sh macos/Payload/dns-guard.sh macos/tests/dns-guard-test.sh macos/tests/run-sh-test.sh macos/tests/pf-reload-test.sh
           sh macos/tests/run-sh-test.sh
+          sh macos/tests/pf-reload-test.sh
           sh macos/tests/pf-lib-test.sh
           sh macos/tests/dns-guard-test.sh
           sh macos/tests/conf-lib-test.sh
