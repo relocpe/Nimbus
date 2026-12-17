@@ -1051,12 +1051,7 @@ struct TelegramRow: View {
 
     var body: some View {
         InkRow(symbol: "paperplane", title: "Telegram") {
-            HStack(spacing: 10) {
-                if model.telegramOn {
-                    Text(model.telegramText).font(NB.secondary).foregroundStyle(NB.t2)
-                }
-                NimbusSwitch(isOn: model.telegramOn) { model.toggleTelegram() }
-            }
+            NimbusSwitch(isOn: model.telegramOn) { model.toggleTelegram() }
         }
     }
 }
