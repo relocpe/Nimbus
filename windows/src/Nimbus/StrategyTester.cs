@@ -69,12 +69,15 @@ internal sealed class StrategyTester
                 Progress?.Invoke($"Стратегия {number}/{strategies.Count}: {strategy.Name}");
                 try
                 {
-                    await Task.Run(() => Engine.Start(strategy.Id, IpsetModes.Any, prepare: false, gameFilterMode: GameFilterModes.Off, youtubeWsMode: YoutubeWsModes.DefaultId), cancel);
+                    // the ipset stays «any» so every strategy is scored on the same targets; game filter and the
+                    // YouTube mode are the user's, otherwise the winner may not behave the same once applied
+                    await Task.Run(() => Engine.Start(strategy.Id, IpsetModes.Any, prepare: false, gameFilterMode: originalGameFilter, youtubeWsMode: originalYoutubeWs), cancel);
                 }
-                catch (Exception) when (!cancel.IsCancellationRequested)
+                catch (Exception ex) when (!cancel.IsCancellationRequested)
                 {
-                    report.AppendLine($"{strategy.Name,-34} ошибка запуска");
-                    var failed = new StrategyResult(strategy.Name, 0, 0, 0, Error: true);
+                    report.AppendLine($"{strategy.Name,-34} ошибка запуска: {ex.Message}");
+                    var detail = string.Join(" ", ex.Message.Replace("\r", "").Split('\n').Take(3)).Trim();
+                    var failed = new StrategyResult(strategy.Name, 0, 0, 0, Error: true, Detail: detail);
                     best.Add(failed);
                     Result?.Invoke(failed);
                     continue;

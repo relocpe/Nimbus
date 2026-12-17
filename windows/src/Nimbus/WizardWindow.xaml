@@ -61,6 +61,11 @@
                             <TextBlock Text="VPN" FontSize="14" VerticalAlignment="Center" />
                         </DockPanel>
                         <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="16,0,0,0" />
+                        <DockPanel Height="48" Margin="16,0">
+                            <TextBlock DockPanel.Dock="Right" Text="Если спросит про Nimbus, разрешите" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
+                            <TextBlock Text="SmartScreen и антивирус" FontSize="14" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="16,0,0,0" />
                         <DockPanel Height="56" Margin="16,0">
                             <Button x:Name="DnsFix" DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Как сменить DNS" Click="DnsFix_Click" VerticalAlignment="Center" Margin="12,0,0,0" Visibility="Collapsed" />
                             <TextBlock x:Name="DnsValue" DockPanel.Dock="Right" Text="Проверяем…" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />

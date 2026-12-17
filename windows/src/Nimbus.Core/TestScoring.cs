@@ -1,6 +1,6 @@
 namespace Nimbus.Core;
 
-public sealed record StrategyResult(string Name, int Score, int Total, int TlsScore, bool Error = false)
+public sealed record StrategyResult(string Name, int Score, int Total, int TlsScore, bool Error = false, string Detail = "")
 {
     public string ScoreText => Error ? "ошибка" : $"{Score}/{Total}";
 }

@@ -45,6 +45,15 @@ internal static class Paths
     public static string WizardDone => Path.Combine(DataRoot, "wizard-done");
     public static string TestReport => Path.Combine(DataRoot, "strategy-test.txt");
     public static string UpdateError => Path.Combine(DataRoot, "update-error");
+    /// <summary>Written before the new exe starts; the new version deletes it once it is up (Updater.Watch rolls back otherwise).</summary>
+    public static string UpdatePending => Path.Combine(DataRoot, "update-pending");
+    public static string DefaultListHashes => Path.Combine(DataRoot, "default-lists.sha256");
+    public static string TelegramEnabled => Path.Combine(DataRoot, "telegram-enabled");
+    public static string TelegramPort => Path.Combine(DataRoot, "telegram-port");
+    public static string TelegramSecret => Path.Combine(DataRoot, "telegram-secret");
+    public static string EncryptedDnsEnabled => Path.Combine(DataRoot, "encrypted-dns");
+    /// <summary>The adapter DNS as it was before encrypted DNS; its presence means ours is in place.</summary>
+    public static string DnsBackup => Path.Combine(Base, "dns-backup");
 
     public static string ExecutablePath => Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Nimbus.exe");
 }

@@ -25,6 +25,8 @@ internal partial class WizardWindow : Window
         Closed += (_, _) =>
         {
             model.PropertyChanged -= OnModelChanged;
+            // the pick goes on without the window: closing on the last step is the same as «Готово»
+            if (step == 3) done = true;
             finished();
         };
         ShowStep(1);
@@ -48,7 +50,11 @@ internal partial class WizardWindow : Window
             dots[i].Background = (System.Windows.Media.Brush)FindResource(i == n - 1 ? "InkBrush" : "LineBrush");
         }
         if (n == 2) RunChecks();
-        if (n == 3) UpdatePick();
+        if (n == 3)
+        {
+            if (!model.Testing && model.TestBest.Length == 0) startPick();
+            UpdatePick();
+        }
     }
 
     private async void RunChecks()

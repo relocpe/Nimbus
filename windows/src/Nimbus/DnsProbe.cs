@@ -34,7 +34,7 @@ internal static class DnsProbe
         return DnsSubstitution.Classify(samples);
     }
 
-    private static async Task<List<IPAddress>> SystemResolveAsync(string host)
+    internal static async Task<List<IPAddress>> SystemResolveAsync(string host)
     {
         try
         {
@@ -49,7 +49,7 @@ internal static class DnsProbe
         }
     }
 
-    private static async Task<List<IPAddress>> DohResolveAsync(string host, CancellationToken cancel)
+    internal static async Task<List<IPAddress>> DohResolveAsync(string host, CancellationToken cancel)
     {
         foreach (var server in DohServers)
         {
@@ -69,7 +69,7 @@ internal static class DnsProbe
         return new List<IPAddress>();
     }
 
-    private static async Task<bool> AnyRealAsync(string host, IReadOnlyList<IPAddress> ips, CancellationToken cancel)
+    internal static async Task<bool> AnyRealAsync(string host, IReadOnlyList<IPAddress> ips, CancellationToken cancel)
     {
         foreach (var ip in ips.Where(ip => !DnsSubstitution.IsBogus(ip)).Take(3))
         {

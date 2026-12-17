@@ -1,0 +1,230 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Win32;
+using Nimbus.Core;
+
+namespace Nimbus;
+
+/// <summary>
+/// «Зашифрованный DNS»: a resolver on 127.0.0.1:53 and [::1]:53 that sends every query over DoH (Cloudflare, Google,
+/// Quad9, by their own addresses), and the system DNS of the active adapter pointed at it. The adapter's own settings
+/// are saved to dns-backup before the change and put back on off, quit, a VPN, sleep, a network change, and on the next
+/// start after a crash.
+/// </summary>
+internal sealed class DnsService
+{
+    private readonly List<UdpClient> sockets = new();
+    private CancellationTokenSource? cancel;
+    private readonly DohRotation rotation = new(EncryptedDns.Servers.Length);
+    private readonly HttpClient[] clients;
+    private string appliedInterface = "";
+
+    public bool Running => sockets.Count > 0;
+    public bool Applied => File.Exists(Paths.DnsBackup);
+
+    public DnsService()
+    {
+        clients = EncryptedDns.Servers.Select(server =>
+        {
+            var handler = new SocketsHttpHandler
+            {
+                ConnectTimeout = TimeSpan.FromSeconds(3),
+                PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+                // never through the system resolver: that is us
+                ConnectCallback = async (context, token) =>
+                {
+                    Exception? last = null;
+                    foreach (var address in server.Addresses)
+                    {
+                        var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                        try
+                        {
+                            await socket.ConnectAsync(IPAddress.Parse(address), context.DnsEndPoint.Port, token);
+                            return new NetworkStream(socket, true);
+                        }
+                        catch (Exception ex)
+                        {
+                            last = ex;
+                            socket.Dispose();
+                        }
+                    }
+                    throw last ?? new IOException("no address");
+                },
+            };
+            return new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(4) };
+        }).ToArray();
+    }
+
+    public void Start()
+    {
+        if (Running) return;
+        cancel = new CancellationTokenSource();
+        foreach (var endpoint in new[] { new IPEndPoint(IPAddress.Loopback, 53), new IPEndPoint(IPAddress.IPv6Loopback, 53) })
+        {
+            try
+            {
+                var udp = new UdpClient(endpoint);
+                sockets.Add(udp);
+                var token = cancel.Token;
+                _ = Task.Run(() => ServeAsync(udp, token));
+            }
+            catch (Exception ex)
+            {
+                Log.Write($"dns: cannot listen on {endpoint}: {ex.Message}");
+            }
+        }
+        if (!sockets.Any(s => ((IPEndPoint)s.Client.LocalEndPoint!).AddressFamily == AddressFamily.InterNetwork))
+        {
+            Stop();
+            throw new InvalidOperationException("Порт 53 занят другой программой. Закройте её или выключите зашифрованный DNS.");
+        }
+    }
+
+    public void Stop()
+    {
+        cancel?.Cancel();
+        foreach (var s in sockets) s.Dispose();
+        sockets.Clear();
+    }
+
+    private async Task ServeAsync(UdpClient udp, CancellationToken token)
+    {
+        while (!token.IsCancellationRequested)
+        {
+            UdpReceiveResult packet;
+            try { packet = await udp.ReceiveAsync(token); }
+            catch { break; }
+            _ = Task.Run(async () =>
+            {
+                var answer = await ResolveAsync(packet.Buffer, token);
+                if (answer == null) return;
+                try { await udp.SendAsync(answer, packet.RemoteEndPoint, token); } catch { }
+            });
+        }
+    }
+
+    /// <summary>One query over DoH, trying the servers in rotation order; SERVFAIL when none answered.</summary>
+    public async Task<byte[]?> ResolveAsync(byte[] query, CancellationToken token)
+    {
+        var question = EncryptedDns.ParseQuery(query);
+        if (question == null) return null;
+        var body = EncryptedDns.ForDoh(query);
+        foreach (var index in rotation.Order(DateTime.UtcNow))
+        {
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, EncryptedDns.Servers[index].Url) { Content = new ByteArrayContent(body) };
+                request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/dns-message");
+                request.Headers.Accept.ParseAdd("application/dns-message");
+                using var response = await clients[index].SendAsync(request, token);
+                if (!response.IsSuccessStatusCode) throw new HttpRequestException(((int)response.StatusCode).ToString());
+                var bytes = await response.Content.ReadAsByteArrayAsync(token);
+                if (!EncryptedDns.IsResponseTo(bytes, body)) throw new IOException("not a DNS answer");
+                rotation.Success(index);
+                return EncryptedDns.WithId(bytes, question.Id);
+            }
+            catch (Exception) when (!token.IsCancellationRequested)
+            {
+                rotation.Failure(index, DateTime.UtcNow);
+            }
+        }
+        return EncryptedDns.ServFail(query);
+    }
+
+    /// <summary>Points the active adapter at us, after saving what it had.</summary>
+    public void Apply(string interfaceName)
+    {
+        if (string.IsNullOrEmpty(interfaceName)) return;
+        if (!Applied)
+        {
+            var backup = Capture(interfaceName);
+            File.WriteAllText(Paths.DnsBackup, backup.Format());
+        }
+        Netsh($"interface ipv4 set dnsservers name=\"{interfaceName}\" source=static address={EncryptedDns.Loopback} register=none validate=no");
+        Netsh($"interface ipv6 set dnsservers name=\"{interfaceName}\" source=static address=::1 register=none validate=no");
+        appliedInterface = interfaceName;
+        Flush();
+        Log.Write("dns: encrypted DNS on " + interfaceName);
+    }
+
+    /// <summary>Puts back what dns-backup holds. Safe to call any time; does nothing without a backup.</summary>
+    public static void Restore()
+    {
+        if (!File.Exists(Paths.DnsBackup)) return;
+        var backup = EncryptedDns.Backup.Parse(File.ReadAllText(Paths.DnsBackup));
+        foreach (var (name, servers) in backup.Entries)
+        {
+            var v6 = name.EndsWith("#6", StringComparison.Ordinal);
+            var adapter = v6 ? name[..^2] : name;
+            var family = v6 ? "ipv6" : "ipv4";
+            if (servers.Count == 0)
+            {
+                Netsh($"interface {family} set dnsservers name=\"{adapter}\" source=dhcp");
+                continue;
+            }
+            Netsh($"interface {family} set dnsservers name=\"{adapter}\" source=static address={servers[0]} register=primary validate=no");
+            for (var i = 1; i < servers.Count; i++)
+                Netsh($"interface {family} add dnsservers name=\"{adapter}\" address={servers[i]} index={i + 1} validate=no");
+        }
+        File.Delete(Paths.DnsBackup);
+        Flush();
+        Log.Write("dns: system DNS restored");
+    }
+
+    public string AppliedInterface => appliedInterface;
+
+    /// <summary>Static servers from the registry; none means the adapter gets DNS automatically.</summary>
+    private static EncryptedDns.Backup Capture(string interfaceName)
+    {
+        var entries = new List<(string, IReadOnlyList<string>)>();
+        var nic = NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(n => n.Name == interfaceName);
+        var id = nic?.Id ?? "";
+        entries.Add((interfaceName, ReadStatic(@"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\" + id)));
+        entries.Add((interfaceName + "#6", ReadStatic(@"SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\Interfaces\" + id)));
+        return new EncryptedDns.Backup(entries);
+    }
+
+    private static IReadOnlyList<string> ReadStatic(string key)
+    {
+        try
+        {
+            using var k = Registry.LocalMachine.OpenSubKey(key);
+            var value = k?.GetValue("NameServer") as string ?? "";
+            return value.Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries)
+                .Where(s => s != EncryptedDns.Loopback && s != "::1").ToArray();
+        }
+        catch
+        {
+            return Array.Empty<string>();
+        }
+    }
+
+    private static void Netsh(string arguments)
+    {
+        var psi = new ProcessStartInfo("netsh.exe", arguments) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        using var p = Process.Start(psi);
+        if (p == null) return;
+        p.WaitForExit(8000);
+        if (p.ExitCode != 0) Log.Write("netsh " + arguments + ": " + p.StandardOutput.ReadToEnd().Trim());
+    }
+
+    private static void Flush()
+    {
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo("ipconfig.exe", "/flushdns") { CreateNoWindow = true, UseShellExecute = false });
+            p?.WaitForExit(4000);
+        }
+        catch { }
+    }
+}

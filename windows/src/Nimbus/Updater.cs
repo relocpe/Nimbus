@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Nimbus.Core;
 
@@ -76,6 +77,8 @@ internal static class Updater
             Verify(download, release);
 
             var old = exe + ".old";
+            var bad = exe + ".bad";
+            if (File.Exists(bad)) File.Delete(bad);
             if (File.Exists(old)) File.Delete(old);
             File.Move(exe, old); // a running exe can be renamed, not overwritten
             try
@@ -87,9 +90,18 @@ internal static class Updater
                 File.Move(old, exe, true);
                 throw;
             }
+            State.Write(Paths.UpdatePending, release.Tag);
             var psi = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)! };
             psi.ArgumentList.Add("--updated");
-            Process.Start(psi)?.Dispose();
+            using var started = Process.Start(psi);
+            // the old version, run from a copy, watches the new one and puts itself back if it never confirms
+            var watcher = Path.Combine(Path.GetTempPath(), $"Nimbus-rollback-{Guid.NewGuid():N}.exe");
+            File.Copy(old, watcher, true);
+            var watch = new ProcessStartInfo(watcher) { UseShellExecute = false, WorkingDirectory = Path.GetTempPath() };
+            watch.ArgumentList.Add("--update-watch");
+            watch.ArgumentList.Add(exe);
+            watch.ArgumentList.Add((started?.Id ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            Process.Start(watch)?.Dispose();
         }
         finally
         {
@@ -99,15 +111,9 @@ internal static class Updater
 
     private static void Verify(string file, ReleaseInfo release)
     {
-        if (release.Digest is { } digest && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
-        {
-            using var stream = File.OpenRead(file);
-            var actual = Convert.ToHexString(SHA256.HashData(stream));
-            if (!actual.Equals(digest[7..], StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidOperationException("Контрольная сумма обновления не совпала");
-            }
-        }
+        string actual;
+        using (var stream = File.OpenRead(file)) actual = Convert.ToHexString(SHA256.HashData(stream));
+        if (UpdateIntegrity.Check(release.Digest, actual) is { } refusal) throw new InvalidOperationException(refusal);
         var info = FileVersionInfo.GetVersionInfo(file);
         var version = $"{info.FileMajorPart}.{info.FileMinorPart}.{info.FileBuildPart}";
         var product = info.ProductVersion ?? "";
@@ -117,16 +123,66 @@ internal static class Updater
         }
     }
 
+    /// <summary>Old binaries go only once this version has confirmed it runs (an update in flight keeps .old for the rollback).</summary>
     public static void CleanupOldBinary()
     {
+        if (File.Exists(Paths.UpdatePending)) return;
+        foreach (var file in new[] { Paths.ExecutablePath + ".old", Paths.ExecutablePath + ".bad" })
+        {
+            try { if (File.Exists(file)) File.Delete(file); }
+            catch { /* still locked by the previous process; next start will retry */ }
+        }
         try
         {
-            var old = Paths.ExecutablePath + ".old";
-            if (File.Exists(old)) File.Delete(old);
+            foreach (var file in Directory.GetFiles(Path.GetTempPath(), "Nimbus-rollback-*.exe")) { try { File.Delete(file); } catch { } }
         }
-        catch
+        catch { }
+    }
+
+    /// <summary>The new version is up: the watcher stops, the old binary can go.</summary>
+    public static void ConfirmUpdate()
+    {
+        if (!File.Exists(Paths.UpdatePending)) return;
+        try { File.Delete(Paths.UpdatePending); } catch { }
+        Log.Write("update: new version confirmed");
+        CleanupOldBinary();
+    }
+
+    /// <summary>
+    /// --update-watch: runs from a temp copy of the old exe. If the new one exits or never confirms in time,
+    /// it is stopped and the old exe goes back in place and starts.
+    /// </summary>
+    public static int Watch(string exe, int pid)
+    {
+        var started = DateTime.UtcNow;
+        while (true)
         {
-            // still locked by the previous process; next start will retry
+            Thread.Sleep(1000);
+            var alive = false;
+            try { using var p = Process.GetProcessById(pid); alive = !p.HasExited; } catch { }
+            switch (UpdateRollback.Decide(File.Exists(Paths.UpdatePending), alive, DateTime.UtcNow - started))
+            {
+                case UpdateRollback.Decision.Confirmed:
+                    return 0;
+                case UpdateRollback.Decision.Rollback:
+                    try
+                    {
+                        try { using var p = Process.GetProcessById(pid); p.Kill(true); p.WaitForExit(5000); } catch { }
+                        var old = exe + ".old";
+                        if (!File.Exists(old)) return 1;
+                        File.Move(exe, exe + ".bad", true);
+                        File.Move(old, exe, true);
+                        try { File.Delete(Paths.UpdatePending); } catch { }
+                        State.Write(Paths.UpdateError, "Новая версия не запустилась, поэтому вернулась прежняя. Напишите нам, если это повторится.");
+                        Log.Write("update: new version did not confirm, rolled back");
+                        Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)! })?.Dispose();
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Write("update rollback: " + ex.Message);
+                    }
+                    return 0;
+            }
         }
     }
 }
