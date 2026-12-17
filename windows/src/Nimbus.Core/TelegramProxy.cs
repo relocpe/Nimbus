@@ -142,14 +142,14 @@ public static class TelegramProxy
     public static Ciphers BuildCiphers(byte[] clientPrekeyAndIv, ReadOnlySpan<byte> secret, byte[] relayInit)
     {
         var decKey = SHA256.HashData(Concat(clientPrekeyAndIv.AsSpan(0, PrekeyLength), secret));
-        var reversed = clientPrekeyAndIv.Reverse().ToArray();
+        var reversed = Enumerable.Reverse(clientPrekeyAndIv).ToArray();
         var encKey = SHA256.HashData(Concat(reversed.AsSpan(0, PrekeyLength), secret));
         var clientDecrypt = new AesCtr(decKey, clientPrekeyAndIv.AsSpan(PrekeyLength, IvLength));
         var clientEncrypt = new AesCtr(encKey, reversed.AsSpan(PrekeyLength, IvLength));
         clientDecrypt.Transform(new byte[HandshakeLength]);
 
         var relay = relayInit.AsSpan(SkipLength, PrekeyLength + IvLength).ToArray();
-        var relayReversed = relay.Reverse().ToArray();
+        var relayReversed = Enumerable.Reverse(relay).ToArray();
         var telegramEncrypt = new AesCtr(relay.AsSpan(0, PrekeyLength).ToArray(), relay.AsSpan(PrekeyLength, IvLength));
         var telegramDecrypt = new AesCtr(relayReversed.AsSpan(0, PrekeyLength).ToArray(), relayReversed.AsSpan(PrekeyLength, IvLength));
         telegramEncrypt.Transform(new byte[HandshakeLength]);
