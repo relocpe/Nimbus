@@ -26,3 +26,10 @@ nothingthere.co.uk
 cloudflare-dns.com
 dns.google
 dns.quad9.net
+instagram.com
+cdninstagram.com
+ig.me
+instagr.am
+fbcdn.net
+fbsbx.com
+facebook.com
