@@ -1813,7 +1813,6 @@ extension AppDelegate {
         if hudModel.lanProxyOn {
             lanProxy.stop()
             hudModel.lanProxyOn = false
-            hudModel.lanProxyHelpShown = false
             try? writeState("0", to: dataFile("lan-proxy-enabled"))
         } else {
             try? writeState("1", to: dataFile("lan-proxy-enabled"))

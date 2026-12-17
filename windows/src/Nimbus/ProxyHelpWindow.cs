@@ -6,17 +6,14 @@ using Nimbus.Core;
 
 namespace Nimbus;
 
-/// <summary>«Как подключить»: phone steps with the real address, and a QR that adds the proxy to Telegram.</summary>
-internal static class ProxyHelpWindow
+/// <summary>Steps for connecting a phone, with the real address, and a QR that adds the proxy to Telegram.</summary>
+internal static class PhoneHelpContent
 {
-    private static Window? open;
-
-    public static void Show(Window owner, HudModel model)
+    public static void Fill(Panel panel, FrameworkElement owner, HudModel model)
     {
-        if (open != null) { open.Activate(); return; }
+        panel.Children.Clear();
         var host = model.LanProxyHasHost ? model.LanProxyHost : "адрес компьютера";
         var port = model.LanProxyPort.ToString();
-        var panel = new StackPanel { Margin = new Thickness(24) };
         void Title(string text) => panel.Children.Add(new TextBlock { Text = text, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 14, 0, 6) });
         void Steps(params string[] lines)
         {
@@ -39,22 +36,6 @@ internal static class ProxyHelpWindow
             Text = "Компьютер должен быть включён и в той же сети Wi-Fi. Чтобы отключить, верните «Прокси: Выкл» в настройках Wi-Fi и выключите прокси в Telegram.",
             FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 0), Opacity = 0.7,
         });
-
-        var window = new Window
-        {
-            Title = "Как подключить телефон",
-            Owner = owner,
-            Width = 480,
-            SizeToContent = SizeToContent.Height,
-            ResizeMode = ResizeMode.NoResize,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = panel, MaxHeight = 720 },
-        };
-        window.SetResourceReference(Control.BackgroundProperty, "PopBrush");
-        window.SetResourceReference(Control.ForegroundProperty, "T1Brush");
-        window.Closed += (_, _) => open = null;
-        open = window;
-        window.Show();
     }
 
     private static FrameworkElement Draw(bool[,] modules, int scale)

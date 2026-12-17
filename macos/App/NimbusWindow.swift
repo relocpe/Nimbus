@@ -88,12 +88,13 @@ struct SidebarItem: Identifiable, Equatable {
     static let methods = SidebarItem(page: .more, title: "Способы", symbol: "arrow.triangle.branch")
     static let games = SidebarItem(page: .games, title: "Игры", symbol: "gamecontroller.fill")
     static let telegram = SidebarItem(page: .telegram, title: "Telegram", symbol: "paperplane.fill")
+    static let phone = SidebarItem(page: .phone, title: "Телефон", symbol: "iphone")
     static let diagnostics = SidebarItem(page: .diagnostics, title: "Диагностика", symbol: "waveform.path.ecg")
     static let settings = SidebarItem(page: .settings, title: "Настройки", symbol: "gearshape.fill")
 
     static let groups: [(title: String?, items: [SidebarItem])] = [
         (nil, [.overview]),
-        ("Обход", [.lists, .methods, .games, .telegram]),
+        ("Обход", [.lists, .methods, .games, .telegram, .phone]),
         ("Система", [.diagnostics, .settings]),
     ]
 
@@ -104,6 +105,7 @@ struct SidebarItem: Identifiable, Equatable {
         case .more: return .methods
         case .games: return .games
         case .telegram: return .telegram
+        case .phone: return .phone
         case .diagnostics, .logs: return .diagnostics
         case .settings: return .settings
         }
@@ -357,6 +359,7 @@ struct NimbusWindowView: View {
         case .settings: SettingsPage(model: model)
         case .games: GamesPage(model: model)
         case .telegram: TelegramPage(model: model)
+        case .phone: PhonePage(model: model)
         }
     }
 }
@@ -790,17 +793,6 @@ struct SettingsPage: View {
                         NimbusSwitch(isOn: model.encryptedDnsOn, enabled: !model.busy, action: model.toggleEncryptedDns)
                     }
                     RowDivider()
-                    InkRow(symbol: "iphone", title: "Прокси для телефона") {
-                        NimbusSwitch(isOn: model.lanProxyOn, action: model.toggleLanProxy)
-                    }
-                    if model.lanProxyOn {
-                        InkRow(title: model.lanProxyAddress) {
-                            PillButton(title: "Копировать", height: 26, enabled: !model.lanProxyHost.isEmpty) { model.copyLanProxy() }
-                            PillButton(title: "Как подключить", height: 26) { model.lanProxyHelpShown = true }
-                        }
-                        .sheet(isPresented: $model.lanProxyHelpShown) { ProxyHelpView(model: model) }
-                    }
-                    RowDivider()
                     InkRow(symbol: "pause.fill", title: "Автопауза при VPN") {
                         NimbusSwitch(isOn: model.autoPauseVpn, action: model.toggleAutoPause)
                     }
@@ -1078,9 +1070,9 @@ struct SiteCheckCard: View {
     }
 }
 
-// MARK: - Proxy for phones: how to connect
+// MARK: - Телефон: proxy for phones
 
-struct ProxyHelpView: View {
+struct PhonePage: View {
     @ObservedObject var model: HUDModel
     @State private var android = false
 
@@ -1094,28 +1086,39 @@ struct ProxyHelpView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("Как подключить телефон").font(NB.rowTitle)
-                Spacer()
-                PillButton(title: "Готово", height: 26) { model.lanProxyHelpShown = false }
-            }
-            InkSegmented(options: [SegmentOption(id: "ios", title: "iPhone"), SegmentOption(id: "android", title: "Android")],
-                         selection: android ? "android" : "ios", enabled: true) { android = $0 == "android" }
-            Text("YouTube и браузер").font(NB.rowTitle)
-            steps(wifi)
-            Text("Telegram").font(NB.rowTitle)
-            HStack(alignment: .top, spacing: 14) {
-                steps(["Наведите камеру телефона на код и откройте Telegram", "Или вручную: Настройки > Данные и память > Прокси > Добавить прокси > SOCKS5", "Сервер: \(host), порт: \(port)"])
-                if let qr = QRImage.make(LanProxy.telegramLink(host: model.lanProxyHost, port: model.lanProxyPort)), !model.lanProxyHost.isEmpty {
-                    Image(nsImage: qr).interpolation(.none).resizable().frame(width: 132, height: 132)
+        PageBody {
+            Card {
+                InkRow(symbol: "iphone", title: "Прокси для телефона") {
+                    NimbusSwitch(isOn: model.lanProxyOn, action: model.toggleLanProxy)
+                }
+                if model.lanProxyOn {
+                    RowDivider()
+                    InkRow(title: model.lanProxyAddress) {
+                        PillButton(title: "Копировать", height: 26, enabled: !model.lanProxyHost.isEmpty) { model.copyLanProxy() }
+                    }
                 }
             }
-            Text("Компьютер должен быть включён и в той же сети Wi-Fi. Чтобы отключить, верните «Прокси: Выкл» в настройках Wi-Fi и выключите прокси в Telegram.")
-                .font(NB.secondary).foregroundStyle(NB.t2).fixedSize(horizontal: false, vertical: true)
+            .cascadeIn(0)
+            Card {
+                VStack(alignment: .leading, spacing: 12) {
+                    InkSegmented(options: [SegmentOption(id: "ios", title: "iPhone"), SegmentOption(id: "android", title: "Android")],
+                                 selection: android ? "android" : "ios", enabled: true) { android = $0 == "android" }
+                    steps(wifi)
+                    Text("Telegram").font(NB.rowTitle)
+                    HStack(alignment: .top, spacing: 14) {
+                        steps(["Наведите камеру телефона на код и откройте Telegram", "Или вручную: Настройки > Данные и память > Прокси > Добавить прокси > SOCKS5", "Сервер: \(host), порт: \(port)"])
+                        if let qr = QRImage.make(LanProxy.telegramLink(host: model.lanProxyHost, port: model.lanProxyPort)), !model.lanProxyHost.isEmpty {
+                            Image(nsImage: qr).interpolation(.none).resizable().frame(width: 132, height: 132)
+                        }
+                    }
+                    Text("Компьютер должен быть включён и в той же сети Wi-Fi. Чтобы отключить, верните «Прокси: Выкл» в настройках Wi-Fi и выключите прокси в Telegram.")
+                        .font(NB.secondary).foregroundStyle(NB.t2).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .cascadeIn(1)
         }
-        .padding(20)
-        .frame(width: 460)
     }
 
     private func steps(_ items: [String]) -> some View {

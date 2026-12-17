@@ -50,7 +50,7 @@ internal partial class HudWindow : Window
         Height = PageHeight + 2 * ShadowMargin;
         Root.Height = PageHeight;
         FitPages();
-        Loaded += (_, _) => FitHeight();
+        Loaded += (_, _) => { FitHeight(); FillPhoneHelp(); };
         MainRows.SizeChanged += (_, _) => Refit();
         AllowsTransparency = !Backdrop.UseComposition;
         if (!AllowsTransparency) SourceInitialized += (_, _) => Backdrop.Apply(this);
@@ -120,6 +120,10 @@ internal partial class HudWindow : Window
         {
             case nameof(HudModel.Page):
                 MorphToPage(model.Page);
+                if (model.Page == HudPage.Phone) FillPhoneHelp();
+                break;
+            case nameof(HudModel.LanProxyHost):
+                if (model.Page == HudPage.Phone) FillPhoneHelp();
                 break;
             case nameof(HudModel.PaletteOpen):
                 if (model.PaletteOpen) ShowPalette(animate: true);
@@ -854,6 +858,7 @@ internal partial class HudWindow : Window
             "lists" => HudPage.Lists,
             "games" => HudPage.GameFilter,
             "telegram" => HudPage.Telegram,
+            "phone" => HudPage.Phone,
             "methods" => HudPage.More,
             "diagnostics" => HudPage.Diagnostics,
             "settings" => HudPage.Settings,
@@ -909,7 +914,6 @@ internal partial class HudWindow : Window
     private void ToggleEncryptedDns_Click(object sender, RoutedEventArgs e) => model.ToggleEncryptedDns();
     private void ToggleLanProxy_Click(object sender, RoutedEventArgs e) => model.ToggleLanProxy();
     private void CopyLanProxy_Click(object sender, RoutedEventArgs e) => model.CopyLanProxy();
-    private void LanProxyHelp_Click(object sender, RoutedEventArgs e) => ProxyHelpWindow.Show(this, model);
     private void CheckSite_Click(object sender, RoutedEventArgs e) => model.CheckSite();
     private void AddSite_Click(object sender, RoutedEventArgs e) => model.AddSiteToList();
     private void SiteInput_KeyDown(object sender, KeyEventArgs e)
@@ -959,6 +963,8 @@ internal partial class HudWindow : Window
         var target = Math.Max(4 / width, Math.Clamp(model.TestFraction, 0, 1));
         TestBarScale.BeginAnimation(ScaleTransform.ScaleXProperty, Motion.To(target, SpringKind.Smooth));
     }
+
+    private void FillPhoneHelp() => PhoneHelpContent.Fill(PhoneHelp, this, model);
 }
 
 /// <summary>Keywords a row of the Ещё page matches in its search field.</summary>
@@ -1055,4 +1061,5 @@ internal sealed class PhaseBrushConverter : IValueConverter
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+
 }

@@ -10,7 +10,7 @@ namespace Nimbus;
 
 internal enum ServiceHealth { Off, Unknown, Checking, Ok, Bad }
 
-internal enum HudPage { Main, More, Settings, Logs, Lists, Editor, Diagnostics, GameFilter, Telegram }
+internal enum HudPage { Main, More, Settings, Logs, Lists, Editor, Diagnostics, GameFilter, Telegram, Phone }
 
 internal sealed record TestRow(string Name, string Score, bool IsBest, string Detail = "")
 {
@@ -150,7 +150,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
         set
         {
             if (Set(ref page, value))
-                Raise(nameof(IsMain), nameof(IsMore), nameof(IsSettings), nameof(IsLogs), nameof(IsLists), nameof(IsEditor), nameof(IsDiagnostics), nameof(IsGameFilter), nameof(SidebarKey), nameof(PageTitle), nameof(PageGlyph));
+                Raise(nameof(IsMain), nameof(IsMore), nameof(IsSettings), nameof(IsLogs), nameof(IsLists), nameof(IsEditor), nameof(IsDiagnostics), nameof(IsGameFilter), nameof(IsPhone), nameof(SidebarKey), nameof(PageTitle), nameof(PageGlyph));
         }
     }
     public string TestTitle { get => testTitle; set => Set(ref testTitle, value); }
@@ -497,6 +497,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
     public bool IsDiagnostics => page == HudPage.Diagnostics;
     public bool IsGameFilter => page == HudPage.GameFilter;
     public bool IsTelegram => page == HudPage.Telegram;
+    public bool IsPhone => page == HudPage.Phone;
 
     /// <summary>Sidebar item of the page shown in the window.</summary>
     public string SidebarKey => page switch
@@ -504,6 +505,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
         HudPage.Lists or HudPage.Editor => "lists",
         HudPage.GameFilter => "games",
         HudPage.Telegram => "telegram",
+        HudPage.Phone => "phone",
         HudPage.More => "methods",
         HudPage.Diagnostics or HudPage.Logs => "diagnostics",
         HudPage.Settings => "settings",
@@ -516,6 +518,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
         HudPage.Editor => EditorTitle,
         HudPage.GameFilter => "Игры",
         HudPage.Telegram => "Telegram",
+        HudPage.Phone => "Телефон",
         HudPage.More => "Способы",
         HudPage.Diagnostics => "Диагностика",
         HudPage.Logs => "Журнал",
@@ -528,6 +531,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
         "lists" => "\uE8FD",
         "games" => "\uE7FC",
         "telegram" => "\uE724",
+        "phone" => "\uE8EA",
         "methods" => "\uE9F5",
         "diagnostics" => "\uE9D9",
         "settings" => "\uE713",

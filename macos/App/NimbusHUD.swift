@@ -11,13 +11,13 @@ enum ServiceHealth {
 }
 
 enum HUDPage: String {
-    case main, more, settings, logs, lists, editor, diagnostics, games, telegram
+    case main, more, settings, logs, lists, editor, diagnostics, games, telegram, phone
 
     var depth: Int {
         switch self {
         case .main: return 0
         case .more, .settings: return 1
-        case .logs, .lists, .diagnostics, .games, .telegram: return 2
+        case .logs, .lists, .diagnostics, .games, .telegram, .phone: return 2
         case .editor: return 3
         }
     }
@@ -234,7 +234,6 @@ final class HUDModel: ObservableObject {
     @Published var lanProxyOn = false
     /// Wi-Fi address of this computer, empty without a network.
     @Published var lanProxyHost = ""
-    @Published var lanProxyHelpShown = false
     var lanProxyPort: Int { LanProxy.defaultPort }
     var lanProxyAddress: String { lanProxyHost.isEmpty ? "нет сети" : "\(lanProxyHost):\(lanProxyPort)" }
     var toggleLanProxy: () -> Void = {}
@@ -387,7 +386,7 @@ final class HUDModel: ObservableObject {
         switch page {
         case .editor: page = .lists
         case .logs: page = .diagnostics
-        case .lists, .diagnostics, .settings, .games, .telegram: page = .main
+        case .lists, .diagnostics, .settings, .games, .telegram, .phone: page = .main
         case .more: page = .main
         case .main: break
         }
