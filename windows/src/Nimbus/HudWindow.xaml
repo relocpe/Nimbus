@@ -177,7 +177,7 @@
                                 </Border>
                                 <Border Style="{StaticResource WCard}" CornerRadius="10" Padding="14,12" Margin="4,0,0,0">
                                     <StackPanel>
-                                        <Grid Width="28" Height="28" HorizontalAlignment="Left" Margin="0,0,0,14"><Border CornerRadius="8" Background="{DynamicResource TileBrush}" /><Path Data="{StaticResource GlyphYouTube}" Fill="{DynamicResource TileGlyphBrush}" Width="17.4" Height="17.4" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" /></Grid>
+                                        <Grid Width="28" Height="28" HorizontalAlignment="Left" Margin="0,0,0,14"><Border CornerRadius="8" Background="{DynamicResource TileBrush}" /><Path Data="{StaticResource GlyphYouTube}" Fill="{DynamicResource TileGlyphBrush}" Width="17.4" Height="17.4" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" /><Path Data="{StaticResource GlyphYouTubePlay}" Fill="{DynamicResource TileBrush}" Width="17.4" Height="17.4" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" /></Grid>
                                         <TextBlock Text="YouTube" FontSize="12" Foreground="{DynamicResource T2Brush}" />
                                         <TextBlock Text="{Binding YouTubeText}" FontFamily="{StaticResource HeadingFont}" FontWeight="Bold" FontSize="24" Margin="0,8,0,0" Typography.NumeralAlignment="Tabular" />
                                     </StackPanel>
