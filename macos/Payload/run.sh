@@ -235,6 +235,19 @@ while kill -0 "$ENGINE_PID" 2>/dev/null; do
     if [ "$CURRENT" != "$PHYSICAL_IFACE $GATEWAY" ]; then exit 1; fi
     if [ $((TICK % 3)) -eq 1 ]; then refresh_endpoints; fi
     apply_rules || true
+    # the watchdog of a previous run can flush the anchor after this one loaded it, and pf can be
+    # switched off from outside; LAST_RULES would keep apply_rules from loading the same set again
+    if /sbin/pfctl -s info 2>/dev/null | /usr/bin/grep -q '^Status: Disabled'; then
+        TOKEN=$(/sbin/pfctl -E 2>&1 | /usr/bin/awk '/Token :/ { print $3 }')
+        if [ -n "$TOKEN" ]; then /bin/echo "$TOKEN" >"$TOKEN_FILE"; fi
+        echo "nimbus: pf was disabled, enabled again" >>"$BASE/engine.log"
+    fi
+    if ! /sbin/pfctl -a "$ANCHOR" -s rules 2>/dev/null | /usr/bin/grep -q 'route-to'; then
+        echo "nimbus: pf rules are gone, loading them again" >>"$BASE/engine.log"
+        LAST_RULES=
+        FAILED_RULES=
+        if ! apply_rules; then apply_rules safe || true; fi
+    fi
     # after sleep, or on a new router that took the old one's address, the engine would keep sending
     # to a gateway MAC that is gone: check it after a wake and once a minute
     NOW_SECONDS=$(/bin/date +%s)

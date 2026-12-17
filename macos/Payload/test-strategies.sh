@@ -220,7 +220,32 @@ start_strategy() {
         if ! /bin/sh "$BASE/restart.sh" >"$START_LOG" 2>&1; then return 1; fi
     fi
     START_LOG=
-    wait_for_engine "$OLD_PID"
+    wait_for_engine "$OLD_PID" || return 1
+    wait_for_rules
+}
+
+pf_ready() {
+    /sbin/pfctl -s info 2>/dev/null | /usr/bin/grep -q '^Status: Enabled' &&
+        /sbin/pfctl -a com.apple/zapret-macos -sr 2>/dev/null | /usr/bin/grep -q route-to
+}
+
+# right after a restart the watchdog of the previous run can still flush the anchor; run.sh loads the
+# rules again within a couple of seconds. Probe only once pf is on and the rules stay for 3 seconds.
+wait_for_rules() {
+    I=0
+    STABLE=0
+    while [ "$I" -lt 40 ]; do
+        if cancel_requested; then return 0; fi
+        if pf_ready; then
+            STABLE=$((STABLE + 1))
+            [ "$STABLE" -ge 6 ] && return 0
+        else
+            STABLE=0
+        fi
+        I=$((I + 1))
+        sleep 0.5
+    done
+    return 0
 }
 
 TARGETS='discord.com
