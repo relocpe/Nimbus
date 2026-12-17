@@ -69,14 +69,14 @@
                     <UniformGrid Columns="2">
                         <Border Style="{StaticResource PopTile}" Margin="0,0,4,0">
                             <StackPanel>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="Discord" FontSize="12" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
-                                </StackPanel>
+                                <Grid Width="20" Height="20" HorizontalAlignment="Left" Margin="0,0,0,10"><Border CornerRadius="6" Background="{DynamicResource TileBrush}" /><Path Data="{StaticResource GlyphDiscord}" Fill="{DynamicResource TileGlyphBrush}" Width="12.4" Height="12.4" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" /></Grid>
+                                <TextBlock Text="Discord" FontSize="12" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
                                 <TextBlock Text="{Binding DiscordText}" FontFamily="{StaticResource HeadingFont}" FontWeight="Bold" FontSize="20" Margin="0,6,0,0" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Border>
                         <Border x:Name="YouTubeTile" Style="{StaticResource PopTile}" Margin="4,0,0,0" BorderThickness="1.5" BorderBrush="Transparent">
                             <StackPanel>
+                                <Grid Width="20" Height="20" HorizontalAlignment="Left" Margin="0,0,0,10"><Border CornerRadius="6" Background="{DynamicResource TileBrush}" /><Path Data="{StaticResource GlyphYouTube}" Fill="{DynamicResource TileGlyphBrush}" Width="12.4" Height="12.4" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" /></Grid>
                                 <TextBlock Text="YouTube" FontSize="12" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
                                 <TextBlock Text="{Binding YouTubeText}" FontFamily="{StaticResource HeadingFont}" FontWeight="Bold" FontSize="20" Margin="0,6,0,0" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
@@ -91,7 +91,7 @@
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding StrategyName}" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="150" />
                                     <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,10,0" VerticalAlignment="Center">
                                         <Border CornerRadius="6" Background="{DynamicResource TileBrush}" />
-                                        <TextBlock Text="&#xE90F;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{DynamicResource TileGlyphBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <Path Data="{StaticResource GlyphBranch}" Fill="{DynamicResource TileGlyphBrush}" Width="12.5" Height="12.5" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Grid>
                                     <TextBlock Text="Способ" FontWeight="Medium" VerticalAlignment="Center" />
                                 </DockPanel>
@@ -101,7 +101,7 @@
                                 <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding GameBypassOn}" IsEnabled="{Binding NotBusy}" Click="GameBypass_Click" />
                                 <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,10,0">
                                     <Border CornerRadius="6" Background="{DynamicResource TileBrush}" />
-                                    <TextBlock Text="&#xE7FC;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{DynamicResource TileGlyphBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <Path Data="{StaticResource GlyphGamepad}" Fill="{DynamicResource TileGlyphBrush}" Width="12.5" Height="12.5" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Grid>
                                 <TextBlock Text="Обход для игр" FontWeight="Medium" VerticalAlignment="Center" />
                             </DockPanel>
