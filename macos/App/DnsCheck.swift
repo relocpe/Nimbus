@@ -68,7 +68,7 @@ enum DnsSubstitution {
         return ip.contains(":")
     }
 
-    private static func systemResolve(_ host: String) async -> [String] {
+    static func systemResolve(_ host: String) async -> [String] {
         await Task.detached {
             var hints = addrinfo()
             hints.ai_family = AF_INET
@@ -89,7 +89,7 @@ enum DnsSubstitution {
         }.value
     }
 
-    private static func dohResolve(_ host: String) async -> [String] {
+    static func dohResolve(_ host: String) async -> [String] {
         for base in ["https://cloudflare-dns.com/dns-query?type=A&name=", "https://dns.google/resolve?type=A&name="] {
             guard let url = URL(string: base + host) else { continue }
             var request = URLRequest(url: url, timeoutInterval: 5)
@@ -106,7 +106,7 @@ enum DnsSubstitution {
         return []
     }
 
-    private static func anyReal(_ host: String, _ ips: [String]) async -> Bool {
+    static func anyReal(_ host: String, _ ips: [String]) async -> Bool {
         for ip in ips.filter({ !isBogus($0) }).prefix(3) {
             if await tlsOK(host: host, ip: ip) { return true }
         }

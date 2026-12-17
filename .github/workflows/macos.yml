@@ -16,8 +16,9 @@ jobs:
       - name: Shell checks and pf helper tests
         run: |
           command -v shellcheck >/dev/null || brew install shellcheck
-          shellcheck -x -S warning macos/Payload/run.sh macos/Payload/stop.sh macos/Payload/pf-lib.sh macos/Payload/conf-lib.sh macos/tests/pf-lib-test.sh macos/tests/conf-lib-test.sh macos/tests/overrides-test.sh macos/Payload/update-app.sh tools/update-ipsets.sh tools/nimbus-overrides.sh
+          shellcheck -x -S warning macos/Payload/run.sh macos/Payload/stop.sh macos/Payload/pf-lib.sh macos/Payload/conf-lib.sh macos/tests/pf-lib-test.sh macos/tests/conf-lib-test.sh macos/tests/overrides-test.sh macos/Payload/update-app.sh tools/update-ipsets.sh tools/nimbus-overrides.sh macos/Payload/dns-guard.sh macos/tests/dns-guard-test.sh
           sh macos/tests/pf-lib-test.sh
+          sh macos/tests/dns-guard-test.sh
           sh macos/tests/conf-lib-test.sh
           sh macos/tests/overrides-test.sh
       - name: Swift detection tests
@@ -33,6 +34,12 @@ jobs:
           cp macos/tests/ListImportTests.swift "$RUNNER_TEMP/listimport/main.swift"
           xcrun swiftc -O macos/App/NimbusSupport.swift macos/App/VpnDetect.swift "$RUNNER_TEMP/listimport/main.swift" -o "$RUNNER_TEMP/listimport/test"
           "$RUNNER_TEMP/listimport/test"
+      - name: Swift core tests (Telegram init, DNS wire format, site check)
+        run: |
+          mkdir -p "$RUNNER_TEMP/core"
+          cp macos/tests/CoreTests.swift "$RUNNER_TEMP/core/main.swift"
+          xcrun swiftc -O macos/App/NimbusCore.swift macos/App/NimbusSupport.swift macos/App/VpnDetect.swift "$RUNNER_TEMP/core/main.swift" -o "$RUNNER_TEMP/core/test"
+          "$RUNNER_TEMP/core/test"
       - name: Swift legacy settings tests
         run: |
           mkdir -p "$RUNNER_TEMP/legacy"
