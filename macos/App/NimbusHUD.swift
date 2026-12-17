@@ -212,6 +212,7 @@ final class HUDModel: ObservableObject {
     @Published var telegramPortText = String(TelegramProxy.defaultPort)
     @Published var telegramSecret = ""
     @Published var telegram: ServiceHealth = .off
+    @Published var telegramMs: Int?
     var toggleTelegram: () -> Void = {}
     var connectTelegram: () -> Void = {}
     var copyTelegramLink: () -> Void = {}
@@ -220,8 +221,9 @@ final class HUDModel: ObservableObject {
     var telegramText: String {
         guard telegramOn else { return "—" }
         switch telegram {
-        case .ok: return "есть связь"
-        case .bad: return "нет связи"
+        case .ok: return telegramMs.map { "\($0) мс" } ?? "—"
+        case .bad: return "нет ответа"
+        case .off: return "—"
         default: return "проверка"
         }
     }
@@ -939,8 +941,7 @@ struct ServicesBlock: View {
                 ServiceTile(name: "Discord", symbol: "bubble.left.and.bubble.right.fill", health: model.discord, ms: model.discordMs, fill: fill, large: large)
                 ServiceTile(name: "YouTube", symbol: "play.rectangle.fill", health: model.youtube, ms: model.youtubeMs, fill: fill, large: large)
                 if large {
-                    ServiceTile(name: "Telegram", symbol: "paperplane.fill", health: model.telegramOn ? model.telegram : .off, ms: nil, fill: fill, large: large,
-                                words: ("есть связь", "нет связи"))
+                    ServiceTile(name: "Telegram", symbol: "paperplane.fill", health: model.telegramOn ? model.telegram : .off, ms: model.telegramMs, fill: fill, large: large)
                 }
             }
         }
@@ -954,16 +955,13 @@ struct ServiceTile: View {
     let ms: Int?
     var fill: Color = NB.card
     var large = false
-    /// Words for a tile without a time: Telegram says «есть связь» / «нет связи».
-    var words: (ok: String, bad: String)?
-
     private var value: String {
         switch health {
         case .off: return "—"
         case .unknown: return "—"
         case .checking: return "…"
-        case .ok: return words?.ok ?? ms.map { "\($0) мс" } ?? "ок"
-        case .bad: return words?.bad ?? "нет ответа"
+        case .ok: return ms.map { "\($0) мс" } ?? "ок"
+        case .bad: return "нет ответа"
         }
     }
 

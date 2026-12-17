@@ -46,10 +46,14 @@ internal sealed partial class HudModel
     public string TelegramSecret { get => telegramSecret; set { if (Set(ref telegramSecret, value)) Raise(nameof(TelegramLink)); } }
     public string TelegramLink => TelegramProxy.Link(EncryptedDns.Loopback, telegramPort, telegramSecret);
     public ServiceHealth Telegram { get => telegram; set { if (Set(ref telegram, value)) Raise(nameof(TelegramText), nameof(TelegramOk), nameof(TelegramBad)); } }
+    private int? telegramMs;
+    public int? TelegramMs { get => telegramMs; set { if (Set(ref telegramMs, value)) Raise(nameof(TelegramText)); } }
+    /// <summary>Like the Discord and YouTube tiles: the connect time in ms.</summary>
     public string TelegramText => !telegramOn ? "—" : telegram switch
     {
-        ServiceHealth.Ok => "есть связь",
-        ServiceHealth.Bad => "нет связи",
+        ServiceHealth.Ok => telegramMs is { } v ? v.ToString(System.Globalization.CultureInfo.InvariantCulture) + " мс" : "—",
+        ServiceHealth.Bad => "нет ответа",
+        ServiceHealth.Off => "—",
         _ => "проверка",
     };
     public bool TelegramOk => telegramOn && telegram == ServiceHealth.Ok;

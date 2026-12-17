@@ -60,18 +60,20 @@ internal sealed class TelegramService
     }
 
     /// <summary>Can we reach Telegram's WebSocket front at all: TLS and the upgrade to DC 2.</summary>
-    public static async Task<bool> ProbeAsync(CancellationToken token = default)
+    /// <summary>TLS plus the WebSocket upgrade to DC 2; the time in ms, null when Telegram does not answer.</summary>
+    public static async Task<int?> ProbeAsync(CancellationToken token = default)
     {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(6));
             using var ws = await RawWebSocket.ConnectAsync(TelegramProxy.WsTargets[2], TelegramProxy.WsDomains(2, false)[0], null, timeout.Token);
-            return true;
+            return (int)Math.Round(watch.Elapsed.TotalMilliseconds);
         }
         catch
         {
-            return false;
+            return null;
         }
     }
 

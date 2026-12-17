@@ -271,15 +271,16 @@ final class TelegramService: @unchecked Sendable {
         listener = nil
     }
 
-    /// Can we reach Telegram's WebSocket front at all: TLS and the upgrade to DC 2.
-    static func probe() async -> Bool {
-        guard let target = TelegramProxy.wsTargets[2] else { return false }
+    /// TLS plus the WebSocket upgrade to DC 2; the time in ms, nil when Telegram does not answer.
+    static func probe() async -> Int? {
+        guard let target = TelegramProxy.wsTargets[2] else { return nil }
+        let started = Date()
         do {
             let ws = try await RawWebSocket.connect(target: target, domain: TelegramProxy.wsDomains(dc: 2, media: false)[0], sni: nil, timeout: 6)
             ws.close()
-            return true
+            return Int((Date().timeIntervalSince(started) * 1000).rounded())
         } catch {
-            return false
+            return nil
         }
     }
 

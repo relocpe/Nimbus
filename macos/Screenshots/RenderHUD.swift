@@ -46,6 +46,7 @@ struct RenderHUD {
             m.versionTitle = "Версия 1.9.0"
             m.telegramOn = true
             m.telegram = .ok
+            m.telegramMs = 64
             m.telegramSecret = "00112233445566778899aabbccddeeff"
         }
         let logText = """

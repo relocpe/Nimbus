@@ -1794,6 +1794,7 @@ extension AppDelegate {
         } else {
             telegramService.stop()
             hudModel.telegram = .off
+            hudModel.telegramMs = nil
         }
     }
 
@@ -1832,9 +1833,10 @@ extension AppDelegate {
         lastTelegramProbe = Date()
         if hudModel.telegram != .ok { hudModel.telegram = .checking }
         Task { @MainActor [weak self] in
-            let ok = await TelegramService.probe()
+            let ms = await TelegramService.probe()
             guard let self, self.hudModel.telegramOn else { return }
-            self.hudModel.telegram = ok ? .ok : .bad
+            self.hudModel.telegram = ms != nil ? .ok : .bad
+            self.hudModel.telegramMs = ms
         }
     }
 
