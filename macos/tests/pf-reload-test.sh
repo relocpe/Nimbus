@@ -73,6 +73,9 @@ sleep 0.3
 /bin/sh "$BASE/run.sh" "$DATA" >"$T/out2" 2>&1 &
 P2=$!
 waitloaded || { echo "FAIL: second run did not load rules"; exit 1; }
+# whatever the old watchdog did by now, flush the anchor once more and see run.sh put the rules back
+sleep 1
+: > "$T/anchor"
 sleep 6
 FAIL=0
 if loaded; then echo "ok: rules back after the old watchdog flushed them"; else echo "FAIL: anchor still empty"; FAIL=1; fi
