@@ -31,13 +31,29 @@ internal sealed class AppController
     private bool vpnProbing;
     private bool pausedByVpn, startingSmartTest;
     private readonly List<TestRow> liveRows = new();
+    private readonly TelegramService telegram = new();
+    private readonly DnsService dns = new();
+    private readonly FaultDebounce discordDebounce = new(), youtubeDebounce = new();
+    private readonly RestartBackoff restartBackoff = new();
+    private DateTime lastTelegramProbe = DateTime.MinValue;
+    private bool vpnActive, networkChanged;
+    private CancellationTokenSource? siteCancel;
+    private string lastPlainError = "";
 
     public void Start(bool showOnLaunch)
     {
+        // a crash or a power cut can leave the adapter pointed at our resolver: give it back first
+        try { DnsService.Restore(); } catch (Exception ex) { Log.Write("dns restore: " + ex.Message); }
         InitializeUserData();
         strategies = StrategyCatalog.Parse(Payload.ReadText("payload/strategies.tsv"));
         model.Strategies = strategies;
         Updater.CleanupOldBinary();
+        if (File.Exists(Paths.UpdatePending))
+        {
+            var confirm = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+            confirm.Tick += (_, _) => { confirm.Stop(); Updater.ConfirmUpdate(); };
+            confirm.Start();
+        }
 
         hud = new HudWindow(model);
         popover = new PopoverWindow(model);
@@ -74,6 +90,11 @@ internal sealed class AppController
         {
             RunEngineOperation(() => Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter, youtubeWsMode: SelectedYoutubeWs));
         }
+        LoadTelegram();
+        if (model.TelegramOn) StartTelegram(quiet: true);
+        model.EncryptedDnsOn = State.Read(Paths.EncryptedDnsEnabled) == "1";
+        Microsoft.Win32.SystemEvents.PowerModeChanged += (_, e) => Application.Current.Dispatcher.BeginInvoke(() => OnPower(e.Mode));
+        System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += (_, _) => Application.Current.Dispatcher.BeginInvoke(() => { networkChanged = true; lastVpnProbe = DateTime.MinValue; });
         if (showOnLaunch) hud.ShowHud();
         ShowWizardIfFirstRun();
     }
@@ -100,7 +121,7 @@ internal sealed class AppController
             if (model.TestRows.FirstOrDefault(r => r.IsBest) is { } row) ApplyNamedStrategy(row.Name);
         };
         model.ApplyTestRow = ApplyNamedStrategy;
-        model.OpenLists = () => { model.Lists = ListRows(); model.UserEntries = LoadUserEntries(); model.Page = HudPage.Lists; };
+        model.OpenLists = () => { LoadLists(); model.Page = HudPage.Lists; };
         model.OpenList = OpenList;
         model.SaveList = SaveList;
         model.CopyLogs = () =>
@@ -120,6 +141,7 @@ internal sealed class AppController
         model.OpenDiagnostics = OpenDiagnostics;
         model.OpenLogs = () => { LoadLogs(); model.Page = HudPage.Diagnostics; };
         model.CopyDiagnostics = CopyDiagnostics;
+        model.CopyReport = CopyDiagnostics;
         model.ToggleAutoPause = ToggleAutoPause;
         model.LeaveAlone = State.Read(Paths.LeaveAlone);
         model.LeaveAloneChanged = SaveLeaveAlone;
@@ -134,6 +156,19 @@ internal sealed class AppController
         model.ToggleReportFaults = ToggleReportFaults;
         model.OpenWizard = () => ShowWizard();
         model.ReportFaults = State.Read(Paths.ReportFaults) == "1";
+        model.OpenMethods = () => OpenWindow(HudPage.More);
+        model.ShowTestError = row => ShowNotice(row.Name + ": " + (row.Detail.Length > 0 ? row.Detail : "способ не запустился"), error: true);
+        model.ToggleTelegram = ToggleTelegram;
+        model.ConnectTelegram = () => { if (!model.TelegramOn) ToggleTelegram(); OpenShell(model.TelegramLink); };
+        model.CopyTelegramLink = () =>
+        {
+            try { Clipboard.SetText(model.TelegramLink); ShowNotice("Ссылка скопирована"); }
+            catch (Exception ex) { ShowError(ex.Message); }
+        };
+        model.CommitTelegramPort = CommitTelegramPort;
+        model.ToggleEncryptedDns = ToggleEncryptedDns;
+        model.CheckSite = CheckSite;
+        model.AddSiteToList = AddSiteToList;
     }
 
     private string SelectedStrategy
@@ -156,6 +191,7 @@ internal sealed class AppController
     {
         Directory.CreateDirectory(Paths.UserLists);
         Payload.Extract("payload/default-lists/", Paths.UserLists, overwrite: false);
+        RefreshDefaultLists();
         if (!File.Exists(Paths.SelectedStrategy)) State.Write(Paths.SelectedStrategy, StrategyCatalog.DefaultId);
         if (!File.Exists(Paths.IpsetMode)) State.Write(Paths.IpsetMode, IpsetModes.None);
         if (!File.Exists(Paths.GameFilterMode)) State.Write(Paths.GameFilterMode, GameFilterModes.Off);
@@ -190,7 +226,14 @@ internal sealed class AppController
         model.IpsetMode = SelectedIpset;
         model.GameFilterMode = SelectedGameFilter;
         model.GamePresetRows = GamePresetRows();
-        if (testing || hud.IsVisible) ProbeServices(force: false, running);
+        var visible = hud.IsVisible || popover.IsVisible;
+        if (testing || visible) ProbeServices(force: false, running);
+        else if (running && (DateTime.UtcNow - lastProbe).TotalSeconds >= 90) ProbeServices(force: true, running, background: true);
+        model.StrategyRows = strategies.Select(s => new StrategyRow(s.Id, s.Name, s.Id == selected)).ToList();
+        KeepEngineUp(running);
+        ProbeTelegram();
+        // nothing on screen: a slower tick is enough for the tray icon and saves battery
+        refreshTimer.Interval = TimeSpan.FromSeconds(visible || testing || busy ? 1 : 3);
         model.ApplyBestEnabled = !testing && !busy && model.TestRows.Any(r => r.IsBest);
         if (testing)
         {
@@ -203,7 +246,7 @@ internal sealed class AppController
             model.TestEnabled = !busy;
         }
         if (model.Page == HudPage.Logs) LoadLogs();
-        if (model.Page == HudPage.Lists) { model.Lists = ListRows(); model.UserEntries = LoadUserEntries(); }
+        if (model.Page == HudPage.Lists) LoadLists();
         model.AutoPauseVpn = State.Read(Paths.VpnAutoPause) == "1";
         RefreshVpn();
         if (updating)
@@ -328,7 +371,7 @@ internal sealed class AppController
         Task.Run(() => Autostart.IsEnabled).ContinueWith(t => model.LoginEnabled = t.Result, TaskScheduler.FromCurrentSynchronizationContext());
     }
 
-    private void ProbeServices(bool force, bool? running = null)
+    private void ProbeServices(bool force, bool? running = null, bool background = false)
     {
         if (!(running ?? Engine.IsRunning))
         {
@@ -343,13 +386,17 @@ internal sealed class AppController
         UpdateTray();
         _ = ProbeOne("https://discord.com/", (ok, ms) =>
         {
+            // in the background one miss is not a fault yet: the icon changes after two in a row
+            if (!discordDebounce.Report(ok, !background) && !ok) return;
             model.Discord = ok ? ServiceHealth.Ok : ServiceHealth.Bad;
             model.DiscordMs = ok ? ms : null;
             model.LastProbe = DateTime.Now;
             UpdateTray();
         });
-        _ = ProbeOne("https://www.youtube.com/", (ok, ms) =>
+        // the page alone opens without the bypass too often; video comes from a googlevideo node
+        _ = ProbeYouTube((ok, ms) =>
         {
+            if (!youtubeDebounce.Report(ok, !background) && !ok) return;
             model.YouTube = ok ? ServiceHealth.Ok : ServiceHealth.Bad;
             model.YouTubeMs = ok ? ms : null;
             model.LastProbe = DateTime.Now;
@@ -357,6 +404,27 @@ internal sealed class AppController
             model.LatencySamples = model.LatencySamples.Append(ok ? ms : double.NaN).TakeLast(40).ToArray();
             UpdateTray();
         });
+    }
+
+    private static async Task ProbeYouTube(Action<bool, int> done)
+    {
+        var watch = Stopwatch.StartNew();
+        var ok = await Net.ProbeAsync("https://www.youtube.com/");
+        var ms = (int)Math.Round(watch.Elapsed.TotalMilliseconds);
+        if (ok)
+        {
+            try
+            {
+                using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+                var node = GoogleVideo.CacheHost(await client.GetStringAsync(GoogleVideo.MappingUrl));
+                if (node != null) ok = await Net.ProbeAsync("https://" + node + "/generate_204");
+            }
+            catch
+            {
+                // no mapping answer: the page result stands
+            }
+        }
+        done(ok, ms);
     }
 
     private static async Task ProbeOne(string url, Action<bool, int> done)
@@ -482,6 +550,8 @@ internal sealed class AppController
         toggle.Click += (_, _) => model.PerformToggle();
         var games = new System.Windows.Forms.ToolStripMenuItem("Обход для игр");
         games.Click += (_, _) => ToggleGameBypass();
+        var telegramItem = new System.Windows.Forms.ToolStripMenuItem("Telegram");
+        telegramItem.Click += (_, _) => ToggleTelegram();
         var open = new System.Windows.Forms.ToolStripMenuItem("Открыть Nimbus");
         open.Click += (_, _) => OpenWindow(HudPage.Main);
         var settings = new System.Windows.Forms.ToolStripMenuItem("Настройки");
@@ -492,7 +562,7 @@ internal sealed class AppController
         quit.Click += (_, _) => model.Quit();
         menu.Items.AddRange(new System.Windows.Forms.ToolStripItem[]
         {
-            toggle, new System.Windows.Forms.ToolStripSeparator(), games, new System.Windows.Forms.ToolStripSeparator(),
+            toggle, new System.Windows.Forms.ToolStripSeparator(), games, telegramItem, new System.Windows.Forms.ToolStripSeparator(),
             open, settings, report, new System.Windows.Forms.ToolStripSeparator(), quit,
         });
         menu.Opening += (_, _) =>
@@ -501,6 +571,7 @@ internal sealed class AppController
             toggle.Enabled = model.NotBusy;
             games.Checked = model.GameBypassOn;
             games.Enabled = model.NotBusy && !testing;
+            telegramItem.Checked = model.TelegramOn;
             popover.HidePopover();
         };
         return menu;
@@ -529,8 +600,11 @@ internal sealed class AppController
             else
             {
                 State.Write(Paths.GamePresets, GamePresets.FormatSelection(GamePresets.Toggle(selected, id, true)));
+                var wasWide = SelectedGameFilter == GameFilterModes.Wide;
                 State.Write(Paths.GameFilterMode, GameFilterModes.Wide);
+                State.Write(Paths.LastGameFilterMode, GameFilterModes.Wide);
                 if (SelectedIpset == IpsetModes.None) State.Write(Paths.IpsetMode, IpsetModes.Loaded);
+                if (!wasWide) ShowNotice("Обход для игр переключён на «Широкий»: так пресет ловит все порты игры.");
             }
             Refresh();
             ApplyIfRunning();
@@ -645,11 +719,12 @@ internal sealed class AppController
         tester.Progress += text => dispatcher.BeginInvoke(() => { model.TestProgress = text; Refresh(); });
         tester.Result += result => dispatcher.BeginInvoke(() =>
         {
-            liveRows.Add(new TestRow(result.Name, result.ScoreText, false));
+            liveRows.Add(new TestRow(result.Name, result.ScoreText, false, result.Detail));
             model.TestRows = liveRows.ToList();
         });
         string summary;
         string? autoId = null, autoName = null;
+        var smart = model.TestIsSmart;
         try
         {
             var ordered = model.TestIsSmart
@@ -671,10 +746,18 @@ internal sealed class AppController
         model.TestProgress = "";
         model.TestBest = summary;
         model.TestRows = liveRows.Select(r => r with { IsBest = BestTracker.IsBestInSummary(summary, r.Name) }).ToList();
+        var stopped = testCancel?.IsCancellationRequested == true;
         if (autoId != null)
         {
             SelectStrategy(autoId, automatic: true);
             if (autoName != null) ShowNotice("Стратегия: " + autoName);
+        }
+        else if (smart && !stopped && summary.Length > 0)
+        {
+            // nothing applied: say so, otherwise «Подобрать» looks like it did nothing
+            ShowNotice(liveRows.Any(r => !r.IsError && !r.Score.StartsWith("0/", StringComparison.Ordinal))
+                ? "Лучше текущего способа не нашлось, оставили его"
+                : "Ни один способ не помог. Попробуйте другие адреса обхода", methods: true);
         }
         if (showWindow)
         {
@@ -804,19 +887,293 @@ internal sealed class AppController
         ShowError(message);
     }
 
-    private void ShowNotice(string message, bool error = false)
+    private void ShowNotice(string message, bool error = false, bool methods = false, bool diagnostics = false)
     {
         model.Notice = message;
         model.NoticeError = error;
+        model.NoticeMethods = methods;
+        model.NoticeDiagnostics = diagnostics;
+        model.NoticeCopy = diagnostics;
         noticeTimer.Stop();
-        if (!error) noticeTimer.Start();
+        if (!error && !methods) noticeTimer.Start();
     }
 
+    /// <summary>What happened and what to do, in plain Russian; the raw text goes to the log and the copied report.</summary>
     private void ShowError(string message)
     {
-        var compact = string.Join("\n", message.Replace("\r\n", "\n").Split('\n').Take(6));
-        ShowNotice(compact, error: true);
+        var explained = EngineErrors.Explain(message);
+        if (explained.Silent) return;
+        lastPlainError = message;
+        var compact = string.Join("\n", explained.Text.Replace("\r\n", "\n").Split('\n').Take(4));
+        ShowNotice(compact, error: true, diagnostics: explained.OfferDiagnostics);
         if (!hud.IsVisible) hud.ShowHud();
+    }
+
+    // ---------------- review 1.9.3 ----------------
+
+    private void LoadLists()
+    {
+        var rows = ListRows();
+        model.Lists = rows;
+        model.OwnLists = rows.Where(r => r.Info.Id.Contains("-user", StringComparison.Ordinal)).Select((r, i) => r with { ShowSeparator = i > 0 }).ToList();
+        model.BuiltInLists = rows.Where(r => !r.Info.Id.Contains("-user", StringComparison.Ordinal)).Select((r, i) => r with { ShowSeparator = i > 0 }).ToList();
+        model.UserEntries = LoadUserEntries();
+    }
+
+    /// <summary>Built-in lists follow the app version unless the user edited them (their copy is left alone).</summary>
+    private static void RefreshDefaultLists()
+    {
+        try
+        {
+            var recorded = State.Read(Paths.DefaultListHashes).Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Select(l => l.Split(' ', 2)).Where(p => p.Length == 2).ToDictionary(p => p[1], p => p[0]);
+            var next = new Dictionary<string, string>();
+            foreach (var name in DefaultListRefresh.Managed)
+            {
+                var resource = "payload/default-lists/" + name;
+                if (!Payload.Names("payload/default-lists/").Contains(resource)) continue;
+                var bundled = Payload.Read(resource);
+                var bundledHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bundled));
+                var path = Path.Combine(Paths.UserLists, name);
+                var current = File.Exists(path) ? File.ReadAllBytes(path) : null;
+                var currentHash = current == null ? null : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(current));
+                var decision = DefaultListRefresh.Decide(currentHash, recorded.GetValueOrDefault(name), bundledHash,
+                    current == null ? 0 : ListCatalog.CountLines(System.Text.Encoding.UTF8.GetString(current)),
+                    ListCatalog.CountLines(System.Text.Encoding.UTF8.GetString(bundled)));
+                if (decision == DefaultListRefresh.Decision.Replace) File.WriteAllBytes(path, bundled);
+                next[name] = decision == DefaultListRefresh.Decision.Keep && currentHash != bundledHash ? recorded.GetValueOrDefault(name) ?? bundledHash : bundledHash;
+            }
+            State.Write(Paths.DefaultListHashes, string.Join("\n", next.Select(p => p.Value + " " + p.Key)));
+        }
+        catch (Exception ex)
+        {
+            Log.Write("default lists: " + ex.Message);
+        }
+    }
+
+    /// <summary>The engine died on its own while it should run: bring it back, with growing pauses and a limit.</summary>
+    private void KeepEngineUp(bool running)
+    {
+        if (running) { if ((DateTime.Now - (model.EngineStarted ?? DateTime.Now)).TotalMinutes > 10) restartBackoff.Reset(); return; }
+        if (busy || testing || updating || pausedByVpn || State.Read(Paths.EngineEnabled) != "1") return;
+        if (restartBackoff.Next(DateTime.UtcNow) is not { } wait || wait > TimeSpan.Zero) return;
+        restartBackoff.Attempted(DateTime.UtcNow);
+        Log.Write("engine stopped on its own, starting it again");
+        RunEngineOperation(() => Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter, youtubeWsMode: SelectedYoutubeWs));
+    }
+
+    // Telegram
+
+    private void LoadTelegram()
+    {
+        var secret = State.Read(Paths.TelegramSecret);
+        if (!TelegramProxy.IsValidSecret(secret))
+        {
+            secret = TelegramProxy.NewSecret();
+            try { State.Write(Paths.TelegramSecret, secret); } catch (Exception ex) { Log.Write("telegram secret: " + ex.Message); }
+        }
+        var port = int.TryParse(State.Read(Paths.TelegramPort), out var p) && TelegramProxy.IsValidPort(p) ? p : TelegramProxy.DefaultPort;
+        model.TelegramSecret = secret;
+        model.TelegramPort = port;
+        model.TelegramPortText = port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        model.TelegramOn = State.Read(Paths.TelegramEnabled) == "1";
+    }
+
+    private bool StartTelegram(bool quiet = false)
+    {
+        try
+        {
+            telegram.Start(model.TelegramPort, model.TelegramSecret);
+            model.TelegramRunning = true;
+            lastTelegramProbe = DateTime.MinValue;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("telegram: " + ex.Message);
+            model.TelegramRunning = false;
+            // even at launch: the toggle is on, so the user should learn why Telegram does not connect
+            _ = quiet;
+            ShowNotice($"Порт {model.TelegramPort} занят. Выберите другой на странице Telegram.", error: true);
+            return false;
+        }
+    }
+
+    private void ToggleTelegram()
+    {
+        var next = !model.TelegramOn;
+        if (next && !StartTelegram()) return;
+        if (!next)
+        {
+            telegram.Stop();
+            model.TelegramRunning = false;
+            model.Telegram = ServiceHealth.Off;
+        }
+        model.TelegramOn = next;
+        try { State.Write(Paths.TelegramEnabled, next ? "1" : "0"); } catch (Exception ex) { ShowError(ex.Message); }
+    }
+
+    private void CommitTelegramPort()
+    {
+        if (!int.TryParse(model.TelegramPortText.Trim(), out var port) || !TelegramProxy.IsValidPort(port))
+        {
+            model.TelegramPortText = model.TelegramPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            ShowNotice("Порт должен быть от 1024 до 65535", error: true);
+            return;
+        }
+        if (port == model.TelegramPort) return;
+        var old = model.TelegramPort;
+        model.TelegramPort = port;
+        if (model.TelegramOn)
+        {
+            telegram.Stop();
+            if (!StartTelegram())
+            {
+                model.TelegramPort = old;
+                model.TelegramPortText = old.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                StartTelegram(quiet: true);
+                return;
+            }
+        }
+        State.Write(Paths.TelegramPort, port.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        ShowNotice("Порт изменён. Подключите Telegram заново");
+    }
+
+    private void ProbeTelegram()
+    {
+        if (!model.TelegramOn) { model.Telegram = ServiceHealth.Off; return; }
+        var visible = hud.IsVisible || popover.IsVisible;
+        if ((DateTime.UtcNow - lastTelegramProbe).TotalSeconds < (visible ? 20 : 120)) return;
+        lastTelegramProbe = DateTime.UtcNow;
+        if (model.Telegram is ServiceHealth.Off or ServiceHealth.Unknown) model.Telegram = ServiceHealth.Checking;
+        TelegramService.ProbeAsync().ContinueWith(t => model.Telegram = t.IsCompletedSuccessfully && t.Result ? ServiceHealth.Ok : ServiceHealth.Bad,
+            TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    // Зашифрованный DNS
+
+    private void ToggleEncryptedDns()
+    {
+        var next = !model.EncryptedDnsOn;
+        try { State.Write(Paths.EncryptedDnsEnabled, next ? "1" : "0"); } catch (Exception ex) { ShowError(ex.Message); return; }
+        model.EncryptedDnsOn = next;
+        FollowDns();
+        if (next && vpnActive) ShowNotice("Пока работает VPN, DNS не трогаем");
+        else if (next && dns.Applied) { ShowNotice("Зашифрованный DNS включён"); model.Dns = DnsVerdict.None; }
+    }
+
+    /// <summary>One place decides what the adapter DNS should be: on toggle, VPN, network change, sleep and wake.</summary>
+    private void FollowDns()
+    {
+        var enabled = model.EncryptedDnsOn;
+        if (enabled && !vpnActive && !dns.Running)
+        {
+            try { dns.Start(); }
+            catch (Exception ex)
+            {
+                ShowNotice(ex.Message, error: true);
+                model.EncryptedDnsOn = false;
+                State.Write(Paths.EncryptedDnsEnabled, "0");
+                enabled = false;
+            }
+        }
+        var nic = model.NetworkInterface;
+        var changed = networkChanged && dns.Applied && dns.AppliedInterface.Length > 0 && dns.AppliedInterface != nic;
+        networkChanged = false;
+        var step = EncryptedDns.Plan(enabled, vpnActive, dns.Running, dns.Applied, changed);
+        try
+        {
+            switch (step)
+            {
+                case EncryptedDns.Step.Apply: dns.Apply(nic); break;
+                case EncryptedDns.Step.Reapply: DnsService.Restore(); dns.Apply(nic); break;
+                case EncryptedDns.Step.Restore: DnsService.Restore(); break;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Write("dns: " + ex.Message);
+        }
+        if (!enabled || vpnActive) dns.Stop();
+    }
+
+    private void OnPower(Microsoft.Win32.PowerModes mode)
+    {
+        if (mode == Microsoft.Win32.PowerModes.Suspend)
+        {
+            // asleep the network goes away; wake up with the adapter's own DNS and set ours again once it is back
+            try { DnsService.Restore(); } catch { }
+            dns.Stop();
+        }
+        else if (mode == Microsoft.Win32.PowerModes.Resume)
+        {
+            networkChanged = true;
+            lastVpnProbe = DateTime.MinValue;
+            lastProbe = DateTime.MinValue;
+        }
+    }
+
+    // «Не открывается сайт»
+
+    private async void CheckSite()
+    {
+        if (SiteCheck.Target(model.SiteInput) is not { } host || model.SiteChecking) return;
+        siteCancel?.Cancel();
+        siteCancel = new CancellationTokenSource();
+        var token = siteCancel.Token;
+        var results = new Dictionary<SiteStep, SiteResult>();
+        foreach (var step in Enum.GetValues<SiteStep>()) results[step] = SiteResult.Pending;
+        void Show()
+        {
+            model.SiteRows = results.Select(p => new SiteStepRow(SiteCheck.Title(p.Key), SiteCheck.Word(p.Value))).ToList();
+            model.SiteVerdict = SiteCheck.Verdict(results);
+            model.SiteCanAdd = SiteCheck.OfferAdd(results) && !SiteCheck.IsIp(host);
+        }
+        model.SiteTarget = host;
+        model.SiteRechecked = false;
+        model.SiteChecking = true;
+        Show();
+        var dispatcher = Application.Current.Dispatcher;
+        try
+        {
+            await Task.Run(() => SiteProbe.RunAsync(host, (step, result) => dispatcher.BeginInvoke(() => { results[step] = result; Show(); }), token), token);
+            await dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { Log.Write("site check: " + ex.Message); }
+        foreach (var step in results.Where(p => p.Value == SiteResult.Pending).Select(p => p.Key).ToList()) results[step] = SiteResult.Skipped;
+        Show();
+        model.SiteChecking = false;
+    }
+
+    private void AddSiteToList()
+    {
+        var host = model.SiteTarget;
+        if (host.Length == 0) return;
+        try
+        {
+            var path = Path.Combine(Paths.UserLists, UserLists.BypassDomains);
+            Directory.CreateDirectory(Paths.UserLists);
+            var current = File.Exists(path) ? File.ReadAllText(path) : "";
+            File.WriteAllText(path, UserLists.Add(current, host));
+            model.SiteCanAdd = false;
+            if (Engine.IsRunning)
+            {
+                RunEngineOperation(() => Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter, youtubeWsMode: SelectedYoutubeWs), failure =>
+                {
+                    if (failure != null) return;
+                    ShowNotice("Добавлено в обход: " + host);
+                    model.SiteInput = host;
+                    model.SiteRechecked = true;
+                    CheckSite();
+                });
+            }
+            else ShowNotice("Добавлено в обход: " + host + ". Включите Nimbus");
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex.Message);
+        }
     }
 
     private void OpenShell(string target, string? argument = null)
@@ -900,6 +1257,8 @@ internal sealed class AppController
         model.NetworkInterface = nicName;
         model.NetworkAddress = nicAddress;
         FollowNetwork(snapshot);
+        vpnActive = match.IsVpn;
+        FollowDns();
         var auto = model.AutoPauseVpn;
         if (auto && match.IsVpn && Engine.IsRunning && !testing && !busy && !updating)
         {
@@ -1186,6 +1545,9 @@ internal sealed class AppController
         public void Shutdown()
     {
         testCancel?.Cancel();
+        telegram.Stop();
+        try { DnsService.Restore(); } catch (Exception ex) { Log.Write("dns restore: " + ex.Message); }
+        dns.Stop();
         tray.Dispose();
     }
 }

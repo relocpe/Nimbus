@@ -63,6 +63,8 @@ internal static class SelfTest
             }
             Directory.CreateDirectory(Paths.RuntimeLists);
             foreach (var name in ListCatalog.Names) File.Copy(Path.Combine(Paths.UserLists, name), Path.Combine(Paths.RuntimeLists, name), true);
+            // Telegram, Cloudflare and DoH hosts: every strategy loads this list, it always comes from the app
+            Engine.WriteNimbusHostlist();
             // documentation addresses stand in for VPN servers; the file has to exist before winws parses its arguments
             Tunnels.WriteLeaveAloneFile(new[] { "203.0.113.7", "198.51.100.0/24", "2001:db8::/32" });
 

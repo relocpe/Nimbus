@@ -11,7 +11,7 @@ RESOURCES="$CONTENTS/Resources"
 SDK=$(/usr/bin/xcrun --sdk macosx --show-sdk-path)
 SWIFTC=$(/usr/bin/xcrun -f swiftc)
 CLANG=$(/usr/bin/xcrun -f clang)
-SWIFT_SOURCES="$ROOT/macos/App/ZapretMacApp.swift $ROOT/macos/App/NimbusTheme.swift $ROOT/macos/App/StatusMark.swift $ROOT/macos/App/NimbusDesign.swift $ROOT/macos/App/NimbusHUD.swift $ROOT/macos/App/NimbusWindow.swift $ROOT/macos/App/NimbusSupport.swift $ROOT/macos/App/VpnDetect.swift $ROOT/macos/App/DnsCheck.swift macos/App/NimbusWizard.swift"
+SWIFT_SOURCES="$ROOT/macos/App/ZapretMacApp.swift $ROOT/macos/App/NimbusTheme.swift $ROOT/macos/App/StatusMark.swift $ROOT/macos/App/NimbusDesign.swift $ROOT/macos/App/NimbusHUD.swift $ROOT/macos/App/NimbusWindow.swift $ROOT/macos/App/NimbusSupport.swift $ROOT/macos/App/VpnDetect.swift $ROOT/macos/App/DnsCheck.swift $ROOT/macos/App/NimbusWizard.swift $ROOT/macos/App/NimbusCore.swift $ROOT/macos/App/NimbusNet.swift"
 SWIFT_FLAGS="-O -parse-as-library -sdk $SDK -framework AppKit -framework SwiftUI -framework ServiceManagement -framework Security -framework CryptoKit -framework QuartzCore"
 
 /bin/rm -rf "$BUILD"
@@ -36,7 +36,7 @@ GEN="zapret2-$(/usr/bin/git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || ech
 echo "$GEN" >"$ROOT/macos/Payload/engine-generation"
 /usr/bin/ditto "$ROOT/macos/Payload" "$RESOURCES/Payload"
 /bin/cp "$ROOT/nfq2/utunws2" "$RESOURCES/Payload/bin/utunws2"
-/bin/chmod 755 "$MACOS/Nimbus" "$RESOURCES/Payload/bin/utunws2" "$RESOURCES/Payload/install.sh" "$RESOURCES/Payload/run.sh" "$RESOURCES/Payload/restart.sh" "$RESOURCES/Payload/stop.sh" "$RESOURCES/Payload/test-strategies.sh" "$RESOURCES/Payload/update-app.sh" "$RESOURCES/Payload/watchdog.sh" "$RESOURCES/Payload/diagnose.sh" "$RESOURCES/Payload/upgrade-payload.sh"
+/bin/chmod 755 "$MACOS/Nimbus" "$RESOURCES/Payload/bin/utunws2" "$RESOURCES/Payload/install.sh" "$RESOURCES/Payload/run.sh" "$RESOURCES/Payload/restart.sh" "$RESOURCES/Payload/stop.sh" "$RESOURCES/Payload/test-strategies.sh" "$RESOURCES/Payload/update-app.sh" "$RESOURCES/Payload/watchdog.sh" "$RESOURCES/Payload/diagnose.sh" "$RESOURCES/Payload/upgrade-payload.sh" "$RESOURCES/Payload/dns-guard.sh"
 /usr/bin/codesign --force --deep --sign - "$APP"
 /bin/rm -f "$DIST/Nimbus-macOS-universal.zip"
 /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP" "$DIST/Nimbus-macOS-universal.zip"

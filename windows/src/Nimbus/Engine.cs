@@ -147,9 +147,17 @@ internal static class Engine
         EnableTcpTimestamps();
     }
 
+    /// <summary>list-nimbus.txt ships inside the app and is rewritten on every start, so upgrades never miss it.</summary>
+    public static void WriteNimbusHostlist()
+    {
+        Directory.CreateDirectory(Paths.RuntimeLists);
+        File.WriteAllBytes(Path.Combine(Paths.RuntimeLists, EngineArguments.NimbusHostlist), Payload.Read("payload/default-lists/" + EngineArguments.NimbusHostlist));
+    }
+
     private static void CopyLists()
     {
         Directory.CreateDirectory(Paths.RuntimeLists);
+        WriteNimbusHostlist();
         foreach (var name in ListCatalog.Names)
         {
             var source = Path.Combine(Paths.UserLists, name);

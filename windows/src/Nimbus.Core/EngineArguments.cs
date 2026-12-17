@@ -13,6 +13,8 @@ public static class EngineArguments
     public const string DiscordIpsetFile = "ipset-discord.txt";
     public const string ValveIpsetFile = "ipset-valve.txt";
     public static readonly string[] BuiltInIpsets = { DiscordIpsetFile, ValveIpsetFile };
+    /// <summary>Telegram WebSocket and DoH hosts of the built-in proxy and DNS; shipped with the app, not edited.</summary>
+    public const string NimbusHostlist = "list-nimbus.txt";
 
     public static List<string> Build(string template, string baseDir, string listsDir, string luaDir, string ipsetPath, char separator = '\\',
         string? gameFilterMode = null, string? youtubeWsMode = null, int? wfIface = null, bool leaveAlone = false,
@@ -145,6 +147,9 @@ public static class EngineArguments
 
         if (leaveAlone && line == "--template=i")
             args.Add("--ipset-exclude=" + TrimSeparators(listsDir) + separator + LeaveAloneFile);
+
+        if (line.StartsWith("--hostlist=", StringComparison.Ordinal) && line.EndsWith("list-general-user.txt", StringComparison.Ordinal))
+            args.Add("--hostlist=" + TrimSeparators(listsDir) + separator + NimbusHostlist);
 
         if (line.StartsWith("--ipset-exclude=", StringComparison.Ordinal) && line.EndsWith("ipset-exclude-user.txt", StringComparison.Ordinal))
             args.Add("--ipset-exclude=" + TrimSeparators(listsDir) + separator + ValveIpsetFile);

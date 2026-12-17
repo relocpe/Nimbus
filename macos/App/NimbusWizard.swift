@@ -3,7 +3,17 @@ import SwiftUI
 
 /// First run: intro, system check with DNS, strategy pick.
 final class WizardModel: ObservableObject {
-    @Published var step = 1
+    /// Step 3 starts the pick by itself; reaching it counts as done, so closing there won't bring the wizard back.
+    @Published var step = 1 {
+        didSet {
+            guard step == 3, oldValue != 3 else { return }
+            finished = true
+            guard !pickStarted else { return }
+            pickStarted = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in self?.startPick() }
+        }
+    }
+    private var pickStarted = false
     @Published var vpnText = "Проверяем…"
     @Published var dns: DnsVerdict = .checking
     var finished = false

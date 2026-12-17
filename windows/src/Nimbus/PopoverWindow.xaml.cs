@@ -29,12 +29,13 @@ internal partial class PopoverWindow : Window
         UpdateHero();
     }
 
-    /// <summary>Fault: the hero button is «Подобрать». Otherwise the toggle.</summary>
+    /// <summary>Fault: «Выключить» and «Подобрать» under the status. Otherwise the toggle next to it.</summary>
     private void UpdateHero()
     {
         var problem = model.IsProblem;
-        HeroPick.Visibility = problem ? Visibility.Visible : Visibility.Collapsed;
-        HeroToggle.Visibility = problem ? Visibility.Collapsed : Visibility.Visible;
+        // a fault offers both, on their own row under the status word
+        HeroActions.Visibility = problem ? Visibility.Collapsed : Visibility.Visible;
+        FaultActions.Visibility = problem ? Visibility.Visible : Visibility.Collapsed;
         HeroMark.Reload();
     }
 
@@ -90,6 +91,10 @@ internal partial class PopoverWindow : Window
 
     private void Toggle_Click(object sender, RoutedEventArgs e) => model.PerformToggle();
     private void GameBypass_Click(object sender, RoutedEventArgs e) => model.ToggleGameBypass();
+    private void Telegram_Click(object sender, RoutedEventArgs e) => model.ToggleTelegram();
+    private void NoticeMethods_Click(object sender, RoutedEventArgs e) { model.DismissNotice(); model.OpenMethods(); }
+    private void NoticeDiagnostics_Click(object sender, RoutedEventArgs e) { model.DismissNotice(); model.OpenWindow(HudPage.Diagnostics); }
+    private void DismissNotice_Click(object sender, RoutedEventArgs e) => model.DismissNotice();
     private void Open_Click(object sender, RoutedEventArgs e) => model.OpenWindow(HudPage.Main);
     private void Settings_Click(object sender, RoutedEventArgs e) => model.OpenWindow(HudPage.Settings);
     private void Pick_Click(object sender, RoutedEventArgs e) => model.FindAndApply();

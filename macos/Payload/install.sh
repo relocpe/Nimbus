@@ -36,7 +36,7 @@ done
 /usr/bin/rsync -a --delete "$SOURCE/" "$DEST/"
 /usr/bin/touch "$DEST/ipset-any.txt"
 /usr/sbin/chown -R root:wheel "$DEST"
-/bin/chmod 755 "$DEST/install.sh" "$DEST/run.sh" "$DEST/restart.sh" "$DEST/stop.sh" "$DEST/test-strategies.sh" "$DEST/update-app.sh" "$DEST/watchdog.sh" "$DEST/diagnose.sh" "$DEST/upgrade-payload.sh" "$DEST/bin/utunws2"
+/bin/chmod 755 "$DEST/install.sh" "$DEST/run.sh" "$DEST/restart.sh" "$DEST/stop.sh" "$DEST/test-strategies.sh" "$DEST/update-app.sh" "$DEST/watchdog.sh" "$DEST/diagnose.sh" "$DEST/upgrade-payload.sh" "$DEST/dns-guard.sh" "$DEST/bin/utunws2"
 /usr/bin/find "$DEST/lua" -type f -name '*.lua' -exec /bin/chmod 644 {} + 2>/dev/null || true
 if [ -f "$SOURCE/engine-generation" ]; then
     /usr/bin/install -m 0644 "$SOURCE/engine-generation" "$DATA_ROOT/engine-generation"

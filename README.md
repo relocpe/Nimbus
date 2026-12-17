@@ -35,7 +35,7 @@ Windows 10 or 11, 64-bit.
 
 ## Uninstall
 
-macOS: `sudo "/Library/Application Support/ZapretMac/stop.sh"`, then delete `/Applications/Nimbus.app`, `/Library/Application Support/ZapretMac`, `/Library/LaunchDaemons/io.github.nimbus.engine.plist`, and optionally `~/Library/Application Support/ZapretMac`.
+macOS: `sudo "/Library/Application Support/ZapretMac/stop.sh"`, then delete `/Applications/Nimbus.app`, `/Library/Application Support/ZapretMac`, `/Library/LaunchDaemons/io.github.nimbus.engine.plist`, `/Library/LaunchDaemons/io.github.nimbus.dnsguard.plist`, and optionally `~/Library/Application Support/ZapretMac`.
 
 Windows: turn off the switch or end `winws.exe`, then delete the exe, the scheduled task `Nimbus` (`schtasks /Delete /TN Nimbus /F`), `C:\ProgramData\Nimbus`, and `%APPDATA%\Nimbus`. There is no uninstaller. The WinDivert driver may stay loaded until reboot.
 
@@ -44,6 +44,8 @@ Build, internals, and troubleshooting: [docs/](docs/readme.md).
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+The Telegram proxy is a native port of [tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy) by Flowseal (MIT).
 
 ---
 
@@ -84,7 +86,7 @@ Windows 10 или 11, 64-бит.
 
 ## Удаление
 
-macOS: `sudo "/Library/Application Support/ZapretMac/stop.sh"`, затем удалите `/Applications/Nimbus.app`, `/Library/Application Support/ZapretMac`, `/Library/LaunchDaemons/io.github.nimbus.engine.plist` и при желании `~/Library/Application Support/ZapretMac`.
+macOS: `sudo "/Library/Application Support/ZapretMac/stop.sh"`, затем удалите `/Applications/Nimbus.app`, `/Library/Application Support/ZapretMac`, `/Library/LaunchDaemons/io.github.nimbus.engine.plist`, `/Library/LaunchDaemons/io.github.nimbus.dnsguard.plist` и при желании `~/Library/Application Support/ZapretMac`.
 
 Windows: выключите переключатель или завершите `winws.exe`, затем удалите exe, задачу планировщика `Nimbus` (`schtasks /Delete /TN Nimbus /F`), `C:\ProgramData\Nimbus` и `%APPDATA%\Nimbus`. Отдельного деинсталлятора нет. Драйвер WinDivert может остаться загруженным до перезагрузки.
 
@@ -93,3 +95,5 @@ Windows: выключите переключатель или завершите
 ## Лицензия
 
 MIT. Подробности в [LICENSE](LICENSE).
+
+Прокси для Telegram написан по [tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy) от Flowseal (MIT).

@@ -48,9 +48,24 @@
                     </DockPanel>
                 </Border>
                 <StackPanel Margin="12,18,12,16">
+                <!-- notes that need an answer: a pick that changed nothing, an engine error -->
+                <Border Background="{DynamicResource PopCardBrush}" CornerRadius="12" Padding="12,10" Margin="0,0,0,14" Visibility="{Binding HasNotice, Converter={StaticResource Vis}}">
+                    <StackPanel>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Click="DismissNotice_Click" VerticalAlignment="Top">
+                                <TextBlock Text="&#xE711;" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{DynamicResource T3Brush}" Width="16" />
+                            </Button>
+                            <TextBlock Text="{Binding Notice}" FontSize="12" TextWrapping="Wrap" />
+                        </DockPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <Button Style="{StaticResource BtnPri}" Height="28" Content="Открыть Способы" Click="NoticeMethods_Click" Visibility="{Binding NoticeMethods, Converter={StaticResource Vis}}" />
+                            <Button Style="{StaticResource BtnPri}" Height="28" Content="Открыть диагностику" Click="NoticeDiagnostics_Click" Visibility="{Binding NoticeDiagnostics, Converter={StaticResource Vis}}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
                     <!-- hero A «Без плашки»: pixel N, word, uptime, button -->
                     <DockPanel Margin="4,0,2,0">
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel x:Name="HeroActions" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="HeroToggle" Style="{StaticResource Btn}" Height="32" MinWidth="96" Content="{Binding ToggleText}" IsEnabled="{Binding NotBusy}" Click="Toggle_Click" />
                             <Button x:Name="HeroPick" Style="{StaticResource BtnPri}" Height="32" MinWidth="96" Content="Подобрать" IsEnabled="{Binding FindEnabled}" Click="Pick_Click" Visibility="Collapsed" />
                         </StackPanel>
@@ -61,6 +76,11 @@
                             <TextBlock x:Name="HeroDetail" Text="{Binding ToggleDetail}" FontSize="15" Foreground="{DynamicResource T2Brush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </DockPanel>
+                    <!-- a fault: both buttons on their own row, the popover is too narrow for them next to the word -->
+                    <StackPanel x:Name="FaultActions" Orientation="Horizontal" Margin="4,12,0,0" Visibility="Collapsed">
+                        <Button Style="{StaticResource Btn}" Height="32" Padding="16,0" Margin="0,0,6,0" Content="Выключить" IsEnabled="{Binding NotBusy}" Click="Toggle_Click" />
+                        <Button Style="{StaticResource BtnPri}" Height="32" Padding="16,0" Content="Подобрать" IsEnabled="{Binding FindEnabled}" Click="Pick_Click" />
+                    </StackPanel>
                     <!-- services -->
                     <DockPanel Margin="4,20,4,8">
                         <TextBlock DockPanel.Dock="Right" Text="{Binding ProbeSince}" FontSize="12" Foreground="{DynamicResource T2Brush}" />
@@ -85,7 +105,7 @@
                     <!-- «Способ» and «Обход для игр» -->
                     <Border Background="{DynamicResource PopCardBrush}" CornerRadius="12" Margin="0,20,0,0">
                         <StackPanel>
-                            <Button Style="{StaticResource Row}" Height="44" Padding="12,0" Click="Strategy_Click" IsEnabled="{Binding NotBusy}">
+                            <Button Style="{StaticResource Row}" Height="44" Padding="12,0" Click="Strategy_Click" IsEnabled="{Binding CanChange}">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Right" Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" Margin="8,0,0,0" />
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding StrategyName}" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="150" />
@@ -98,13 +118,24 @@
                             </Button>
                             <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="42,0,12,0" />
                             <DockPanel Height="44" Margin="12,0">
-                                <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding GameBypassOn}" IsEnabled="{Binding NotBusy}" Click="GameBypass_Click" />
+                                <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding GameBypassOn}" IsEnabled="{Binding CanChange}" Click="GameBypass_Click" />
                                 <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,10,0">
                                     <Border CornerRadius="6" Background="{DynamicResource TileBrush}" />
                                     <Path Data="{StaticResource GlyphGamepad}" Fill="{DynamicResource TileGlyphBrush}" Width="12.5" Height="12.5" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Grid>
                                 <TextBlock Text="Обход для игр" FontWeight="Medium" VerticalAlignment="Center" />
                             </DockPanel>
+                        <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="42,0,12,0" />
+                        <DockPanel Height="44" Margin="12,0">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding TelegramOn}" Click="Telegram_Click" />
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding TelegramText}" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" Margin="0,0,10,0"
+                                       Visibility="{Binding TelegramOn, Converter={StaticResource Vis}}" />
+                            <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,10,0">
+                                <Border CornerRadius="6" Background="{DynamicResource TileBrush}" />
+                                <Path Data="{StaticResource GlyphTelegram}" Fill="{DynamicResource TileGlyphBrush}" Width="12.5" Height="12.5" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Grid>
+                            <TextBlock Text="Telegram" FontWeight="Medium" VerticalAlignment="Center" />
+                        </DockPanel>
                         </StackPanel>
                     </Border>
                 </StackPanel>

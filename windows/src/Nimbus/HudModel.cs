@@ -10,15 +10,25 @@ namespace Nimbus;
 
 internal enum ServiceHealth { Off, Unknown, Checking, Ok, Bad }
 
-internal enum HudPage { Main, More, Settings, Logs, Lists, Editor, Diagnostics, GameFilter }
+internal enum HudPage { Main, More, Settings, Logs, Lists, Editor, Diagnostics, GameFilter, Telegram }
 
-internal sealed record TestRow(string Name, string Score, bool IsBest);
+internal sealed record TestRow(string Name, string Score, bool IsBest, string Detail = "")
+{
+    public bool IsError => Score == "ошибка";
+    public string ScoreTip => IsError ? (Detail.Length > 0 ? Detail : "Способ не запустился") : "Успешных проверок из всех";
+}
+
+internal sealed record StrategyRow(string Id, string Name, bool IsCurrent);
+
+internal sealed record SiteStepRow(string Title, string Word);
 
 internal sealed record ListRow(ListInfo Info, bool ShowSeparator)
 {
     public string Glyph => Info.External ? "\uE8A7" : "\uE8A5";
     public bool HasBadge => Info.Badge.Length > 0;
-    public string CountText => LogParser.GroupThousands(Info.Lines);
+    public string CountText => LogParser.GroupThousands(Info.Lines) + " " + Plural(Info.Lines, "запись", "записи", "записей");
+    private static string Plural(int n, string one, string few, string many) =>
+        n % 10 == 1 && n % 100 != 11 ? one : n % 10 is >= 2 and <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many;
     public string Tooltip => $"{ListCatalog.Title(Info.Id)} · {Info.Detail}";
 }
 
@@ -89,7 +99,7 @@ internal sealed class PaletteItem
 }
 
 /// <summary>Mirror of HUDModel in macos/App/NimbusHUD.swift.</summary>
-internal sealed class HudModel : INotifyPropertyChanged
+internal sealed partial class HudModel : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -271,11 +281,12 @@ internal sealed class HudModel : INotifyPropertyChanged
         ServiceHealth.Off => "off",
         _ => "chk",
     };
-    private string ServiceText(ServiceHealth health, int? ms) => !running ? (Phase == MarkState.Checking ? "проверка" : "не измеряется") : health switch
+    // «—» while off, like the Mac tiles: «не измеряется» did not fit the popover
+    private string ServiceText(ServiceHealth health, int? ms) => !running ? (Phase == MarkState.Checking ? "проверка" : "—") : health switch
     {
         ServiceHealth.Ok => ms is { } v ? v.ToString(System.Globalization.CultureInfo.InvariantCulture) + " мс" : "есть ответ",
         ServiceHealth.Bad => "нет ответа",
-        ServiceHealth.Off => "не измеряется",
+        ServiceHealth.Off => "—",
         _ => "проверка",
     };
     /// <summary>Under the switch: uptime, not the state again (the hero already says it).</summary>
@@ -374,11 +385,11 @@ internal sealed class HudModel : INotifyPropertyChanged
             new("lists-update", "Nimbus", "\uE895", UpdateListsTitle, "Ctrl U", () => UpdateLists(), enabled: CanUpdateLists),
         };
         if (running) items.Add(new("restart", "Nimbus", "\uE72C", "Перезапустить движок", "Ctrl R", () => RestartService(), enabled: !busy));
-        items.Add(new("go-more", "Перейти", "\uE712", "Ещё", "Ctrl E", () => Page = HudPage.More));
+        items.Add(new("go-more", "Перейти", "\uE9F5", "Способы", "Ctrl E", () => Page = HudPage.More));
         items.Add(new("go-settings", "Перейти", "\uE713", "Настройки", "Ctrl ,", OpenSettings));
         items.Add(new("go-lists", "Перейти", "\uEA37", "Списки", "Ctrl L", () => OpenLists()));
         items.Add(new("go-diag", "Перейти", "\uE9D2", "Диагностика", "Ctrl D", () => OpenDiagnostics()));
-        items.Add(new("go-logs", "Перейти", "\uE756", "Логи", "Ctrl J", () => OpenLogs()));
+        items.Add(new("go-logs", "Перейти", "\uE9D9", "Диагностика", "Ctrl J", () => OpenLogs()));
         foreach (var strategy in Strategies)
         {
             var id = strategy.Id;
@@ -485,12 +496,14 @@ internal sealed class HudModel : INotifyPropertyChanged
     public bool IsEditor => page == HudPage.Editor;
     public bool IsDiagnostics => page == HudPage.Diagnostics;
     public bool IsGameFilter => page == HudPage.GameFilter;
+    public bool IsTelegram => page == HudPage.Telegram;
 
     /// <summary>Sidebar item of the page shown in the window.</summary>
     public string SidebarKey => page switch
     {
         HudPage.Lists or HudPage.Editor => "lists",
         HudPage.GameFilter => "games",
+        HudPage.Telegram => "telegram",
         HudPage.More => "methods",
         HudPage.Diagnostics or HudPage.Logs => "diagnostics",
         HudPage.Settings => "settings",
@@ -501,7 +514,8 @@ internal sealed class HudModel : INotifyPropertyChanged
     {
         HudPage.Lists => "Списки",
         HudPage.Editor => EditorTitle,
-        HudPage.GameFilter => "Игровой фильтр",
+        HudPage.GameFilter => "Игры",
+        HudPage.Telegram => "Telegram",
         HudPage.More => "Способы",
         HudPage.Diagnostics => "Диагностика",
         HudPage.Logs => "Журнал",
@@ -513,6 +527,7 @@ internal sealed class HudModel : INotifyPropertyChanged
     {
         "lists" => "\uE8FD",
         "games" => "\uE7FC",
+        "telegram" => "\uE724",
         "methods" => "\uE9F5",
         "diagnostics" => "\uE9D9",
         "settings" => "\uE713",
@@ -591,12 +606,14 @@ internal sealed class HudModel : INotifyPropertyChanged
         nameof(LatencySummary), nameof(ChartSamples), nameof(ProbeSince), nameof(LatencyMeta), nameof(DiscordBad), nameof(YouTubeBad), nameof(DiscordValue), nameof(YouTubeValue), nameof(DiscordOk), nameof(YouTubeOk),
         nameof(NetworkLabel), nameof(VpnLabel), nameof(FooterStatusText), nameof(FooterStatusBrush), nameof(FooterPulsing), nameof(ShowFindFooter),
         nameof(FooterVersionLine), nameof(NimbusVersion), nameof(AutoPauseLabel), nameof(LoginLabel), nameof(StrategyCountText), nameof(ListsCountText), nameof(DiagnosticsHaveFail), nameof(DiagnosticsHaveWarn),
+        nameof(CanChange), nameof(OwnTabTitle), nameof(ListsOwnEmpty), nameof(OfferEncryptedDns),
         nameof(VisibleLogRows), nameof(LogCountText), nameof(LogsEmpty), nameof(LogsEmptyText), nameof(ShowLogHint), nameof(ListsTotalText),
         nameof(UserEntriesCountText), nameof(EditorDirty), nameof(EditorHeader), nameof(CanSave), nameof(OkCountText), nameof(WarnCountText),
         nameof(FailCountText), nameof(DiagnosticsElapsedText), nameof(ShowSkeleton), nameof(NotDiagnosticsRunning), nameof(FilteredPalette), nameof(PaletteEmpty),
     };
 
-    private static readonly HashSet<string> Heavy = new() { nameof(VisibleLogRows), nameof(LogCountText), nameof(LogsEmpty), nameof(FilteredPalette), nameof(PaletteEmpty) };
+    private static readonly HashSet<string> Heavy = new() { nameof(CanChange), nameof(OwnTabTitle), nameof(ListsOwnEmpty), nameof(OfferEncryptedDns),
+        nameof(VisibleLogRows), nameof(LogCountText), nameof(LogsEmpty), nameof(FilteredPalette), nameof(PaletteEmpty) };
     private static readonly HashSet<string> LogInputs = new() { nameof(LogLines), nameof(LogSource), nameof(LogQuery) };
     private static readonly HashSet<string> PaletteInputs = new() { nameof(PaletteQuery), nameof(PaletteIndex), nameof(PaletteOpen), nameof(Running), nameof(Busy), nameof(Testing), nameof(SelectedStrategyId), nameof(IpsetMode), nameof(GameFilterMode), nameof(AutoPauseVpn), nameof(LoginEnabled), nameof(UpdatingLists), nameof(TestIsSmart), nameof(CancellingTest) };
 

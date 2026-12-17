@@ -84,6 +84,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lastVpnProbe = Date.distantPast
     private var vpnProbing = false
     private var startingSmartTest = false
+    private let telegramService = TelegramService()
+    private let dnsResolver = DnsResolver()
+    private let discordDebounce = FaultDebounce()
+    private let youtubeDebounce = FaultDebounce()
+    private var dnsGuardStarted = false
+    private var dnsApplied = false
+    private var dnsInterface = ""
+    private var vpnActive = false
+    private var asleep = false
+    private var hiddenTicks = 0
+    private var lastBackgroundProbe = Date()
+    private var lastTelegramProbe = Date.distantPast
+    private var lastErrorRaw = ""
 
     private let releaseURL = URL(string: "https://api.github.com/repos/relocpe/Nimbus/releases")!
     private let releaseAssetName = "Nimbus-macOS-universal.zip"
@@ -117,8 +130,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         refreshHUD()
         migrateBundledPayloadIfNeeded()
         showPendingUpdateError()
+        startExtras()
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            self?.refreshHUD()
+            guard let self else { return }
+            // hidden and idle: every third tick is enough
+            if !self.uiVisible && !self.testing && !self.busy && !self.updating {
+                self.hiddenTicks += 1
+                if self.hiddenTicks % 3 != 0 { return }
+            } else {
+                self.hiddenTicks = 0
+            }
+            self.refreshHUD()
         }
         checkForUpdate()
         updateTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
@@ -152,6 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        stopExtras()
         if let authorization {
             AuthorizationFree(authorization, [.destroyRights])
         }
@@ -167,6 +190,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 try fileManager.copyItem(at: defaults.appendingPathComponent(name), to: target)
             }
         }
+        refreshDefaultLists(in: lists, bundled: defaults)
         let strategyFile = dataRoot.appendingPathComponent("selected-strategy")
         if !fileManager.fileExists(atPath: strategyFile.path) {
             try writeState("general-simple-fake", to: strategyFile)
@@ -206,7 +230,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard fileManager.fileExists(atPath: engineBinary.path) else { return }
         if bundled == appliedEngineGeneration() { return }
         runPrivileged(script: "upgrade-payload.sh", arguments: [dataRoot.path], suppressErrorUI: true) { [weak self] failure in
-            guard failure == nil else { return }
+            if let failure {
+                // -60006 (cancelled password prompt) stays silent in showError
+                self?.showError(failure)
+                return
+            }
             self?.showNotice("Движок обновлён")
         }
     }
@@ -277,6 +305,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hudModel.quit = { [weak self] in self?.quitApp() }
         hudModel.onShown = { [weak self] in self?.probeServices(force: true) }
         hudModel.dismissNotice = { [weak self] in self?.dismissNotice() }
+        hudModel.openMethods = { [weak self] in self?.openWindow(.more) }
+        hudModel.copyReport = { [weak self] in self?.copyErrorReport() }
+        hudModel.showTestError = { [weak self] row in self?.showTestError(row) }
+        hudModel.confirmLeaveEditor = { [weak self] in self?.confirmLeaveEditor() ?? true }
+        hudModel.toggleTelegram = { [weak self] in self?.toggleTelegram() }
+        hudModel.connectTelegram = { [weak self] in self?.connectTelegram() }
+        hudModel.copyTelegramLink = { [weak self] in self?.copyTelegramLink() }
+        hudModel.commitTelegramPort = { [weak self] in self?.commitTelegramPort() }
+        hudModel.toggleEncryptedDns = { [weak self] in self?.toggleEncryptedDns() }
+        hudModel.checkSite = { [weak self] in self?.checkSite() }
+        hudModel.addSiteToList = { [weak self] in self?.addSiteToList() }
     }
 
     /// Someone can see the state: the popover or the window.
@@ -399,6 +438,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func toggleHUD() {
         guard let button = statusItem.button else { return }
+        if !hud.isVisible { refreshHUD() }
         statusMark?.click()
         hud.toggle(relativeTo: button)
     }
@@ -432,6 +472,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         loadTestLive()
         if testing || uiVisible {
             probeServices(force: false)
+            if hudModel.telegramOn, Date().timeIntervalSince(lastTelegramProbe) > 60 { probeTelegram() }
+        } else {
+            backgroundProbe()
         }
         hudModel.update(\.applyBestEnabled, !testing && !busy && hudModel.testRows.contains(where: { $0.isBest }))
         if testing {
@@ -491,7 +534,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard fields.count >= 3, !fields[0].isEmpty else { continue }
             let score = fields[1] == "err" ? "ошибка" : "\(fields[1])/\(fields[2])"
             let isBest = !bestNames.isEmpty && bestNames.contains(fields[0]) && bestNames.hasPrefix("Лучшая:")
-            rows.append(TestRow(name: fields[0], score: score, isBest: isBest))
+            rows.append(TestRow(name: fields[0], score: score, isBest: isBest, detail: fields.count >= 7 ? fields[6] : ""))
         }
         hudModel.update(\.testRows, rows)
         if !testing {
@@ -499,7 +542,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func probeServices(force: Bool) {
+    private func probeServices(force: Bool, background: Bool = false) {
         let running = isRunning()
         if !running {
             hudModel.update(\.discord, .off)
@@ -508,18 +551,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if !force, Date().timeIntervalSince(lastServiceProbe) < 12 { return }
         lastServiceProbe = Date()
-        if hudModel.discord == .off || hudModel.discord == .unknown { hudModel.discord = .checking }
-        if hudModel.youtube == .off || hudModel.youtube == .unknown { hudModel.youtube = .checking }
-        updateStatusGlyph()
+        if !background {
+            if hudModel.discord == .off || hudModel.discord == .unknown { hudModel.discord = .checking }
+            if hudModel.youtube == .off || hudModel.youtube == .unknown { hudModel.youtube = .checking }
+            updateStatusGlyph()
+        }
         probeURL("https://discord.com/") { [weak self] ok, ms in
             guard let self else { return }
+            // in the background one miss is not a fault yet: the icon changes after two in a row
+            if !self.discordDebounce.report(ok: ok, visible: !background) && !ok { return }
             self.hudModel.update(\.discord, ok ? .ok : .bad)
             self.hudModel.update(\.discordMs, ok ? ms : nil)
             self.hudModel.update(\.lastProbe, Date())
             self.updateStatusGlyph()
         }
-        probeURL("https://www.youtube.com/") { [weak self] ok, ms in
+        probeYouTube { [weak self] ok, ms in
             guard let self else { return }
+            if !self.youtubeDebounce.report(ok: ok, visible: !background) && !ok { return }
             self.hudModel.update(\.youtube, ok ? .ok : .bad)
             self.hudModel.update(\.youtubeMs, ok ? ms : nil)
             self.hudModel.update(\.lastProbe, Date())
@@ -913,11 +961,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func verifyDigest(of archive: URL, expected: String?) throws {
-        guard let expected, expected.hasPrefix("sha256:") else { return }
         let data = try Data(contentsOf: archive, options: .mappedIfSafe)
         let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        guard actual.caseInsensitiveCompare(String(expected.dropFirst(7))) == .orderedSame else {
-            throw NSError(domain: "Nimbus.Update", code: 3, userInfo: [NSLocalizedDescriptionKey: "Контрольная сумма обновления не совпала"])
+        // no digest, no install
+        if let problem = UpdateIntegrity.check(digest: expected, actualHex: actual) {
+            throw NSError(domain: "Nimbus.Update", code: 3, userInfo: [NSLocalizedDescriptionKey: problem])
         }
     }
 
@@ -1008,7 +1056,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if !apply.isEmpty, self.strategies.contains(where: { $0.id == apply }) {
                     self.selectStrategy(id: apply)
                     let name = self.strategies.first(where: { $0.id == apply })?.name ?? apply
-                    self.showNotice("Стратегия: \(name)")
+                    self.showNotice("Подобран способ: \(name)", methods: true)
+                } else if failure == nil {
+                    self.showNotice("Ни один способ не прошёл проверку. Результаты — на странице Способы.", error: true, methods: true)
                 }
             }
             self.refreshHUD()
@@ -1132,12 +1182,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         loadDiagnostics(limit: 18)
     }
 
-    private func showNotice(_ message: String, error: Bool = false) {
+    private func showNotice(_ message: String, error: Bool = false, diagnostics: Bool = false, methods: Bool = false) {
         hudModel.notice = message
         hudModel.noticeError = error
+        hudModel.noticeDiagnostics = diagnostics
+        hudModel.noticeCopy = diagnostics
+        hudModel.noticeMethods = methods
         noticeTimer?.invalidate()
         if !error {
-            noticeTimer = Timer.scheduledTimer(withTimeInterval: 3.2, repeats: false) { [weak self] _ in
+            noticeTimer = Timer.scheduledTimer(withTimeInterval: methods ? 8 : 3.2, repeats: false) { [weak self] _ in
                 self?.hudModel.notice = ""
                 if self?.hud.isVisible == true {
                     self?.hud.relayout()
@@ -1175,17 +1228,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func showError(_ message: String) {
+        let explained = EngineErrors.explain(message)
+        // a cancelled password prompt is the user's answer, not an error
+        if explained.silent { return }
+        let text = explained.text == message.trimmingCharacters(in: .whitespacesAndNewlines) ? Self.noticeText(message) : explained.text
         DispatchQueue.main.async {
+            self.lastErrorRaw = message
             if self.statusItem == nil || self.hud == nil {
                 NSApp.activate(ignoringOtherApps: true)
                 let alert = NSAlert()
                 alert.alertStyle = .critical
                 alert.messageText = "Nimbus"
-                alert.informativeText = message
+                alert.informativeText = text
                 alert.runModal()
                 return
             }
-            self.showNotice(Self.noticeText(message), error: true)
+            self.showNotice(text, error: true, diagnostics: explained.offerDiagnostics)
             if let button = self.statusItem.button, !self.uiVisible {
                 self.hud.show(relativeTo: button)
             }
@@ -1234,6 +1292,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func applyVpnState(interface: String, address: String, reason: String?) {
+        let networkChanged = !dnsInterface.isEmpty && interface != dnsInterface
+        let vpnNow = reason != nil || VpnProbe.defaultRouteIsTunnel(interface)
+        if networkChanged || vpnNow != vpnActive || (hudModel.encryptedDnsOn && !dnsApplied && !vpnNow) {
+            vpnActive = vpnNow
+            followDns(interface: interface, networkChanged: networkChanged)
+        }
         hudModel.update(\.networkInterface, interface)
         hudModel.update(\.networkAddress, address)
         // VPN traffic is left alone, so a VPN is a note, not a warning; only a client that takes over every connection is
@@ -1559,6 +1623,385 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let button = self.statusItem.button, !self.uiVisible {
                 self.hud.show(relativeTo: button)
             }
+        }
+    }
+}
+
+// MARK: - Telegram, encrypted DNS, site check, background checks
+
+extension AppDelegate {
+    private func dataFile(_ name: String) -> URL { dataRoot.appendingPathComponent(name) }
+
+    fileprivate func startExtras() {
+        // whatever an earlier session left in dns-want must not be applied before our resolver is up
+        writeDnsWant("off")
+        loadTelegram()
+        if readState(from: dataFile("encrypted-dns")) == "1" { startEncryptedDns(announce: false) }
+        let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.systemWillSleep()
+        }
+        center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.systemDidWake()
+        }
+        // update-app.sh waits for this file; without it the previous version goes back in place
+        if fileManager.fileExists(atPath: dataFile("update-pending").path) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+                guard let self else { return }
+                try? Data().write(to: self.dataFile("update-ok"))
+            }
+        }
+    }
+
+    fileprivate func stopExtras() {
+        writeDnsWant("off")
+        telegramService.stop()
+    }
+
+    /// Built-in lists follow the app version unless the user edited them.
+    fileprivate func refreshDefaultLists(in lists: URL, bundled: URL) {
+        let recordFile = dataFile("default-list-hashes")
+        var recorded: [String: String] = [:]
+        for line in readState(from: recordFile).split(whereSeparator: \.isNewline) {
+            let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
+            if parts.count == 2 { recorded[parts[1]] = parts[0] }
+        }
+        var next: [String] = []
+        for name in DefaultListRefresh.managed {
+            guard let fresh = try? Data(contentsOf: bundled.appendingPathComponent(name)) else { continue }
+            let target = lists.appendingPathComponent(name)
+            let current = try? Data(contentsOf: target)
+            let freshHash = Self.hexDigest(fresh)
+            let currentHash = current.map(Self.hexDigest)
+            let decision = DefaultListRefresh.decide(
+                current: currentHash, recorded: recorded[name], bundled: freshHash,
+                currentLines: current.map(Self.lineCount) ?? 0, bundledLines: Self.lineCount(fresh))
+            if decision == .replace { try? fresh.write(to: target, options: .atomic) }
+            let keep = decision == .keep && currentHash != freshHash
+            next.append((keep ? (recorded[name] ?? freshHash) : freshHash) + " " + name)
+        }
+        try? (next.joined(separator: "\n") + "\n").write(to: recordFile, atomically: true, encoding: .utf8)
+    }
+
+    private static func hexDigest(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func lineCount(_ data: Data) -> Int {
+        (String(data: data, encoding: .utf8) ?? "").split(whereSeparator: \.isNewline)
+            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty && !$0.hasPrefix("#") }.count
+    }
+
+    // MARK: probes
+
+    /// Hidden: a quiet check every 90 s; the icon's fault pose is the only sign.
+    fileprivate func backgroundProbe() {
+        guard isRunning(), !busy, !testing, Date().timeIntervalSince(lastBackgroundProbe) >= 90 else { return }
+        lastBackgroundProbe = Date()
+        probeServices(force: true, background: true)
+    }
+
+    /// The page alone opens without the bypass too often; video comes from a googlevideo node.
+    fileprivate func probeYouTube(done: @escaping (Bool, Int) -> Void) {
+        probeURL("https://www.youtube.com/") { [weak self] ok, ms in
+            guard ok, let self, let mapping = URL(string: GoogleVideo.mappingURL) else { done(ok, ms); return }
+            let request = URLRequest(url: mapping, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 4)
+            URLSession.shared.dataTask(with: request) { data, _, _ in
+                let host = GoogleVideo.cacheHost(data.flatMap { String(data: $0, encoding: .utf8) })
+                DispatchQueue.main.async {
+                    guard let host else { done(ok, ms); return }
+                    self.probeURL("https://" + host + "/generate_204") { nodeOK, _ in done(nodeOK, ms) }
+                }
+            }.resume()
+        }
+    }
+
+    // MARK: errors
+
+    fileprivate func copyErrorReport() {
+        let text = ["Nimbus " + displayVersion(currentVersion), hudModel.notice, lastErrorRaw, loadDiagnostics()]
+            .filter { !$0.isEmpty }.joined(separator: "\n\n")
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        showNotice("Отчёт скопирован")
+    }
+
+    fileprivate func showTestError(_ row: TestRow) {
+        let detail = row.detail.isEmpty ? "" : EngineErrors.explain(row.detail).text
+        lastErrorRaw = row.detail
+        showNotice(detail.isEmpty ? "«\(row.name)» не запустился." : "«\(row.name)» не запустился: \(detail)", error: true, diagnostics: true)
+    }
+
+    /// Unsaved list edits: save, drop or stay.
+    fileprivate func confirmLeaveEditor() -> Bool {
+        guard hudModel.page == .editor, hudModel.editorDirty else { return true }
+        let alert = NSAlert()
+        alert.messageText = "Сохранить изменения в списке «\(hudModel.editorTitle)»?"
+        alert.addButton(withTitle: "Сохранить")
+        alert.addButton(withTitle: "Не сохранять")
+        alert.addButton(withTitle: "Отмена")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            saveCurrentList()
+            hudModel.editorOriginal = hudModel.editorText
+            return true
+        case .alertSecondButtonReturn:
+            hudModel.editorText = hudModel.editorOriginal
+            return true
+        default:
+            return false
+        }
+    }
+
+    // MARK: Telegram
+
+    fileprivate func loadTelegram() {
+        let port = Int(readState(from: dataFile("telegram-port"))) ?? TelegramProxy.defaultPort
+        hudModel.telegramPort = TelegramProxy.isValidPort(port) ? port : TelegramProxy.defaultPort
+        hudModel.telegramPortText = String(hudModel.telegramPort)
+        var secret = readState(from: dataFile("telegram-secret"))
+        if !TelegramProxy.isValidSecret(secret) {
+            // made once; the link in Telegram keeps working across restarts
+            secret = TelegramProxy.newSecret()
+            try? writeState(secret, to: dataFile("telegram-secret"))
+            try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: dataFile("telegram-secret").path)
+        }
+        hudModel.telegramSecret = secret
+        hudModel.telegramOn = readState(from: dataFile("telegram-enabled")) == "1"
+        if hudModel.telegramOn { startTelegram() }
+    }
+
+    private func startTelegram() {
+        let port = hudModel.telegramPort
+        hudModel.telegram = .checking
+        telegramService.start(port: port, secretHex: hudModel.telegramSecret) { [weak self] error in
+            guard let self else { return }
+            if error != nil {
+                self.hudModel.telegram = .bad
+                self.showNotice("Прокси для Telegram не запустился: порт \(port) занят. Укажите другой на странице Telegram.", error: true)
+                return
+            }
+            self.probeTelegram()
+        }
+    }
+
+    fileprivate func toggleTelegram() {
+        let on = !hudModel.telegramOn
+        hudModel.telegramOn = on
+        try? writeState(on ? "1" : "0", to: dataFile("telegram-enabled"))
+        if on {
+            startTelegram()
+        } else {
+            telegramService.stop()
+            hudModel.telegram = .off
+        }
+    }
+
+    fileprivate func commitTelegramPort() {
+        let text = hudModel.telegramPortText.trimmingCharacters(in: .whitespaces)
+        guard let port = Int(text), TelegramProxy.isValidPort(port) else {
+            hudModel.telegramPortText = String(hudModel.telegramPort)
+            showNotice("Порт — число от 1024 до 65535", error: true)
+            return
+        }
+        guard port != hudModel.telegramPort else { return }
+        hudModel.telegramPort = port
+        try? writeState(String(port), to: dataFile("telegram-port"))
+        if hudModel.telegramOn {
+            startTelegram()
+            showNotice("Порт сменился. Подключите Telegram заново.")
+        }
+    }
+
+    fileprivate func connectTelegram() {
+        guard let url = URL(string: hudModel.telegramLink), NSWorkspace.shared.urlForApplication(toOpen: url) != nil else {
+            showNotice("Telegram не установлен. Скопируйте ссылку и откройте её в Telegram.", error: true)
+            return
+        }
+        NSWorkspace.shared.open(url)
+    }
+
+    fileprivate func copyTelegramLink() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(hudModel.telegramLink, forType: .string)
+        showNotice("Ссылка скопирована")
+    }
+
+    fileprivate func probeTelegram() {
+        guard hudModel.telegramOn, telegramService.running else { return }
+        lastTelegramProbe = Date()
+        if hudModel.telegram != .ok { hudModel.telegram = .checking }
+        Task { @MainActor [weak self] in
+            let ok = await TelegramService.probe()
+            guard let self, self.hudModel.telegramOn else { return }
+            self.hudModel.telegram = ok ? .ok : .bad
+        }
+    }
+
+    // MARK: encrypted DNS
+
+    fileprivate func toggleEncryptedDns() {
+        if hudModel.encryptedDnsOn {
+            hudModel.encryptedDnsOn = false
+            try? writeState("0", to: dataFile("encrypted-dns"))
+            followDns(interface: hudModel.networkInterface, networkChanged: false)
+            // the watcher puts the old servers back within a second; answer until then
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                guard let self, !self.hudModel.encryptedDnsOn else { return }
+                self.dnsResolver.stop()
+            }
+            showNotice("Зашифрованный DNS выключен")
+        } else {
+            startEncryptedDns(announce: true)
+        }
+    }
+
+    /// One password prompt per session: the root watcher follows dns-want and puts DNS back when the app is gone.
+    private func startEncryptedDns(announce: Bool) {
+        if busy {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.startEncryptedDns(announce: announce) }
+            return
+        }
+        guard dnsGuardStarted else {
+            writeDnsWant("off")
+            runPrivileged(script: "dns-guard.sh", arguments: ["start", dataRoot.path, String(getpid())], suppressErrorUI: true) { [weak self] failure in
+                guard let self else { return }
+                if let failure {
+                    self.hudModel.encryptedDnsOn = false
+                    self.showError(failure)
+                    return
+                }
+                self.dnsGuardStarted = true
+                self.startEncryptedDns(announce: announce)
+            }
+            return
+        }
+        dnsResolver.start { [weak self] error in
+            guard let self else { return }
+            if error != nil {
+                self.hudModel.encryptedDnsOn = false
+                try? self.writeState("0", to: self.dataFile("encrypted-dns"))
+                self.showNotice("Не удалось включить зашифрованный DNS: порт 53 занят другой программой.", error: true)
+                return
+            }
+            self.hudModel.encryptedDnsOn = true
+            try? self.writeState("1", to: self.dataFile("encrypted-dns"))
+            self.followDns(interface: self.hudModel.networkInterface, networkChanged: false)
+            if announce {
+                self.showNotice(self.vpnActive ? "Зашифрованный DNS включится, когда VPN отключится" : "Зашифрованный DNS включён")
+            }
+        }
+    }
+
+    /// Ours while on, awake and without a VPN; the original otherwise.
+    fileprivate func followDns(interface: String, networkChanged: Bool) {
+        let step = EncryptedDNS.plan(
+            enabled: hudModel.encryptedDnsOn && dnsGuardStarted && !asleep, vpnActive: vpnActive,
+            resolverRunning: dnsResolver.running, applied: dnsApplied, networkChanged: networkChanged)
+        switch step {
+        case .none:
+            return
+        case .restore:
+            writeDnsWant("off")
+            dnsApplied = false
+            dnsInterface = ""
+        case .apply, .reapply:
+            guard !interface.isEmpty else { return }
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                let order = Self.output("/usr/sbin/networksetup", ["-listnetworkserviceorder"])
+                let service = NetworkServices.service(forDevice: interface, order: order)
+                DispatchQueue.main.async {
+                    guard let self, let service, self.hudModel.encryptedDnsOn, !self.vpnActive, !self.asleep else { return }
+                    self.writeDnsWant("on " + service)
+                    self.dnsApplied = true
+                    self.dnsInterface = interface
+                }
+            }
+        }
+    }
+
+    private func writeDnsWant(_ value: String) {
+        try? (value + "\n").write(to: dataFile("dns-want"), atomically: true, encoding: .utf8)
+    }
+
+    private static func output(_ path: String, _ arguments: [String]) -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return "" }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+
+    private func systemWillSleep() {
+        asleep = true
+        followDns(interface: hudModel.networkInterface, networkChanged: false)
+    }
+
+    private func systemDidWake() {
+        asleep = false
+        // the network comes back a moment later; the next VPN check picks the interface up
+        lastVpnProbe = .distantPast
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self else { return }
+            self.followDns(interface: self.hudModel.networkInterface, networkChanged: true)
+        }
+    }
+
+    // MARK: Не открывается сайт
+
+    fileprivate func checkSite() {
+        guard !hudModel.siteChecking, let host = SiteCheck.target(hudModel.siteInput) else { return }
+        hudModel.siteTarget = host
+        hudModel.siteChecking = true
+        hudModel.siteVerdict = ""
+        hudModel.siteCanAdd = false
+        hudModel.siteRows = SiteStep.allCases.map { SiteRow(step: $0, result: .pending) }
+        Task { @MainActor [weak self] in
+            await SiteProbe.run(host) { step, result in
+                guard let self else { return }
+                self.hudModel.siteRows = self.hudModel.siteRows.map { $0.step == step ? SiteRow(step: step, result: result) : $0 }
+            }
+            self?.siteFinished(host)
+        }
+    }
+
+    private func siteFinished(_ host: String) {
+        guard host == hudModel.siteTarget else { return }
+        hudModel.siteRows = hudModel.siteRows.map { $0.result == .pending ? SiteRow(step: $0.step, result: .skipped) : $0 }
+        var results: [SiteStep: SiteResult] = [:]
+        for row in hudModel.siteRows { results[row.step] = row.result }
+        hudModel.siteVerdict = SiteCheck.verdict(results)
+        hudModel.siteCanAdd = SiteCheck.offerAdd(results)
+        hudModel.siteChecking = false
+    }
+
+    /// Into list-general-user.txt, re-apply, check again.
+    fileprivate func addSiteToList() {
+        let host = hudModel.siteTarget
+        guard !host.isEmpty else { return }
+        let url = dataRoot.appendingPathComponent("lists", isDirectory: true).appendingPathComponent(UserListIO.bypassDomains)
+        do {
+            let current = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+            try UserListIO.add(current, entry: host).write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            showError(error.localizedDescription)
+            return
+        }
+        hudModel.siteCanAdd = false
+        hudModel.userEntries = loadUserEntries()
+        guard isRunning() else {
+            showNotice("Добавлено в обход: \(host). Включите обход и проверьте снова.")
+            return
+        }
+        showNotice("Добавлено в обход: \(host)")
+        runPrivileged(script: "restart.sh", arguments: []) { [weak self] failure in
+            guard failure == nil else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self?.checkSite() }
         }
     }
 }

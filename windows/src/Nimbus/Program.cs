@@ -35,9 +35,29 @@ internal static class Program
         {
             return MotionBench.Run(args[1]);
         }
+        if (args.Length >= 3 && args[0] == "--update-watch")
+        {
+            return Updater.Watch(args[1], int.TryParse(args[2], out var pid) ? pid : 0);
+        }
         if (args.Length >= 2 && args[0] == "--render-screens")
         {
-            return Screens.Render(args[1]);
+            var errorFile = Path.Combine(args[1], "render-error.txt");
+            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            {
+                Directory.CreateDirectory(args[1]);
+                File.WriteAllText(errorFile, e.ExceptionObject.ToString());
+            };
+            try
+            {
+                return Screens.Render(args[1]);
+            }
+            catch (Exception ex)
+            {
+                // a GUI exe has no console; CI prints this file
+                Directory.CreateDirectory(args[1]);
+                File.WriteAllText(Path.Combine(args[1], "render-error.txt"), ex.ToString());
+                return 3;
+            }
         }
 
         using var mutex = new Mutex(false, MutexName);
@@ -94,6 +114,8 @@ internal static class Program
             listener.Start();
         };
         app.Exit += (_, _) => controller.Shutdown();
+        // whatever happens to the process, the adapter gets its own DNS back
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { DnsService.Restore(); } catch { } };
         var code = app.Run();
         mutex.ReleaseMutex();
         return code;

@@ -61,7 +61,10 @@ jobs:
         shell: pwsh
         run: |
           $p = Start-Process -FilePath dist/Nimbus-Windows-x64.exe -ArgumentList '--render-screens', "$PWD\screens" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "render failed ($($p.ExitCode))" }
+          if ($p.ExitCode -ne 0) {
+            if (Test-Path screens/render-error.txt) { Get-Content screens/render-error.txt }
+            throw "render failed ($($p.ExitCode))"
+          }
           Get-ChildItem screens
 
       - uses: actions/upload-artifact@v4

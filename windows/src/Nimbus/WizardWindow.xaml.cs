@@ -25,12 +25,24 @@ internal partial class WizardWindow : Window
         Closed += (_, _) =>
         {
             model.PropertyChanged -= OnModelChanged;
+            // the pick goes on without the window: closing on the last step is the same as «Готово»
+            if (step == 3) done = true;
             finished();
         };
         ShowStep(1);
     }
 
     public bool Finished => done;
+
+    /// <summary>--render-screens: open on a given step.</summary>
+    // screenshots: no live checks, there is no dispatcher loop to come back to
+    private bool preview;
+
+    internal void Preview(int n)
+    {
+        preview = true;
+        ShowStep(n);
+    }
 
     private void ShowStep(int n)
     {
@@ -47,8 +59,12 @@ internal partial class WizardWindow : Window
             dots[i].Width = i == n - 1 ? 34 : 6;
             dots[i].Background = (System.Windows.Media.Brush)FindResource(i == n - 1 ? "InkBrush" : "LineBrush");
         }
-        if (n == 2) RunChecks();
-        if (n == 3) UpdatePick();
+        if (n == 2 && !preview) RunChecks();
+        if (n == 3)
+        {
+            if (!preview && !model.Testing && model.TestBest.Length == 0) startPick();
+            UpdatePick();
+        }
     }
 
     private async void RunChecks()

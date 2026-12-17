@@ -39,6 +39,8 @@ BACKUP="$PARENT/.Nimbus.app.update-$$"
 OWNER=$(/usr/bin/stat -f %u "$TARGET_APP")
 GROUP=$(/usr/bin/stat -f %g "$TARGET_APP")
 ERROR_FILE="$DATA_ROOT/update-error"
+PENDING_FILE="$DATA_ROOT/update-pending"
+ACK_FILE="$DATA_ROOT/update-ok"
 
 reopen() {
     /bin/launchctl asuser "$USER_UID" /usr/bin/sudo -u "#$USER_UID" -H /usr/bin/open "$TARGET_APP"
@@ -60,8 +62,7 @@ if ! /usr/bin/codesign --verify --deep --strict "$TARGET_APP" \
     reopen
     exit 1
 fi
-/bin/rm -rf "$BACKUP"
-/bin/rm -f "$ERROR_FILE"
+/bin/rm -f "$ERROR_FILE" "$ACK_FILE" "$PENDING_FILE"
 if [ "$WAS_RUNNING" = 1 ]; then
     if ! /bin/sh "$TARGET_APP/Contents/Resources/Payload/install.sh" "$TARGET_APP/Contents/Resources/Payload" "$DATA_ROOT"; then
         # noclobber: O_EXCL, so a symlink planted in the user-writable DATA_ROOT is not followed by root
@@ -69,6 +70,28 @@ if [ "$WAS_RUNNING" = 1 ]; then
         /usr/sbin/chown -h "$USER_UID:$USER_GID" "$ERROR_FILE" 2>/dev/null || true
     fi
 fi
+# The new app writes update-ok once it has been up for a few seconds. Until then the old bundle stays
+# next to it; if the ack never comes, the old version goes back in place.
+( set -C; : > "$PENDING_FILE" ) 2>/dev/null || true
+/usr/sbin/chown -h "$USER_UID:$USER_GID" "$PENDING_FILE" 2>/dev/null || true
 reopen
+I=0
+while [ ! -e "$ACK_FILE" ] && [ "$I" -lt 90 ]; do
+    I=$((I + 1))
+    /bin/sleep 1
+done
+if [ -e "$ACK_FILE" ]; then
+    /bin/rm -rf "$BACKUP"
+else
+    /usr/bin/pkill -f "$TARGET_APP/Contents/MacOS/Nimbus" >/dev/null 2>&1 || true
+    /bin/sleep 1
+    /bin/rm -rf "$TARGET_APP"
+    /bin/mv "$BACKUP" "$TARGET_APP"
+    /bin/rm -f "$ERROR_FILE"
+    ( set -C; echo 'Новая версия не запустилась, поэтому вернулась прежняя. Напишите нам, если это повторится.' > "$ERROR_FILE" ) 2>/dev/null || true
+    /usr/sbin/chown -h "$USER_UID:$USER_GID" "$ERROR_FILE" 2>/dev/null || true
+    reopen
+fi
+/bin/rm -f "$ACK_FILE" "$PENDING_FILE"
 /usr/sbin/chown -h "$USER_UID:$USER_GID" "$DATA_ROOT/update.log" >/dev/null 2>&1 || true
 /bin/rm -rf "$WORK_ROOT"

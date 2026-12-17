@@ -62,6 +62,10 @@ final class NimbusWindowController: NSObject, NSWindowDelegate {
         }
     }
 
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        model.page != .editor || model.confirmLeaveEditor()
+    }
+
     func windowWillClose(_ notification: Notification) {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
@@ -81,12 +85,13 @@ struct SidebarItem: Identifiable, Equatable {
     static let lists = SidebarItem(page: .lists, title: "Списки", symbol: "list.bullet")
     static let methods = SidebarItem(page: .more, title: "Способы", symbol: "arrow.triangle.branch")
     static let games = SidebarItem(page: .games, title: "Игры", symbol: "gamecontroller.fill")
+    static let telegram = SidebarItem(page: .telegram, title: "Telegram", symbol: "paperplane.fill")
     static let diagnostics = SidebarItem(page: .diagnostics, title: "Диагностика", symbol: "waveform.path.ecg")
     static let settings = SidebarItem(page: .settings, title: "Настройки", symbol: "gearshape.fill")
 
     static let groups: [(title: String?, items: [SidebarItem])] = [
         (nil, [.overview]),
-        ("Обход", [.lists, .methods, .games]),
+        ("Обход", [.lists, .methods, .games, .telegram]),
         ("Система", [.diagnostics, .settings]),
     ]
 
@@ -96,6 +101,7 @@ struct SidebarItem: Identifiable, Equatable {
         case .lists, .editor: return .lists
         case .more: return .methods
         case .games: return .games
+        case .telegram: return .telegram
         case .diagnostics, .logs: return .diagnostics
         case .settings: return .settings
         }
@@ -202,6 +208,7 @@ struct NimbusWindowView: View {
     }
 
     private func select(_ item: SidebarItem) {
+        if model.page == .editor, !model.confirmLeaveEditor() { return }
         guard item != current else {
             if model.page == .editor || model.page == .logs { withAnimation(Motion.cascade) { model.goBack() } }
             return
@@ -324,8 +331,12 @@ struct NimbusWindowView: View {
         case .more:
             InkButton(title: model.autoTitle, symbol: "sparkles", height: 36, enabled: model.findEnabled) { model.findAndApply() }
         case .diagnostics:
-            if model.diagnosticsRunning {
-                Caption(text: String(format: "%.1f с", model.diagnosticsElapsed))
+            HStack(spacing: 8) {
+                if model.diagnosticsRunning {
+                    Caption(text: String(format: "%.1f с", model.diagnosticsElapsed))
+                }
+                PillButton(title: "Скопировать отчёт", height: 36, enabled: !model.diagnostics.isEmpty) { model.copyDiagnostics() }
+                InkButton(title: "Проверить снова", height: 36, enabled: !model.diagnosticsRunning) { model.openDiagnostics() }
             }
         case .editor:
             if model.editorDirty { InkBadge(text: "изменён") }
@@ -343,6 +354,7 @@ struct NimbusWindowView: View {
         case .diagnostics, .logs: DiagnosticsPage(model: model)
         case .settings: SettingsPage(model: model)
         case .games: GamesPage(model: model)
+        case .telegram: TelegramPage(model: model)
         }
     }
 }
@@ -381,9 +393,7 @@ struct OverviewPage: View {
                 Card {
                     StrategyRow(model: model)
                     RowDivider()
-                    InkRow(symbol: "gamecontroller", title: "Обход для игр") {
-                        NimbusSwitch(isOn: model.gameFilterOn, enabled: !model.busy && !model.testing) { model.toggleGameFilter() }
-                    }
+                    TelegramRow(model: model)
                     if model.hasVpnWarning {
                         RowDivider()
                         InkRow(symbol: "exclamationmark.triangle", title: model.vpnWarning)
@@ -542,7 +552,14 @@ struct MethodsPage: View {
                 results.cascadeIn(1)
             }
             VStack(alignment: .leading, spacing: 8) {
-                GroupLabel(title: "Все способы") { Caption(text: "\(model.strategyCount)") }
+                GroupLabel(title: "Все способы") {
+                    HStack(spacing: 10) {
+                        Caption(text: "\(model.strategyCount)")
+                        PillButton(title: model.testing && !model.testIsSmart ? model.testTitle : "Проверить все", height: 26, enabled: model.fullTestEnabled) {
+                            model.testStrategies()
+                        }
+                    }
+                }
                 Card {
                     ForEach(Array(model.strategies.enumerated()), id: \.element.id) { i, s in
                         if i > 0 { RowDivider(inset: 12) }
@@ -557,7 +574,7 @@ struct MethodsPage: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .disabled(model.busy || model.testing)
+                        .disabled(!model.canChange)
                     }
                 }
             }
@@ -589,10 +606,7 @@ struct MethodsPage: View {
                         .font(.system(size: 13)).foregroundStyle(NB.t2).monospacedDigit()
                 }
             }
-            PillButton(title: model.testing && !model.testIsSmart ? model.testTitle : "Проверить все", enabled: model.fullTestEnabled) {
-                model.testStrategies()
             }
-        }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous).fill(NB.card))
@@ -615,7 +629,18 @@ struct MethodsPage: View {
                             Text(row.name).font(NB.rowTitle).lineLimit(1)
                             if row.isBest { InkBadge(text: "лучший", filled: true) }
                             Spacer()
-                            Text(row.score).font(NB.body).foregroundStyle(NB.t2).monospacedDigit()
+                            if row.isError {
+                                Button("ошибка") { model.showTestError(row) }
+                                    .buttonStyle(.plain).font(NB.body).underline()
+                                    .help(row.scoreTip)
+                            } else {
+                                Text(row.score).font(NB.body).foregroundStyle(NB.t2).monospacedDigit()
+                                    .help(row.scoreTip)
+                            }
+                            if row.name == model.strategyName {
+                                Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy))
+                                    .accessibilityLabel("Сейчас")
+                            }
                         }
                         .padding(.horizontal, 12)
                         .frame(height: 40)
@@ -665,6 +690,9 @@ struct DiagnosticsPage: View {
                 }
                 .cascadeIn(0)
             }
+            if model.page != .logs {
+                SiteCheckCard(model: model).cascadeIn(1)
+            }
             VStack(alignment: .leading, spacing: 8) {
                 GroupLabel(title: "Журнал") {
                     if model.page != .logs {
@@ -691,9 +719,7 @@ struct DiagnosticsPage: View {
             }
             .cascadeIn(1)
             HStack(spacing: 10) {
-                InkButton(title: "Проверить снова", enabled: !model.diagnosticsRunning) { model.openDiagnostics() }
                 PillButton(title: "Скопировать журнал") { model.copyLogs() }
-                PillButton(title: "Скопировать отчёт", enabled: !model.diagnostics.isEmpty) { model.copyDiagnostics() }
                 Spacer()
                 Button("Сообщить о проблеме") { model.openIssue() }
                     .buttonStyle(.plain).font(NB.rowTitle).underline()
@@ -756,6 +782,11 @@ struct SettingsPage: View {
                     InkRow(symbol: "square.stack.3d.up.fill", title: "Адреса обхода") {
                         InkSegmented(options: SegmentOption.presets, selection: model.ipsetMode, enabled: !model.busy, select: model.selectIPSet)
                     }
+                    IpsetHint(mode: model.ipsetMode)
+                    RowDivider()
+                    InkRow(symbol: "lock.fill", title: "Зашифрованный DNS") {
+                        NimbusSwitch(isOn: model.encryptedDnsOn, enabled: !model.busy, action: model.toggleEncryptedDns)
+                    }
                     RowDivider()
                     InkRow(symbol: "pause.fill", title: "Автопауза при VPN") {
                         NimbusSwitch(isOn: model.autoPauseVpn, action: model.toggleAutoPause)
@@ -777,7 +808,7 @@ struct SettingsPage: View {
             VStack(alignment: .leading, spacing: 8) {
                 GroupLabel("Приложение")
                 Card {
-                    InkRow(symbol: "power", title: "Открывать при входе") {
+                    InkRow(symbol: "power", title: "Запускать при входе") {
                         NimbusSwitch(isOn: model.loginEnabled, action: model.toggleLogin)
                     }
                     RowDivider()
@@ -835,7 +866,11 @@ struct DnsRemarkRow: View {
             HStack(spacing: 10) {
                 Text("Есть замечание: DNS подменяется").font(NB.rowTitle)
                 Spacer()
-                PillButton(title: "Как сменить DNS") { model.openDnsSettings() }
+                if model.offerEncryptedDns {
+                    InkButton(title: "Включить зашифрованный DNS") { model.toggleEncryptedDns() }
+                } else {
+                    PillButton(title: "Как сменить DNS") { model.openDnsSettings() }
+                }
                 PillButton(title: "Проверить DNS", enabled: model.dns != .checking) { model.checkDns() }
             }
             .padding(.horizontal, 12)
@@ -853,7 +888,9 @@ struct DnsDiagnosticRow: View {
                 Text("DNS").font(NB.rowTitle)
                 Spacer(minLength: 12)
                 Text(model.dns.text).font(NB.body).foregroundStyle(NB.t2)
-                if model.dns == .substituted {
+                if model.offerEncryptedDns {
+                    InkButton(title: "Включить зашифрованный DNS", height: 26) { model.toggleEncryptedDns() }
+                } else if model.dns == .substituted && !model.encryptedDnsOn {
                     PillButton(title: "Как сменить DNS", height: 26) { model.openDnsSettings() }
                 }
                 if model.dns == .checking {
@@ -909,12 +946,121 @@ struct GamesPage: View {
                     if model.gameFilterOn {
                         RowDivider()
                         InkRow(symbol: "slider.horizontal.3", title: "Режим") {
-                            InkSegmented(options: Self.gameModes, selection: model.gameFilterMode, enabled: !model.busy && !model.testing, select: model.selectGameFilter)
+                            InkSegmented(options: Self.gameModes, selection: model.gameFilterMode, enabled: model.canChange, select: model.selectGameFilter)
                         }
+                    }
+                    RowDivider()
+                    InkRow(symbol: "square.stack.3d.up.fill", title: "Адреса обхода") {
+                        InkSegmented(options: SegmentOption.presets, selection: model.ipsetMode, enabled: model.canChange, select: model.selectIPSet)
+                    }
+                    IpsetHint(mode: model.ipsetMode)
+                }
+                if !model.notice.isEmpty && !model.noticeError {
+                    NoticeBanner(model: model)
+                }
+            }
+            .cascadeIn(0)
+        }
+    }
+}
+
+/// Under «Адреса обхода» when «Все» is picked.
+struct IpsetHint: View {
+    let mode: String
+
+    var body: some View {
+        if mode == "any" {
+            Text("Могут перестать открываться банки и Госуслуги")
+                .font(NB.secondary).foregroundStyle(NB.t2)
+                .padding(.leading, 44).padding(.trailing, 12).padding(.bottom, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+// MARK: - Telegram
+
+struct TelegramPage: View {
+    @ObservedObject var model: HUDModel
+
+    var body: some View {
+        PageBody {
+            Card {
+                InkRow(symbol: "paperplane.fill", title: "Прокси для Telegram") {
+                    NimbusSwitch(isOn: model.telegramOn) { model.toggleTelegram() }
+                }
+                RowDivider()
+                InkRow(symbol: "number", title: "Порт") {
+                    InkField(placeholder: String(TelegramProxy.defaultPort), text: $model.telegramPortText, height: 30, onSubmit: model.commitTelegramPort)
+                        .frame(maxWidth: 110)
+                }
+                if model.telegramOn {
+                    RowDivider()
+                    InkRow(symbol: "antenna.radiowaves.left.and.right", title: "Связь") {
+                        RowValue(text: model.telegramText)
                     }
                 }
             }
             .cascadeIn(0)
+            HStack(spacing: 10) {
+                InkButton(title: "Подключить Telegram", enabled: model.telegramOn) { model.connectTelegram() }
+                PillButton(title: "Скопировать ссылку", enabled: model.telegramOn) { model.copyTelegramLink() }
+            }
+            .cascadeIn(1)
+        }
+    }
+}
+
+// MARK: - Не открывается сайт
+
+struct SiteCheckCard: View {
+    @ObservedObject var model: HUDModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            GroupLabel("Не открывается сайт")
+            Card {
+                HStack(spacing: 10) {
+                    InkField(placeholder: "example.com", text: $model.siteInput, height: 30, onSubmit: { if model.canCheckSite { model.checkSite() } })
+                    if model.siteChecking {
+                        ArcSpinner(size: 16)
+                    } else {
+                        PillButton(title: "Проверить", height: 30, enabled: model.canCheckSite) { model.checkSite() }
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                ForEach(model.siteRows) { row in
+                    RowDivider(inset: 12)
+                    HStack {
+                        Text(row.title).font(NB.rowTitle)
+                        Spacer()
+                        if row.result == .pending {
+                            ArcSpinner(size: 12)
+                        } else {
+                            Text(row.word).font(NB.body).foregroundStyle(row.result == .ok || row.result == .skipped ? NB.t2 : NB.t1)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(height: 40)
+                }
+                if !model.siteVerdict.isEmpty {
+                    RowDivider(inset: 12)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(model.siteVerdict).font(NB.body).fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 8) {
+                            if model.siteCanAdd {
+                                InkButton(title: "Добавить в обход", height: 30, enabled: !model.busy) { model.addSiteToList() }
+                            }
+                            if model.offerEncryptedDns {
+                                InkButton(title: "Включить зашифрованный DNS", height: 30, enabled: !model.busy) { model.toggleEncryptedDns() }
+                            }
+                        }
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
         }
     }
 }

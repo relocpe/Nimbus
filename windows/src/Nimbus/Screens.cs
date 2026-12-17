@@ -75,7 +75,7 @@ internal static class Screens
             {
                 On(m);
                 m.Page = HudPage.More;
-                m.TestRows = strategies.Take(5).Select((s, i) => new TestRow(s.Name, i == 4 ? "ошибка" : $"{20 + i}/27", i == 3)).ToList();
+                m.TestRows = strategies.Take(5).Select((s, i) => new TestRow(s.Name, i == 4 ? "ошибка" : $"{20 + i}/27", i == 3, i == 4 ? "error opening filter: access denied" : "")).ToList();
                 m.TestBest = $"Лучшая: {strategies[3].Name} (23/27)";
                 m.ApplyBestEnabled = true;
             });
@@ -94,6 +94,22 @@ internal static class Screens
                 m.ListInput = "";
                 m.UserEntries = new[] { new UserEntryRow(UserLists.BypassDomains, "chatgpt.com"), new UserEntryRow(UserLists.ExcludeDomains, "gosuslugi.ru") };
                 m.Lists = ListCatalog.Names.Select((n, i) => new ListRow(ListCatalog.Describe(n, n == "ipset-all.txt" ? 500_000 : 100, string.Join("\n", Enumerable.Range(0, 40 + i * 37).Select(k => $"host{k}.com"))), i > 0)).ToList();
+                SplitLists(m);
+            });
+            Shoot(dir, $"{theme}-07b-lists-builtin", strategies, m =>
+            {
+                On(m);
+                m.Page = HudPage.Lists;
+                m.Lists = ListCatalog.Names.Select((n, i) => new ListRow(ListCatalog.Describe(n, n == "ipset-all.txt" ? 500_000 : 100, string.Join("\n", Enumerable.Range(0, 40 + i * 37).Select(k => $"host{k}.com"))), i > 0)).ToList();
+                SplitLists(m);
+                m.ListsBuiltIn = true;
+            });
+            Shoot(dir, $"{theme}-07c-lists-empty", strategies, m =>
+            {
+                On(m);
+                m.Page = HudPage.Lists;
+                m.Lists = ListCatalog.Names.Where(n => n.Contains("-user")).Select((n, i) => new ListRow(ListCatalog.Describe(n, 0, ""), i > 0)).ToList();
+                SplitLists(m);
             });
             Shoot(dir, $"{theme}-08-editor", strategies, m =>
             {
@@ -127,9 +143,48 @@ internal static class Screens
             });
             Shoot(dir, $"{theme}-11-error", strategies, m =>
             {
-                m.Notice = "winws не запустился.\n\nerror opening filter: access denied";
+                m.Notice = EngineErrors.Explain("winws2 did not stay running: error opening filter: access denied").Text;
                 m.NoticeError = true;
+                m.NoticeDiagnostics = true;
+                m.NoticeCopy = true;
             });
+            Shoot(dir, $"{theme}-15-telegram", strategies, m => { On(m); m.TelegramOn = true; m.Telegram = ServiceHealth.Ok; m.Page = HudPage.Telegram; });
+            Shoot(dir, $"{theme}-15b-telegram-off", strategies, m => { On(m); m.Page = HudPage.Telegram; });
+            Shoot(dir, $"{theme}-16-site-check", strategies, m =>
+            {
+                On(m);
+                m.Page = HudPage.Diagnostics;
+                m.Dns = Nimbus.Core.DnsVerdict.Ok;
+                m.SiteInput = "https://www.example.com/watch";
+                m.SiteTarget = "example.com";
+                var results = new System.Collections.Generic.Dictionary<SiteStep, SiteResult>
+                {
+                    [SiteStep.Dns] = SiteResult.Ok, [SiteStep.Tcp] = SiteResult.Ok, [SiteStep.Tls] = SiteResult.Blocked, [SiteStep.Quic] = SiteResult.Timeout,
+                };
+                m.SiteRows = results.Select(p => new SiteStepRow(SiteCheck.Title(p.Key), SiteCheck.Word(p.Value))).ToList();
+                m.SiteVerdict = SiteCheck.Verdict(results);
+                m.SiteCanAdd = true;
+            });
+            Shoot(dir, $"{theme}-17-dns-offer", strategies, m =>
+            {
+                On(m);
+                m.Page = HudPage.Diagnostics;
+                m.Dns = Nimbus.Core.DnsVerdict.Substituted;
+                m.SiteInput = "example.com";
+                m.SiteTarget = "example.com";
+                var results = new System.Collections.Generic.Dictionary<SiteStep, SiteResult>
+                {
+                    [SiteStep.Dns] = SiteResult.Substituted, [SiteStep.Tcp] = SiteResult.Ok, [SiteStep.Tls] = SiteResult.Ok, [SiteStep.Quic] = SiteResult.Ok,
+                };
+                m.SiteRows = results.Select(p => new SiteStepRow(SiteCheck.Title(p.Key), SiteCheck.Word(p.Value))).ToList();
+                m.SiteVerdict = SiteCheck.Verdict(results);
+            });
+            Shoot(dir, $"{theme}-12b-settings-dns", strategies, m => { On(m); m.EncryptedDnsOn = true; m.Page = HudPage.Settings; });
+            Pop(dir, $"{theme}-24-popover-pick-result", strategies, m => { On(m); m.TelegramOn = true; m.Telegram = ServiceHealth.Ok; m.Notice = "Лучше текущего способа не нашлось, оставили его"; m.NoticeMethods = true; });
+            Pop(dir, $"{theme}-25-popover-telegram", strategies, m => { m.TelegramOn = true; m.Telegram = ServiceHealth.Ok; m.GameFilterMode = GameFilterModes.Off; });
+            Wiz(dir, $"{theme}-30-wizard-1", strategies, 1);
+            Wiz(dir, $"{theme}-31-wizard-2", strategies, 2);
+            Wiz(dir, $"{theme}-32-wizard-3", strategies, 3);
             Shoot(dir, $"{theme}-12-settings", strategies, m => { On(m); m.Page = HudPage.Settings; });
             Shoot(dir, $"{theme}-14-gamefilter", strategies, m => { On(m); m.GamePresetRows = new[] { new GamePresetRow("bf6", "Battlefield 6", true) }; m.GameFilterMode = GameFilterModes.Wide; m.Page = HudPage.GameFilter; });
             Shoot(dir, $"{theme}-14b-gamefilter-off", strategies, m => { On(m); m.GameFilterMode = GameFilterModes.Off; m.Page = HudPage.GameFilter; });
@@ -188,8 +243,24 @@ internal static class Screens
     private static HudModel Sample(System.Collections.Generic.IReadOnlyList<Strategy> strategies, Action<HudModel> setup)
     {
         var model = new HudModel { Strategies = strategies, StrategyName = "general (SIMPLE FAKE)", SelectedStrategyId = StrategyCatalog.DefaultId, VersionTitle = "Версия " + Updater.CurrentVersion, AppVersion = Updater.CurrentVersion };
+        model.StrategyRows = strategies.Select(s => new StrategyRow(s.Id, s.Name, s.Id == StrategyCatalog.DefaultId)).ToList();
+        model.TelegramSecret = "00112233445566778899aabbccddeeff";
         setup(model);
         return model;
+    }
+
+    private static void SplitLists(HudModel m)
+    {
+        m.OwnLists = m.Lists.Where(r => r.Info.Id.Contains("-user")).Select((r, i) => r with { ShowSeparator = i > 0 }).ToList();
+        m.BuiltInLists = m.Lists.Where(r => !r.Info.Id.Contains("-user")).Select((r, i) => r with { ShowSeparator = i > 0 }).ToList();
+    }
+
+    private static void Wiz(string dir, string name, System.Collections.Generic.IReadOnlyList<Strategy> strategies, int step)
+    {
+        var model = Sample(strategies, m => { m.TestBest = step == 3 ? "general (ALT3)" : ""; m.Running = step == 3; });
+        var wizard = new WizardWindow(model, () => { }, () => { }) { Left = -20000, Top = -20000, ShowActivated = false };
+        wizard.Preview(step);
+        Capture(dir, name, wizard);
     }
 
     private static void Pop(string dir, string name, System.Collections.Generic.IReadOnlyList<Strategy> strategies, Action<HudModel> setup) =>
