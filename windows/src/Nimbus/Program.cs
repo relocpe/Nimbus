@@ -41,7 +41,17 @@ internal static class Program
         }
         if (args.Length >= 2 && args[0] == "--render-screens")
         {
-            return Screens.Render(args[1]);
+            try
+            {
+                return Screens.Render(args[1]);
+            }
+            catch (Exception ex)
+            {
+                // a GUI exe has no console; CI prints this file
+                Directory.CreateDirectory(args[1]);
+                File.WriteAllText(Path.Combine(args[1], "render-error.txt"), ex.ToString());
+                return 3;
+            }
         }
 
         using var mutex = new Mutex(false, MutexName);
