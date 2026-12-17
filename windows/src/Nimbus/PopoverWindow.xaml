@@ -76,7 +76,7 @@
                         </Border>
                         <Border x:Name="YouTubeTile" Style="{StaticResource PopTile}" Margin="4,0,0,0" BorderThickness="1.5" BorderBrush="Transparent">
                             <StackPanel>
-                                <Grid Width="20" Height="20" HorizontalAlignment="Left" Margin="0,0,0,10"><Border CornerRadius="6" Background="{DynamicResource TileBrush}" /><Path Data="{StaticResource GlyphYouTube}" Fill="{DynamicResource TileGlyphBrush}" Width="12.4" Height="12.4" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" /><Path Data="{StaticResource GlyphYouTubePlay}" Fill="{DynamicResource TileBrush}" Width="12.4" Height="12.4" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" /></Grid>
+                                <Grid Width="20" Height="20" HorizontalAlignment="Left" Margin="0,0,0,10"><Border CornerRadius="6" Background="{DynamicResource TileBrush}" /><Path Data="{StaticResource GlyphYouTubePlay}" Fill="{DynamicResource TileGlyphBrush}" Width="12.4" Height="12.4" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" /></Grid>
                                 <TextBlock Text="YouTube" FontSize="12" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
                                 <TextBlock Text="{Binding YouTubeText}" FontFamily="{StaticResource HeadingFont}" FontWeight="Bold" FontSize="20" Margin="0,6,0,0" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
