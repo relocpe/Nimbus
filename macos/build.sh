@@ -12,7 +12,7 @@ SDK=$(/usr/bin/xcrun --sdk macosx --show-sdk-path)
 SWIFTC=$(/usr/bin/xcrun -f swiftc)
 CLANG=$(/usr/bin/xcrun -f clang)
 SWIFT_SOURCES="$ROOT/macos/App/ZapretMacApp.swift $ROOT/macos/App/NimbusTheme.swift $ROOT/macos/App/StatusMark.swift $ROOT/macos/App/NimbusDesign.swift $ROOT/macos/App/NimbusHUD.swift $ROOT/macos/App/NimbusWindow.swift $ROOT/macos/App/NimbusSupport.swift $ROOT/macos/App/VpnDetect.swift $ROOT/macos/App/DnsCheck.swift $ROOT/macos/App/NimbusWizard.swift $ROOT/macos/App/NimbusCore.swift $ROOT/macos/App/NimbusNet.swift"
-SWIFT_FLAGS="-O -parse-as-library -sdk $SDK -framework AppKit -framework SwiftUI -framework ServiceManagement -framework Security -framework CryptoKit -framework QuartzCore"
+SWIFT_FLAGS="-O -parse-as-library -sdk $SDK -framework AppKit -framework SwiftUI -framework ServiceManagement -framework Security -framework CryptoKit -framework QuartzCore -framework IOKit"
 
 /bin/rm -rf "$BUILD"
 /bin/mkdir -p "$MACOS" "$RESOURCES" "$DIST"

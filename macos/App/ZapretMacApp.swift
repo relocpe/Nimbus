@@ -1,6 +1,7 @@
 import AppKit
 import CryptoKit
 import Foundation
+import IOKit.pwr_mgt
 import Security
 import ServiceManagement
 import SwiftUI
@@ -86,6 +87,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var startingSmartTest = false
     private let telegramService = TelegramService()
     private let lanProxy = LanProxyService()
+    /// Keeps the Mac from idle sleep while the phone proxy is on; the display can still turn off.
+    private var sleepAssertion: IOPMAssertionID = 0
+
+    private func keepAwake(_ on: Bool) {
+        if on {
+            guard sleepAssertion == 0 else { return }
+            var id = IOPMAssertionID(0)
+            if IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep as CFString,
+                                           IOPMAssertionLevel(kIOPMAssertionLevelOn),
+                                           "Nimbus: прокси для телефона" as CFString, &id) == kIOReturnSuccess {
+                sleepAssertion = id
+            }
+        } else if sleepAssertion != 0 {
+            IOPMAssertionRelease(sleepAssertion)
+            sleepAssertion = 0
+        }
+    }
     private let dnsResolver = DnsResolver()
     private let discordDebounce = FaultDebounce()
     private let youtubeDebounce = FaultDebounce()
@@ -1692,6 +1710,7 @@ extension AppDelegate {
     }
 
     fileprivate func stopExtras() {
+        keepAwake(false)
         writeDnsWant("off")
         telegramService.stop()
     }
@@ -1800,11 +1819,13 @@ extension AppDelegate {
             guard let self else { return }
             guard error == nil else {
                 self.hudModel.lanProxyOn = false
+                self.keepAwake(false)
                 try? self.writeState("0", to: self.dataFile("lan-proxy-enabled"))
                 self.showNotice("Прокси для телефона не запустился: порт \(LanProxy.defaultPort) занят.", error: true)
                 return
             }
             self.hudModel.lanProxyOn = true
+            self.keepAwake(true)
             self.hudModel.lanProxyHost = LanProxyService.lanAddress() ?? ""
         }
     }
@@ -1813,6 +1834,7 @@ extension AppDelegate {
         if hudModel.lanProxyOn {
             lanProxy.stop()
             hudModel.lanProxyOn = false
+            keepAwake(false)
             try? writeState("0", to: dataFile("lan-proxy-enabled"))
         } else {
             try? writeState("1", to: dataFile("lan-proxy-enabled"))

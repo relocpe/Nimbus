@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -1068,6 +1069,16 @@ internal sealed class AppController
 
     private readonly LanProxyService lanProxy = new();
 
+    // Keeps the PC from idle sleep while the phone proxy is on; the display can still turn off.
+    // SetThreadExecutionState applies to the calling thread, so call it on the UI thread only.
+    [DllImport("kernel32.dll")]
+    private static extern uint SetThreadExecutionState(uint flags);
+    private const uint EsContinuous = 0x80000000;
+    private const uint EsSystemRequired = 0x00000001;
+
+    private static void KeepAwake(bool on) =>
+        SetThreadExecutionState(on ? EsContinuous | EsSystemRequired : EsContinuous);
+
     private void StartLanProxy()
     {
         try { lanProxy.Start(LanProxy.DefaultPort); }
@@ -1075,11 +1086,13 @@ internal sealed class AppController
         {
             Log.Write("lan proxy: " + ex.Message);
             model.LanProxyOn = false;
+            KeepAwake(false);
             State.Write(Paths.LanProxyEnabled, "0");
             ShowNotice($"Прокси для телефона не запустился: порт {LanProxy.DefaultPort} занят", error: true);
             return;
         }
         model.LanProxyOn = true;
+        KeepAwake(true);
         model.LanProxyHost = LanProxyService.LanAddress();
     }
 
@@ -1089,6 +1102,7 @@ internal sealed class AppController
         {
             lanProxy.Stop();
             model.LanProxyOn = false;
+            KeepAwake(false);
             State.Write(Paths.LanProxyEnabled, "0");
             return;
         }
@@ -1593,6 +1607,8 @@ internal sealed class AppController
     {
         testCancel?.Cancel();
         telegram.Stop();
+        lanProxy.Stop();
+        KeepAwake(false);
         try { DnsService.Restore(); } catch (Exception ex) { Log.Write("dns restore: " + ex.Message); }
         dns.Stop();
         tray.Dispose();
