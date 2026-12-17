@@ -85,6 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var vpnProbing = false
     private var startingSmartTest = false
     private let telegramService = TelegramService()
+    private let lanProxy = LanProxyService()
     private let dnsResolver = DnsResolver()
     private let discordDebounce = FaultDebounce()
     private let youtubeDebounce = FaultDebounce()
@@ -1793,8 +1794,6 @@ extension AppDelegate {
     // MARK: Telegram
 
     // MARK: proxy for phones
-
-    private let lanProxy = LanProxyService()
 
     private func startLanProxy() {
         lanProxy.start(port: LanProxy.defaultPort) { [weak self] error in
