@@ -17,6 +17,7 @@
 --name="Domain Quic" 
 --filter-udp=443 
 --hostlist="@LISTS@/list-general.txt"         --hostlist="@LISTS@/list-general-user.txt" 
+--hostlist="@LISTS@/list-google.txt" 
 --import=h 
 --payload=quic_initial 
 --lua-desync=fake:blob=quic_google:repeats=6 

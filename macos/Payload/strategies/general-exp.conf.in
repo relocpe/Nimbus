@@ -18,6 +18,7 @@
 --name="Domain Quic" 
 --filter-l7=quic 
 --hostlist="@LISTS@/list-general.txt"         --hostlist="@LISTS@/list-general-user.txt" 
+--hostlist="@LISTS@/list-google.txt" 
 --import=h 
 --import=i 
 --payload=quic_initial 
