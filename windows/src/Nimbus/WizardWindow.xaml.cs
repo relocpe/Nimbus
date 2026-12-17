@@ -34,6 +34,9 @@ internal partial class WizardWindow : Window
 
     public bool Finished => done;
 
+    /// <summary>--render-screens: open on a given step.</summary>
+    internal void Preview(int n) => ShowStep(n);
+
     private void ShowStep(int n)
     {
         step = n;

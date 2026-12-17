@@ -87,6 +87,8 @@
                                     Tag="{Binding SidebarKey, Converter={StaticResource Eq}, ConverterParameter=methods}" />
                             <Button Style="{StaticResource SideItem}" local:Side.Glyph="&#xE7FC;" Content="Игры" CommandParameter="games" Click="Side_Click"
                                     Tag="{Binding SidebarKey, Converter={StaticResource Eq}, ConverterParameter=games}" />
+                            <Button Style="{StaticResource SideItem}" local:Side.Glyph="&#xE724;" Content="Telegram" CommandParameter="telegram" Click="Side_Click"
+                                    Tag="{Binding SidebarKey, Converter={StaticResource Eq}, ConverterParameter=telegram}" />
                             <Border Height="14" />
                             <Button Style="{StaticResource SideItem}" local:Side.Glyph="&#xE9D9;" Content="Диагностика" CommandParameter="diagnostics" Click="Side_Click"
                                     Tag="{Binding SidebarKey, Converter={StaticResource Eq}, ConverterParameter=diagnostics}" />
@@ -124,7 +126,28 @@
                         <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Click="DismissNotice_Click" VerticalAlignment="Top">
                             <TextBlock Text="&#xE711;" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{DynamicResource T3Brush}" Width="16" />
                         </Button>
-                        <TextBlock Text="{Binding Notice}" FontSize="12" TextWrapping="Wrap" />
+                        <StackPanel>
+                            <TextBlock Text="{Binding Notice}" FontSize="12" TextWrapping="Wrap" />
+                            <WrapPanel Margin="0,8,0,0">
+                                <WrapPanel.Style>
+                                    <Style TargetType="WrapPanel">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                        <Style.Triggers>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding NoticeDiagnostics}" Value="False" />
+                                                    <Condition Binding="{Binding NoticeMethods}" Value="False" />
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </WrapPanel.Style>
+                                <Button Style="{StaticResource BtnPri}" Height="28" Content="Открыть диагностику" Click="NoticeDiagnostics_Click" Margin="0,0,6,0" Visibility="{Binding NoticeDiagnostics, Converter={StaticResource Vis}}" />
+                                <Button Style="{StaticResource Btn}" Height="28" Content="Скопировать отчёт" Click="NoticeCopy_Click" Margin="0,0,6,0" Visibility="{Binding NoticeCopy, Converter={StaticResource Vis}}" />
+                                <Button Style="{StaticResource BtnPri}" Height="28" Content="Открыть Способы" Click="NoticeMethods_Click" Visibility="{Binding NoticeMethods, Converter={StaticResource Vis}}" />
+                            </WrapPanel>
+                        </StackPanel>
                     </DockPanel>
                 </Border>
 
@@ -142,7 +165,7 @@
                             <!-- hero v2: pixel N, word, uptime, button; no inverted card -->
                             <DockPanel Margin="0,4,0,0">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button x:Name="MainToggle" Style="{StaticResource Btn}" Height="36" MinWidth="110" Content="{Binding ToggleText}" IsEnabled="{Binding NotBusy}" Click="ToggleService_Click" ToolTip="Ctrl+Enter" Visibility="{Binding IsProblem, Converter={StaticResource NotVis}}" />
+                                    <Button x:Name="MainToggle" Style="{StaticResource Btn}" Height="36" MinWidth="110" Margin="0,0,8,0" Content="{Binding ToggleText}" IsEnabled="{Binding NotBusy}" Click="ToggleService_Click" ToolTip="Ctrl+Enter" />
                                     <Button x:Name="MainPick" Style="{StaticResource BtnPri}" Height="36" MinWidth="110" Content="{Binding AutoTitle}" IsEnabled="{Binding FindEnabled}" Click="FindAndApply_Click" Visibility="{Binding IsProblem, Converter={StaticResource Vis}}" />
                                 </StackPanel>
                                 <local:PixelMark DockPanel.Dock="Left" State="{Binding Phase}" Width="44" Height="44" Margin="0,0,16,0" VerticalAlignment="Center" />
@@ -156,7 +179,8 @@
                             <Border Style="{StaticResource WCard}" Height="48" Margin="0,24,0,0" Padding="14,0" Visibility="{Binding DnsSubstituted, Converter={StaticResource Vis}}">
                                 <DockPanel>
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Button Style="{StaticResource Btn}" Content="Как сменить DNS" Click="DnsSettings_Click" Margin="0,0,6,0" />
+                                        <Button Style="{StaticResource BtnPri}" Content="Включить зашифрованный DNS" Click="ToggleEncryptedDns_Click" Margin="0,0,6,0" Visibility="{Binding OfferEncryptedDns, Converter={StaticResource Vis}}" />
+                                    <Button Style="{StaticResource Btn}" Content="Как сменить DNS" Click="DnsSettings_Click" Margin="0,0,6,0" />
                                         <Button Style="{StaticResource Btn}" Content="Проверить DNS" Click="CheckDns_Click" />
                                     </StackPanel>
                                     <TextBlock Text="Есть замечание: DNS подменяется" Style="{StaticResource Body}" VerticalAlignment="Center" />
@@ -167,7 +191,7 @@
                                 <TextBlock DockPanel.Dock="Right" Text="{Binding ProbeSince}" FontSize="12" Foreground="{DynamicResource T2Brush}" />
                                 <TextBlock Text="Сервисы" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource T2Brush}" />
                             </DockPanel>
-                            <UniformGrid Columns="2">
+                            <UniformGrid Columns="3">
                                 <Border Style="{StaticResource WCard}" CornerRadius="10" Padding="14,12" Margin="0,0,4,0">
                                     <StackPanel>
                                         <Grid Width="28" Height="28" HorizontalAlignment="Left" Margin="0,0,0,14"><Border CornerRadius="8" Background="{DynamicResource TileBrush}" /><Path Data="{StaticResource GlyphDiscord}" Fill="{DynamicResource TileGlyphBrush}" Width="17.4" Height="17.4" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" /></Grid>
@@ -182,16 +206,22 @@
                                         <TextBlock Text="{Binding YouTubeText}" FontFamily="{StaticResource HeadingFont}" FontWeight="Bold" FontSize="24" Margin="0,8,0,0" Typography.NumeralAlignment="Tabular" />
                                     </StackPanel>
                                 </Border>
+                                <Border Style="{StaticResource WCard}" CornerRadius="10" Padding="14,12" Margin="4,0,0,0">
+                                    <StackPanel>
+                                        <Grid Width="28" Height="28" HorizontalAlignment="Left" Margin="0,0,0,14"><Border CornerRadius="8" Background="{DynamicResource TileBrush}" /><Path Data="{StaticResource GlyphTelegram}" Fill="{DynamicResource TileGlyphBrush}" Width="16" Height="16" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" /></Grid>
+                                        <TextBlock Text="Telegram" FontSize="12" Foreground="{DynamicResource T2Brush}" />
+                                        <TextBlock Text="{Binding TelegramText}" FontFamily="{StaticResource HeadingFont}" FontWeight="Bold" FontSize="24" Margin="0,8,0,0" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Border>
                             </UniformGrid>
                             <!-- «Обход»: «Способ» and «Обход для игр» -->
                             <TextBlock Text="Обход" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource T2Brush}" Margin="4,24,0,8" />
                             <Border Style="{StaticResource WCard}">
                                 <StackPanel>
-                                    <Button x:Name="StrategyRow" Style="{StaticResource Row}" Height="48" Padding="14,0" Click="StrategyRow_Click" IsEnabled="{Binding NotBusy}" ToolTip="{Binding StrategyName}">
+                                    <Button x:Name="StrategyRow" Style="{StaticResource Row}" Height="48" Padding="14,0" Click="StrategyRow_Click" IsEnabled="{Binding CanChange}" ToolTip="{Binding StrategyName}">
                                         <DockPanel>
                                             <TextBlock DockPanel.Dock="Right" Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" Margin="8,0,0,0" />
                                             <TextBlock DockPanel.Dock="Right" Text="{Binding StrategyName}" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
-                                            <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="{Binding AutoTitle}" Click="FindAndApply_Click" IsEnabled="{Binding FindEnabled}" VerticalAlignment="Center" Margin="0,0,12,0" />
                                             <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,12,0" VerticalAlignment="Center">
                                                 <Border CornerRadius="6" Background="{DynamicResource TileBrush}" />
                                                 <Path Data="{StaticResource GlyphBranch}" Fill="{DynamicResource TileGlyphBrush}" Width="12.5" Height="12.5" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -201,12 +231,21 @@
                                     </Button>
                                     <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="46,0,14,0" />
                                     <DockPanel Height="48" Margin="14,0">
-                                        <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding GameBypassOn}" IsEnabled="{Binding NotBusy}" Click="ToggleGameBypass_Click" />
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding GameBypassOn}" IsEnabled="{Binding CanChange}" Click="ToggleGameBypass_Click" />
                                         <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,12,0">
                                             <Border CornerRadius="6" Background="{DynamicResource TileBrush}" />
                                             <Path Data="{StaticResource GlyphGamepad}" Fill="{DynamicResource TileGlyphBrush}" Width="12.5" Height="12.5" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Grid>
                                         <TextBlock Text="Обход для игр" Style="{StaticResource Body}" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="46,0,14,0" />
+                                    <DockPanel Height="48" Margin="14,0">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding TelegramOn}" Click="ToggleTelegram_Click" />
+                                        <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,12,0">
+                                            <Border CornerRadius="6" Background="{DynamicResource TileBrush}" />
+                                            <Path Data="{StaticResource GlyphTelegram}" Fill="{DynamicResource TileGlyphBrush}" Width="12.5" Height="12.5" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Grid>
+                                        <TextBlock Text="Telegram" Style="{StaticResource Body}" VerticalAlignment="Center" />
                                     </DockPanel>
                                 </StackPanel>
                             </Border>
@@ -236,7 +275,6 @@
                             <TextBlock Text="Сейчас" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource T2Brush}" Margin="4,0,0,8" />
                             <Border Style="{StaticResource WCard}" Padding="20,16">
                                 <DockPanel>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Проверить все" Click="TestStrategies_Click" IsEnabled="{Binding FullTestEnabled}" VerticalAlignment="Center" />
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="{Binding StrategyName}" FontFamily="{StaticResource HeadingFont}" FontWeight="Bold" FontSize="24" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Text="{Binding TestProgress}" FontSize="13" Foreground="{DynamicResource T2Brush}" Margin="0,6,0,0" Visibility="{Binding Testing, Converter={StaticResource Vis}}" />
@@ -265,7 +303,15 @@
                                             <Button Style="{StaticResource Row}" Click="TestRow_Click" Tag="{Binding Name}" Height="44" Padding="14,0"
                                                     IsEnabled="{Binding DataContext.CanApplyRow, RelativeSource={RelativeSource AncestorType=Window}}">
                                                 <DockPanel>
-                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Score}" FontSize="13" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Score}" FontSize="13" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"
+                                                               ToolTip="{Binding ScoreTip}" Visibility="{Binding IsError, Converter={StaticResource NotVis}}" />
+                                                    <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Click="TestError_Click" Tag="{Binding}" ToolTip="{Binding ScoreTip}" VerticalAlignment="Center"
+                                                            Visibility="{Binding IsError, Converter={StaticResource Vis}}">
+                                                        <TextBlock Text="ошибка" FontSize="13" Foreground="{DynamicResource ErrBrush}" TextDecorations="Underline" />
+                                                    </Button>
+                                                    <Border DockPanel.Dock="Right" Style="{StaticResource Tag}" Margin="0,0,10,0" VerticalAlignment="Center" Visibility="{Binding IsBest, Converter={StaticResource Vis}}">
+                                                        <TextBlock Text="лучший" Foreground="{DynamicResource T2Brush}" />
+                                                    </Border>
                                                     <TextBlock Text="{Binding Name}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                                 </DockPanel>
                                             </Button>
@@ -274,16 +320,20 @@
                                 </ItemsControl>
                             </Border>
                             <DockPanel Margin="4,24,4,8">
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding StrategyCountText}" FontSize="12" Foreground="{DynamicResource T2Brush}" />
-                                <TextBlock Text="Все способы" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource T2Brush}" />
+                                <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Height="28" Content="Проверить все" Click="TestStrategies_Click" IsEnabled="{Binding FullTestEnabled}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding StrategyCountText}" FontSize="12" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
+                                <TextBlock Text="Все способы" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
                             </DockPanel>
                             <Border Style="{StaticResource WCard}">
-                                <ItemsControl ItemsSource="{Binding Strategies}">
+                                <ItemsControl ItemsSource="{Binding StrategyRows}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Button Style="{StaticResource Row}" Height="44" Padding="14,0" Click="StrategyItem_Click" Tag="{Binding Id}">
-                                                <DockPanel>
-                                                    <TextBlock Text="{Binding Name}" FontSize="14" VerticalAlignment="Center" />
+                                            <Button Style="{StaticResource Row}" Height="44" Padding="14,0" Click="StrategyItem_Click" Tag="{Binding Id}"
+                                                IsEnabled="{Binding DataContext.CanChange, RelativeSource={RelativeSource AncestorType=Window}}">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="13" VerticalAlignment="Center" ToolTip="Сейчас"
+                                                           Visibility="{Binding IsCurrent, Converter={StaticResource Vis}}" />
+                                                <TextBlock Text="{Binding Name}" FontSize="14" VerticalAlignment="Center" />
                                                 </DockPanel>
                                             </Button>
                                         </DataTemplate>
@@ -359,6 +409,12 @@
                                 </DockPanel>
                             </Border>
 
+                            <Border Style="{StaticResource SetCard}">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding EncryptedDnsOn}" Click="ToggleEncryptedDns_Click" />
+                                    <TextBlock Text="Зашифрованный DNS" FontSize="14" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Border>
                             <TextBlock Text="Приложение" Style="{StaticResource GroupLabel}" Margin="0,6,0,6" />
                             <Border Style="{StaticResource SetCard}">
                                 <DockPanel>
@@ -384,7 +440,7 @@
                     </DockPanel>
 
 
-                    <!-- ===== Игровой фильтр (Windows) ===== -->
+                    <!-- ===== Игры (Windows) ===== -->
                     <DockPanel x:Name="GameFilterPage" Visibility="{Binding IsGameFilter, Converter={StaticResource Vis}}">
                         <DockPanel DockPanel.Dock="Top" Height="64" Margin="24,0,48,0" LastChildFill="False">
                             <TextBlock DockPanel.Dock="Left" Text="Игры" Style="{StaticResource PageTitle}" />
@@ -393,13 +449,13 @@
                         <StackPanel Margin="32,0,32,16">
                             <Border Style="{StaticResource SetCard}">
                                 <DockPanel>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding GameBypassOn}" IsEnabled="{Binding NotBusy}" Click="ToggleGameBypass_Click" />
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding GameBypassOn}" IsEnabled="{Binding CanChange}" Click="ToggleGameBypass_Click" />
                                     <TextBlock Text="Обход для игр" FontSize="14" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Border>
                             <Border Style="{StaticResource SetCard}">
                                 <DockPanel>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource Combo}" MinWidth="128" Click="GameFilterRow_Click" IsEnabled="{Binding NotBusy}" Content="{Binding GameFilterTitle}"
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Combo}" MinWidth="128" Click="GameFilterRow_Click" IsEnabled="{Binding CanChange}" Content="{Binding GameFilterTitle}"
                                             ToolTip="Игры: игровые порты. Широкий: все порты от 1024." />
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="Режим" FontSize="14" />
@@ -414,7 +470,7 @@
                                         <Border Style="{StaticResource SetCard}">
                                             <DockPanel>
                                                 <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding On}" Click="GamePreset_Click"
-                                                        IsEnabled="{Binding DataContext.NotBusy, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                                        IsEnabled="{Binding DataContext.CanChange, RelativeSource={RelativeSource AncestorType=Window}}" />
                                                 <TextBlock Text="{Binding Name}" FontSize="14" VerticalAlignment="Center" />
                                             </DockPanel>
                                         </Border>
@@ -429,6 +485,42 @@
                                 </DockPanel>
                             </Border>
                         </StackPanel>
+                        </ScrollViewer>
+                    </DockPanel>
+
+                    <!-- ===== Telegram: local proxy on 127.0.0.1 ===== -->
+                    <DockPanel x:Name="TelegramPage" Visibility="{Binding IsTelegram, Converter={StaticResource Vis}}">
+                        <DockPanel DockPanel.Dock="Top" Height="64" Margin="24,0,48,0" LastChildFill="False">
+                            <TextBlock DockPanel.Dock="Left" Text="Telegram" Style="{StaticResource PageTitle}" />
+                        </DockPanel>
+                        <ScrollViewer Style="{StaticResource PageScroll}">
+                            <StackPanel Margin="32,0,32,16">
+                                <Border Style="{StaticResource SetCard}">
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding TelegramOn}" Click="ToggleTelegram_Click" />
+                                        <TextBlock Text="Telegram" FontSize="14" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </Border>
+                                <StackPanel Orientation="Horizontal" Margin="0,10,0,16">
+                                    <Button Style="{StaticResource BtnPri}" Height="36" Padding="18,0" Content="Подключить Telegram" Click="ConnectTelegram_Click" Margin="0,0,8,0" />
+                                    <Button Style="{StaticResource Btn}" Height="36" Content="Скопировать ссылку" Click="CopyTelegramLink_Click" />
+                                </StackPanel>
+                                <Border Style="{StaticResource SetCard}">
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Right" Style="{StaticResource InputBox}" Width="96" Height="32" VerticalAlignment="Center">
+                                            <TextBox x:Name="TelegramPortBox" Style="{StaticResource Field}" FontSize="12.5" Typography.NumeralAlignment="Tabular"
+                                                     Text="{Binding TelegramPortText, UpdateSourceTrigger=PropertyChanged}" KeyDown="TelegramPort_KeyDown" LostFocus="TelegramPort_LostFocus" />
+                                        </Border>
+                                        <TextBlock Text="Порт" FontSize="14" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource SetCard}">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding TelegramText}" Style="{StaticResource NumT2}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBlock Text="Связь" FontSize="14" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </Border>
+                            </StackPanel>
                         </ScrollViewer>
                     </DockPanel>
 
@@ -538,6 +630,13 @@
                         </Border>
                         <ScrollViewer Style="{StaticResource PageScroll}">
                         <StackPanel x:Name="ListsRows" Margin="0,0,0,6">
+                            <StackPanel Orientation="Horizontal" Margin="16,10,16,2">
+                                <Button Style="{StaticResource BtnPri}" Height="28" Content="{Binding OwnTabTitle}" Margin="0,0,6,0" Visibility="{Binding ListsOwn, Converter={StaticResource Vis}}" />
+                                <Button Style="{StaticResource Btn}" Height="28" Content="{Binding OwnTabTitle}" Margin="0,0,6,0" Click="ListsOwnTab_Click" Visibility="{Binding ListsBuiltIn, Converter={StaticResource Vis}}" />
+                                <Button Style="{StaticResource BtnPri}" Height="28" Content="Встроенные" Visibility="{Binding ListsBuiltIn, Converter={StaticResource Vis}}" />
+                                <Button Style="{StaticResource Btn}" Height="28" Content="Встроенные" Click="ListsBuiltInTab_Click" Visibility="{Binding ListsOwn, Converter={StaticResource Vis}}" />
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding ListsOwn, Converter={StaticResource Vis}}">
                             <DockPanel Margin="8,8">
                                 <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Height="32" Padding="10,0" Margin="6,0,0,0" Content="Исключить" Click="AddExclude_Click" IsEnabled="{Binding CanSubmitList}" />
                                 <Button DockPanel.Dock="Right" Style="{StaticResource BtnPri}" Height="32" Padding="10,0" Margin="6,0,0,0" Click="AddBypass_Click" IsEnabled="{Binding CanSubmitList}">
@@ -580,8 +679,9 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <DockPanel Style="{StaticResource Section}"><TextBlock Style="{StaticResource SectionText}" Text="Списки" /></DockPanel>
-                            <ItemsControl ItemsSource="{Binding Lists}">
+                            <TextBlock Text="Пока пусто. Добавьте домен или IP выше." Style="{StaticResource T2}" FontSize="13" Margin="16,12,16,12" Visibility="{Binding ListsOwnEmpty, Converter={StaticResource Vis}}" />
+                            <DockPanel Style="{StaticResource Section}"><TextBlock Style="{StaticResource SectionText}" Text="Файлы" /></DockPanel>
+                            <ItemsControl ItemsSource="{Binding OwnLists}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Button Style="{StaticResource Row}" Click="ListRow_Click" Tag="{Binding Info.Id}" ToolTip="{Binding Tooltip}">
@@ -590,12 +690,30 @@
                                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource Chevron}" />
                                                 <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" Style="{StaticResource NumT2}" FontSize="12.5" />
                                                 <TextBlock DockPanel.Dock="Right" Text="{Binding Info.Badge}" Style="{StaticResource NumT3}" Margin="0,0,8,0" Visibility="{Binding HasBadge, Converter={StaticResource Vis}}" />
-                                                <TextBlock Text="{Binding Info.Id}" Style="{StaticResource Num}" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Info.Title}" FontSize="13" TextTrimming="CharacterEllipsis" />
                                             </DockPanel>
                                         </Button>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding ListsBuiltIn, Converter={StaticResource Vis}}">
+                            <ItemsControl ItemsSource="{Binding BuiltInLists}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource Row}" Click="ListRow_Click" Tag="{Binding Info.Id}" ToolTip="{Binding Tooltip}">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="{Binding Glyph}" />
+                                                <TextBlock DockPanel.Dock="Right" Style="{StaticResource Chevron}" />
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" Style="{StaticResource NumT2}" FontSize="12.5" />
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Info.Badge}" Style="{StaticResource NumT3}" Margin="0,0,8,0" Visibility="{Binding HasBadge, Converter={StaticResource Vis}}" />
+                                                <TextBlock Text="{Binding Info.Title}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            </StackPanel>
                         </StackPanel>
                         </ScrollViewer>
                     </DockPanel>
@@ -691,10 +809,41 @@
                             <Border Style="{StaticResource WCard}" Margin="6,1" Padding="10,7">
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Проверить" Click="CheckDns_Click" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource BtnPri}" Content="Включить зашифрованный DNS" Click="ToggleEncryptedDns_Click" VerticalAlignment="Center" Margin="10,0,0,0" Visibility="{Binding OfferEncryptedDns, Converter={StaticResource Vis}}" />
                                     <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Как сменить DNS" Click="DnsSettings_Click" VerticalAlignment="Center" Margin="10,0,0,0" Visibility="{Binding DnsSubstituted, Converter={StaticResource Vis}}" />
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding DnsText}" Style="{StaticResource NumT2}" VerticalAlignment="Center" />
                                     <TextBlock Text="DNS" VerticalAlignment="Center" />
                                 </DockPanel>
+                            </Border>
+                            <!-- «Не открывается сайт»: DNS, TCP, TLS, QUIC one by one -->
+                            <Border Style="{StaticResource WCard}" Margin="6,8,6,8" Padding="12,10">
+                                <StackPanel>
+                                    <TextBlock Text="Не открывается сайт" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8" />
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource BtnPri}" Height="32" Padding="14,0" Margin="6,0,0,0" Content="{Binding SiteCheckTitle}" Click="CheckSite_Click" IsEnabled="{Binding CanCheckSite}" />
+                                        <Border Style="{StaticResource InputBox}">
+                                            <Grid>
+                                                <TextBlock Text="адрес сайта" Style="{StaticResource Placeholder}" FontSize="12.5" Visibility="{Binding Text, ElementName=SiteInputBox, Converter={StaticResource EmptyVis}}" />
+                                                <TextBox x:Name="SiteInputBox" Style="{StaticResource Field}" FontSize="12.5" Text="{Binding SiteInput, UpdateSourceTrigger=PropertyChanged}" KeyDown="SiteInput_KeyDown" />
+                                            </Grid>
+                                        </Border>
+                                    </DockPanel>
+                                    <ItemsControl ItemsSource="{Binding SiteRows}" Margin="0,8,0,0" Visibility="{Binding HasSiteRows, Converter={StaticResource Vis}}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel Height="32">
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Word}" Style="{StaticResource NumT2}" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="{Binding SiteVerdict}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="{Binding HasSiteVerdict, Converter={StaticResource Vis}}" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                        <Button Style="{StaticResource BtnPri}" Height="32" Padding="14,0" Content="Добавить в обход" Click="AddSite_Click" Margin="0,0,6,0" Visibility="{Binding SiteCanAdd, Converter={StaticResource Vis}}" />
+                                        <Button Style="{StaticResource BtnPri}" Height="32" Padding="14,0" Content="Включить зашифрованный DNS" Click="ToggleEncryptedDns_Click" Visibility="{Binding OfferEncryptedDns, Converter={StaticResource Vis}}" />
+                                    </StackPanel>
+                                </StackPanel>
                             </Border>
                             <ItemsControl x:Name="DiagnosticsList" ItemsSource="{Binding Diagnostics}">
                                 <ItemsControl.ItemTemplate>

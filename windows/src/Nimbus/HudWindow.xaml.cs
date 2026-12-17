@@ -678,8 +678,28 @@ internal partial class HudWindow : Window
 
     private void CancelEdit()
     {
-        model.EditorText = model.EditorOriginal;
+        if (!ConfirmLeaveEditor()) return;
         model.GoBack();
+    }
+
+    /// <summary>Unsaved edits are not dropped silently: save, drop or stay.</summary>
+    internal bool ConfirmLeaveEditor()
+    {
+        if (model.Page != HudPage.Editor || !model.EditorDirty) return true;
+        var answer = MessageBox.Show(this, "Сохранить изменения в списке «" + model.EditorTitle + "»?", "Nimbus",
+            MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Yes);
+        switch (answer)
+        {
+            case MessageBoxResult.Yes:
+                if (!model.CanSave) return false;
+                Save();
+                return true;
+            case MessageBoxResult.No:
+                model.EditorText = model.EditorOriginal;
+                return true;
+            default:
+                return false;
+        }
     }
 
     private void CancelEdit_Click(object sender, RoutedEventArgs e) => CancelEdit();
@@ -828,11 +848,12 @@ internal partial class HudWindow : Window
     private void Settings_Click(object sender, RoutedEventArgs e) => model.OpenSettings();
     private void Side_Click(object sender, RoutedEventArgs e)
     {
-        if (model.Page == HudPage.Editor) CancelEdit();
+        if (!ConfirmLeaveEditor()) return;
         var page = (((Button)sender).CommandParameter as string) switch
         {
             "lists" => HudPage.Lists,
             "games" => HudPage.GameFilter,
+            "telegram" => HudPage.Telegram,
             "methods" => HudPage.More,
             "diagnostics" => HudPage.Diagnostics,
             "settings" => HudPage.Settings,
@@ -867,6 +888,35 @@ internal partial class HudWindow : Window
     }
     private void Quit_Click(object sender, RoutedEventArgs e) => model.Quit();
     private void DismissNotice_Click(object sender, RoutedEventArgs e) => model.DismissNotice();
+    private void NoticeDiagnostics_Click(object sender, RoutedEventArgs e) { model.DismissNotice(); model.OpenWindow(HudPage.Diagnostics); }
+    private void NoticeCopy_Click(object sender, RoutedEventArgs e) => model.CopyReport();
+    private void NoticeMethods_Click(object sender, RoutedEventArgs e) { model.DismissNotice(); model.OpenMethods(); }
+    private void TestError_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (((Button)sender).Tag is TestRow row) model.ShowTestError(row);
+    }
+    private void ToggleTelegram_Click(object sender, RoutedEventArgs e) => model.ToggleTelegram();
+    private void ConnectTelegram_Click(object sender, RoutedEventArgs e) => model.ConnectTelegram();
+    private void CopyTelegramLink_Click(object sender, RoutedEventArgs e) => model.CopyTelegramLink();
+    private void TelegramPort_LostFocus(object sender, RoutedEventArgs e) => model.CommitTelegramPort();
+    private void TelegramPort_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        model.CommitTelegramPort();
+    }
+    private void ToggleEncryptedDns_Click(object sender, RoutedEventArgs e) => model.ToggleEncryptedDns();
+    private void CheckSite_Click(object sender, RoutedEventArgs e) => model.CheckSite();
+    private void AddSite_Click(object sender, RoutedEventArgs e) => model.AddSiteToList();
+    private void SiteInput_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        if (model.CanCheckSite) model.CheckSite();
+    }
+    private void ListsOwnTab_Click(object sender, RoutedEventArgs e) => model.ListsBuiltIn = false;
+    private void ListsBuiltInTab_Click(object sender, RoutedEventArgs e) => model.ListsBuiltIn = true;
     private void TestStrategies_Click(object sender, RoutedEventArgs e) => model.TestStrategies();
     private void ApplyBest_Click(object sender, RoutedEventArgs e) => model.ApplyBest();
     private void StrategyItem_Click(object sender, RoutedEventArgs e) => model.SelectStrategy((string)((Button)sender).Tag);

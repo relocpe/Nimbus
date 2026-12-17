@@ -26,7 +26,9 @@ internal sealed record ListRow(ListInfo Info, bool ShowSeparator)
 {
     public string Glyph => Info.External ? "\uE8A7" : "\uE8A5";
     public bool HasBadge => Info.Badge.Length > 0;
-    public string CountText => LogParser.GroupThousands(Info.Lines);
+    public string CountText => LogParser.GroupThousands(Info.Lines) + " " + Plural(Info.Lines, "запись", "записи", "записей");
+    private static string Plural(int n, string one, string few, string many) =>
+        n % 10 == 1 && n % 100 != 11 ? one : n % 10 is >= 2 and <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many;
     public string Tooltip => $"{ListCatalog.Title(Info.Id)} · {Info.Detail}";
 }
 
