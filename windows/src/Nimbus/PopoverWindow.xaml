@@ -128,8 +128,6 @@
                         <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="42,0,12,0" />
                         <DockPanel Height="44" Margin="12,0">
                             <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding TelegramOn}" Click="Telegram_Click" />
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding TelegramText}" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" Margin="0,0,10,0"
-                                       Visibility="{Binding TelegramOn, Converter={StaticResource Vis}}" />
                             <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,10,0">
                                 <Border CornerRadius="6" Background="{DynamicResource TileBrush}" />
                                 <Path Data="{StaticResource GlyphTelegram}" Fill="{DynamicResource TileGlyphBrush}" Width="12.5" Height="12.5" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
