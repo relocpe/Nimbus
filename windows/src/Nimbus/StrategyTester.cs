@@ -18,7 +18,7 @@ internal sealed record StrategyTestReport(string Summary, string? AutoApplyId, s
 
 internal sealed class StrategyTester
 {
-    private sealed record Target(string Host, IPAddress Ip, bool Ok);
+    private sealed record Target(string Host, IPAddress Ip, bool Ok, bool Reachable = true);
 
     public event Action<string>? Progress;
     public event Action<StrategyResult>? Result;
@@ -54,7 +54,7 @@ internal sealed class StrategyTester
             for (var i = 0; i < hosts.Count; i++)
             {
                 var t = targets[i];
-                report.AppendLine(t == null ? $"{hosts[i],-30} -" : $"{t.Host,-30} {t.Ip,-15} {(t.Ok ? "ok" : "tcp")}");
+                report.AppendLine(t == null ? $"{hosts[i],-30} -" : $"{t.Host,-30} {t.Ip,-15} {State(t)}");
             }
             report.AppendLine().AppendLine($"{"Strategy",-34} {"Score",7} {"Ping",7} {"HTTP",7} {"TLS1.2",7} {"TLS1.3",7}");
             if (available.Count == 0) report.AppendLine("Нет доступных IP");
@@ -92,7 +92,7 @@ internal sealed class StrategyTester
                         videoHost = late;
                         available.Add(node);
                         maxTotal = available.Count * (3 + (tls13 ? 1 : 0));
-                        report.AppendLine($"{node.Host,-30} {node.Ip,-15} {(node.Ok ? "ok" : "tcp")}");
+                        report.AppendLine($"{node.Host,-30} {node.Ip,-15} {State(node)}");
                     }
                 }
 
@@ -176,6 +176,8 @@ internal sealed class StrategyTester
         }
     }
 
+    private static string State(Target t) => !t.Reachable ? "нет ответа" : t.Ok ? "ok" : "tcp";
+
     /// <summary>System DNS plus 1.1.1.1 and 8.8.8.8 (like dig in the Mac script), then the fastest IP that answers.</summary>
     private static async Task<Target?> DiscoverAsync(string host, CancellationToken cancel)
     {
@@ -193,7 +195,11 @@ internal sealed class StrategyTester
             return (Ip: ip, Rank: rank, r.ConnectMs);
         }));
         var pick = probes.Where(p => p.Rank < 2).OrderBy(p => p.Rank).ThenBy(p => p.ConnectMs).FirstOrDefault();
-        return pick.Ip == null ? null : new Target(host, pick.Ip, pick.Rank == 0);
+        if (pick.Ip != null) return new Target(host, pick.Ip, pick.Rank == 0);
+        // no address answered: still test the host on its resolved address, otherwise it drops out of the
+        // score and a strategy can look perfect without YouTube or Discord ever being checked
+        var fallback = probes.OrderBy(p => p.ConnectMs).FirstOrDefault();
+        return fallback.Ip == null ? null : new Target(host, fallback.Ip, false, Reachable: false);
     }
 
     private static async Task<List<IPAddress>> SystemLookupAsync(string host)

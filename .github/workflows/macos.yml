@@ -16,7 +16,7 @@ jobs:
       - name: Shell checks and pf helper tests
         run: |
           command -v shellcheck >/dev/null || brew install shellcheck
-          shellcheck -x -S warning macos/Payload/run.sh macos/Payload/stop.sh macos/Payload/pf-lib.sh macos/Payload/conf-lib.sh macos/tests/pf-lib-test.sh macos/tests/conf-lib-test.sh macos/tests/overrides-test.sh macos/Payload/update-app.sh tools/update-ipsets.sh tools/nimbus-overrides.sh macos/Payload/dns-guard.sh macos/tests/dns-guard-test.sh macos/tests/run-sh-test.sh macos/tests/pf-reload-test.sh
+          shellcheck -x -S warning macos/Payload/run.sh macos/Payload/stop.sh macos/Payload/pf-lib.sh macos/Payload/conf-lib.sh macos/tests/pf-lib-test.sh macos/tests/conf-lib-test.sh macos/tests/overrides-test.sh macos/Payload/update-app.sh tools/update-ipsets.sh tools/nimbus-overrides.sh macos/Payload/dns-guard.sh macos/tests/dns-guard-test.sh macos/tests/strategy-test-test.sh macos/tests/run-sh-test.sh macos/tests/pf-reload-test.sh
           sh macos/tests/run-sh-test.sh
           sh macos/tests/pf-reload-test.sh
           sh macos/tests/pf-lib-test.sh
@@ -42,6 +42,14 @@ jobs:
           cp macos/tests/CoreTests.swift "$RUNNER_TEMP/core/main.swift"
           xcrun swiftc -O macos/App/NimbusCore.swift macos/App/NimbusSupport.swift macos/App/VpnDetect.swift "$RUNNER_TEMP/core/main.swift" -o "$RUNNER_TEMP/core/test"
           "$RUNNER_TEMP/core/test"
+      - name: Swift YouTube DNS routing tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/youtube"
+          cp macos/tests/YoutubeDNSTests.swift "$RUNNER_TEMP/youtube/main.swift"
+          xcrun swiftc -O macos/App/YoutubeDNS.swift macos/App/NimbusCore.swift macos/App/NimbusSupport.swift macos/App/VpnDetect.swift "$RUNNER_TEMP/youtube/main.swift" -o "$RUNNER_TEMP/youtube/test"
+          "$RUNNER_TEMP/youtube/test"
+      - name: Strategy test keeps unreachable hosts
+        run: sh macos/tests/strategy-test-test.sh
       - name: Swift legacy settings tests
         run: |
           mkdir -p "$RUNNER_TEMP/legacy"

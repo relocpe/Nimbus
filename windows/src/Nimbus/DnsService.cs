@@ -28,6 +28,7 @@ internal sealed class DnsService
     private readonly DohRotation rotation = new(EncryptedDns.Servers.Length);
     private readonly HttpClient[] clients;
     private string appliedInterface = "";
+    private readonly YoutubeDnsRouter youtube;
 
     public bool Running => sockets.Count > 0;
     public bool Applied => File.Exists(Paths.DnsBackup);
@@ -63,6 +64,33 @@ internal sealed class DnsService
             };
             return new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(4) };
         }).ToArray();
+        youtube = new YoutubeDnsRouter(LookupAAsync, ProbeTlsAsync);
+    }
+
+    /// <summary>A records for a name over DoH, straight from upstream (no YouTube routing).</summary>
+    private async Task<IReadOnlyList<IPAddress>> LookupAAsync(string host)
+    {
+        var answer = await UpstreamAsync(DnsWire.BuildQuery(host, YoutubeDnsRouter.TypeA), CancellationToken.None);
+        return answer == null ? Array.Empty<IPAddress>() : DnsWire.ARecords(answer);
+    }
+
+    /// <summary>TLS to the address with the given name; true when the handshake completes with a valid certificate.</summary>
+    private static async Task<bool> ProbeTlsAsync(IPAddress ip, string sni)
+    {
+        var timeout = sni == "www.youtube.com" ? TimeSpan.FromSeconds(2) : TimeSpan.FromSeconds(1.5);
+        using var cts = new CancellationTokenSource(timeout);
+        using var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+        try
+        {
+            await socket.ConnectAsync(ip, 443, cts.Token);
+            using var ssl = new System.Net.Security.SslStream(new NetworkStream(socket, false));
+            await ssl.AuthenticateAsClientAsync(new System.Net.Security.SslClientAuthenticationOptions { TargetHost = sni }, cts.Token);
+            return ssl.IsAuthenticated;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public void Start()
@@ -115,6 +143,23 @@ internal sealed class DnsService
 
     /// <summary>One query over DoH, trying the servers in rotation order; SERVFAIL when none answered.</summary>
     public async Task<byte[]?> ResolveAsync(byte[] query, CancellationToken token)
+    {
+        var answer = await UpstreamAsync(query, token);
+        var question = EncryptedDns.ParseQuery(query);
+        if (answer == null || question == null || YoutubeDnsRouter.Classify(question.Name) == YoutubeDnsKind.None) return answer;
+        try
+        {
+            var decision = await youtube.DecideAsync(question.Name, question.Type, answer);
+            return YoutubeDnsRouter.Apply(query, answer, decision);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("dns: youtube routing: " + ex.Message);
+            return answer;
+        }
+    }
+
+    private async Task<byte[]?> UpstreamAsync(byte[] query, CancellationToken token)
     {
         var question = EncryptedDns.ParseQuery(query);
         if (question == null) return null;
