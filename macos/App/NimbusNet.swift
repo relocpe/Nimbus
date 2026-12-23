@@ -389,6 +389,9 @@ final class DnsResolver: @unchecked Sendable {
     private let rotation = DohRotation(count: EncryptedDNS.servers.count)
     private var cache: [[UInt8]: (answer: [UInt8], until: Date)] = [:]
     private let cacheLock = NSLock()
+    private let youtube = YoutubeDNSRouter(
+        lookupA: { await DnsResolver.jsonAnswers(host: $0) },
+        probe: { ip, sni in await DnsResolver.tlsHandshake(ip: ip, sni: sni, timeout: sni == "www.youtube.com" ? 2 : 1.5) })
     var running: Bool { listener != nil }
 
     func start(completion: @escaping (Error?) -> Void) {
@@ -439,9 +442,17 @@ final class DnsResolver: @unchecked Sendable {
         }
     }
 
-    /// One query over DoH in rotation order; SERVFAIL when nobody answered.
+    /// One query over DoH, then YouTube routing for YouTube names; SERVFAIL when nobody answered.
     func resolve(_ query: [UInt8]) async -> [UInt8]? {
         guard let question = EncryptedDNS.parseQuery(query) else { return nil }
+        guard let answer = await upstream(query, question) else { return nil }
+        guard YoutubeDNSRouter.classify(question.name) != .none else { return answer }
+        let decision = await youtube.decide(name: question.name, type: question.type, upstream: answer)
+        return YoutubeDNSRouter.apply(decision, query: query, upstream: answer)
+    }
+
+    /// One query over DoH in rotation order.
+    private func upstream(_ query: [UInt8], _ question: EncryptedDNS.Question) async -> [UInt8]? {
         let body = EncryptedDNS.forDoH(query)
         cacheLock.lock()
         let cached = cache[body]
@@ -570,6 +581,17 @@ enum SiteProbe {
 }
 
 extension DnsResolver {
+    /// TLS to the address with the given name as SNI; true when the handshake completes with a trusted certificate.
+    static func tlsHandshake(ip: String, sni: String, timeout: TimeInterval) async -> Bool {
+        do {
+            let conn = try await Conn.open(host: ip, port: 443, tls: Conn.tls(sni: sni, verify: true), timeout: timeout)
+            conn.cancel()
+            return true
+        } catch {
+            return false
+        }
+    }
+
     /// DNS-over-HTTPS by the server's own address (no system DNS), JSON answers, for the DNS substitution check.
     static func jsonAnswers(host: String, type: String = "A") async -> [String] {
         let servers: [(ip: String, name: String)] = [("1.1.1.1", "cloudflare-dns.com"), ("8.8.8.8", "dns.google")]

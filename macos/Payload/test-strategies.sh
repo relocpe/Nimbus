@@ -117,6 +117,12 @@ discover_target() {
     if /bin/ls "$DIR"/probe-* >/dev/null 2>&1; then
         /bin/cat "$DIR"/probe-* | /usr/bin/sort -t "$(printf '\t')" -k1,1n -k2,2n >"$DIR/ranked"
         LINE=$(/usr/bin/awk -F "$(printf '\t')" '$1 < 2 { print; exit }' "$DIR/ranked")
+        # no address answered: still test the host on its resolved address, otherwise it drops out of the
+        # score and a strategy can look perfect without YouTube or Discord ever being checked
+        if [ -z "$LINE" ]; then
+            LINE=$(/usr/bin/head -n 1 "$DIR/ranked")
+            [ -z "$LINE" ] || printf '1\n' >"$TMP/unreachable-$INDEX"
+        fi
         if [ -n "$LINE" ]; then
             printf '%s\n' "$LINE" >"$TMP/selected-$INDEX"
         fi
@@ -319,7 +325,7 @@ printf '%s\n' "$TARGETS" | while IFS= read -r HOST; do
         RANK=$1
         CONNECT=$2
         IP=$3
-        if [ "$RANK" -eq 0 ]; then STATE='ok'; else STATE='tcp'; fi
+        if [ -s "$TMP/unreachable-$INDEX" ]; then STATE='нет ответа'; elif [ "$RANK" -eq 0 ]; then STATE='ok'; else STATE='tcp'; fi
         printf '%-30s %-15s %s\n' "$HOST" "$IP" "$STATE" >>"$REPORT"
         printf '1\n' >"$TMP/available-$INDEX"
     else
