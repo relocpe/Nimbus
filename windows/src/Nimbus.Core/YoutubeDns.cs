@@ -250,7 +250,7 @@ public sealed class YoutubeDnsRouter
     private async Task<bool> ProbeControlAsync()
     {
         var ips = (await SafeLookupAsync(ControlHost).ConfigureAwait(false))
-            .Where(ip => ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !DnsWire.IsBogus(ip))
+            .Where(ip => ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !DnsSubstitution.IsBogus(ip))
             .ToList();
         if (ips.Count == 0) return false;
         return await SafeProbeAsync(ips[0], ControlHost).ConfigureAwait(false);
