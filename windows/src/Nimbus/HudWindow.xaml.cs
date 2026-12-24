@@ -188,15 +188,15 @@ internal partial class HudWindow : Window
 
     public void HideHud()
     {
-        StopAmbient();
         if (!IsVisible || hiding) return;
+        if (!ConfirmLeaveEditor()) return;
+        StopAmbient();
         hiding = true;
         presented = false;
         hiddenAt = DateTime.UtcNow;
         ticker.Stop();
         model.PaletteOpen = false;
-        var fade = Motion.To(0, SpringKind.Snappy);
-        fade.Duration = TimeSpan.FromMilliseconds(Motion.Reduce ? 110 : 180);
+        var fade = Motion.Fade(Root.Opacity, 0, Motion.Reduce ? 110 : 180);
         fade.Completed += (_, _) =>
         {
             if (!hiding) return;
@@ -899,6 +899,7 @@ internal partial class HudWindow : Window
     private void NoticeDiagnostics_Click(object sender, RoutedEventArgs e) { model.DismissNotice(); model.OpenWindow(HudPage.Diagnostics); }
     private void NoticeCopy_Click(object sender, RoutedEventArgs e) => model.CopyReport();
     private void NoticeMethods_Click(object sender, RoutedEventArgs e) { model.DismissNotice(); model.OpenMethods(); }
+    private void NoticeAction_Click(object sender, RoutedEventArgs e) { var action = model.NoticeAction; model.DismissNotice(); action?.Invoke(); }
     private void TestError_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;

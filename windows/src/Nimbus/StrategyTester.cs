@@ -66,7 +66,7 @@ internal sealed class StrategyTester
                 if (available.Count == 0) break;
                 cancel.ThrowIfCancellationRequested();
                 number++;
-                Progress?.Invoke($"Стратегия {number}/{strategies.Count}: {strategy.Name}");
+                Progress?.Invoke($"Способ {number}/{strategies.Count}: {strategy.Name}");
                 try
                 {
                     // the ipset stays «any» so every strategy is scored on the same targets; game filter and the
@@ -98,11 +98,13 @@ internal sealed class StrategyTester
 
                 var checks = available.Select(async t =>
                 {
+                    var isVideo = t.Host.EndsWith(".googlevideo.com", StringComparison.OrdinalIgnoreCase);
+                    var tlsTimeout = isVideo ? TimeSpan.FromSeconds(6) : TimeSpan.FromSeconds(4);
                     var ping = Net.PingAsync(t.Ip);
                     var http = Net.CheckAsync(t.Host, t.Ip, false, SslProtocols.None, TimeSpan.FromSeconds(4), cancel);
-                    var tls12 = Net.CheckAsync(t.Host, t.Ip, true, SslProtocols.Tls12, TimeSpan.FromSeconds(4), cancel);
+                    var tls12 = Net.CheckAsync(t.Host, t.Ip, true, SslProtocols.Tls12, tlsTimeout, cancel, readBody: isVideo);
                     var tls13Task = tls13
-                        ? Net.CheckAsync(t.Host, t.Ip, true, SslProtocols.Tls13, TimeSpan.FromSeconds(4), cancel)
+                        ? Net.CheckAsync(t.Host, t.Ip, true, SslProtocols.Tls13, tlsTimeout, cancel, readBody: isVideo)
                         : Task.FromResult(new Net.CheckResult(false, false, 0));
                     await Task.WhenAll(ping, http, tls12, tls13Task);
                     return (t.Host, Ping: ping.Result, Http: http.Result.Ok, Tls12: tls12.Result.Ok, Tls13: tls13Task.Result.Ok);

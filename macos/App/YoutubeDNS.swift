@@ -34,9 +34,12 @@ final class YoutubeDNSRouter: @unchecked Sendable {
     static let bypassFor: TimeInterval = 10 * 60
     static let bypassAfterFailures = 8
 
+    static let controlHost = "www.gstatic.com"
+
     private let lookupA: @Sendable (String) async -> [String]
     private let probe: @Sendable (String, String) async -> Bool
     private let clock: @Sendable () -> Date
+    private let isEngineActive: @Sendable () -> Bool
 
     private let lock = NSLock()
     private var frontendRefreshing = false
@@ -50,10 +53,22 @@ final class YoutubeDNSRouter: @unchecked Sendable {
 
     init(lookupA: @escaping @Sendable (String) async -> [String],
          probe: @escaping @Sendable (String, String) async -> Bool,
-         clock: @escaping @Sendable () -> Date = { Date() }) {
+         clock: @escaping @Sendable () -> Date = { Date() },
+         isEngineActive: @escaping @Sendable () -> Bool = { true }) {
         self.lookupA = lookupA
         self.probe = probe
         self.clock = clock
+        self.isEngineActive = isEngineActive
+    }
+
+    /// Clears cached GGC dead-node and frontend verdicts (e.g. after wake or network change).
+    func resetCache() {
+        lock.lock()
+        ggc.removeAll()
+        failedRun.removeAll()
+        bypassUntil = .distantPast
+        frontendUntil = .distantPast
+        lock.unlock()
     }
 
     static func classify(_ name: String) -> YoutubeDNSKind {
@@ -81,6 +96,7 @@ final class YoutubeDNSRouter: @unchecked Sendable {
             guard let pick = await frontendPick(upstream: upstream, type: type) else { return .passThrough }
             return type == Self.typeA ? YoutubeDNSDecision(action: .address, address: pick) : YoutubeDNSDecision(action: .empty, address: nil)
         case .ggc:
+            guard isEngineActive() else { return .passThrough }
             guard type == Self.typeA || type == Self.typeAAAA else { return .passThrough }
             return await ggcDead(host: host, type: type, upstream: upstream) ? YoutubeDNSDecision(action: .nxdomain, address: nil) : .passThrough
         case .none:
@@ -217,13 +233,24 @@ final class YoutubeDNSRouter: @unchecked Sendable {
         ggcWaiters[host] = []
         lock.unlock()
 
-        var results: [Bool] = []
         let ips = Array(addresses.prefix(3))
-        await withTaskGroup(of: Bool.self) { group in
-            for ip in ips { group.addTask { await self.probe(ip, host) } }
-            for await ok in group { results.append(ok) }
+        var alive = await probeAny(ips, sni: host)
+        if !alive {
+            // Retry once before concluding the node is dead.
+            alive = await probeAny(ips, sni: host)
         }
-        let dead = !results.contains(true)
+        if !alive {
+            // Verify general connectivity against a control host so a brief network blip does not poison the cache.
+            let controlUp = await probeControl()
+            if !controlUp {
+                lock.lock()
+                let waiters = ggcWaiters.removeValue(forKey: host) ?? []
+                lock.unlock()
+                for w in waiters { w.resume(returning: false) }
+                return false
+            }
+        }
+        let dead = !alive
         lock.lock()
         let t = clock()
         if ggc.count > 500 { ggc.removeAll() }
@@ -243,6 +270,23 @@ final class YoutubeDNSRouter: @unchecked Sendable {
         lock.unlock()
         for w in waiters { w.resume(returning: dead) }
         return suppress
+    }
+
+    private func probeAny(_ ips: [String], sni: String) async -> Bool {
+        var alive = false
+        await withTaskGroup(of: Bool.self) { group in
+            for ip in ips { group.addTask { await self.probe(ip, sni) } }
+            for await ok in group {
+                if ok { alive = true }
+            }
+        }
+        return alive
+    }
+
+    private func probeControl() async -> Bool {
+        let ips = (await lookupA(Self.controlHost)).filter { DNSWire.isIPv4($0) && !DNSWire.isBogus($0) }
+        guard let first = ips.first else { return false }
+        return await probe(first, Self.controlHost)
     }
 }
 

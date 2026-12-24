@@ -345,6 +345,20 @@ enum EncryptedDNS {
     /// RFC 8484 asks for id 0.
     static func forDoH(_ query: [UInt8]) -> [UInt8] { withID(query, 0) }
 
+    /// RFC 1035 §4.2.2: 2-byte big-endian length prefix for DNS over TCP.
+    static func frameTcp(_ message: [UInt8]) -> [UInt8] {
+        let n = min(message.count, 65535)
+        return [UInt8(n >> 8), UInt8(n & 0xFF)] + message.prefix(n)
+    }
+
+    /// Extracts one length-prefixed DNS message from a TCP stream buffer.
+    static func unframeTcp(_ buffer: [UInt8]) -> (message: [UInt8], consumed: Int)? {
+        guard buffer.count >= 2 else { return nil }
+        let len = Int(buffer[0]) << 8 | Int(buffer[1])
+        guard len >= 12, buffer.count >= 2 + len else { return nil }
+        return (Array(buffer[2..<(2 + len)]), 2 + len)
+    }
+
     /// SERVFAIL for a query no server answered: the system retries instead of waiting.
     static func servFail(_ query: [UInt8]) -> [UInt8] {
         let end = questionEnd(query)

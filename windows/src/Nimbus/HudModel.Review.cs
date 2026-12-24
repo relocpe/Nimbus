@@ -10,9 +10,13 @@ internal sealed partial class HudModel
 {
     // ---- notice actions ----
     private bool noticeDiagnostics, noticeCopy, noticeMethods;
+    private string noticeActionTitle = "";
     public bool NoticeDiagnostics { get => noticeDiagnostics; set => Set(ref noticeDiagnostics, value); }
     public bool NoticeCopy { get => noticeCopy; set => Set(ref noticeCopy, value); }
     public bool NoticeMethods { get => noticeMethods; set => Set(ref noticeMethods, value); }
+    public string NoticeActionTitle { get => noticeActionTitle; set { if (Set(ref noticeActionTitle, value)) Raise(nameof(HasNoticeAction)); } }
+    public bool HasNoticeAction => noticeActionTitle.Length > 0;
+    public Action? NoticeAction;
     public Action OpenMethods = () => { };
     public Action CopyReport = () => { };
 

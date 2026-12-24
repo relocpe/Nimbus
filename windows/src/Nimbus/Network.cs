@@ -19,7 +19,7 @@ internal static class Net
     /// The equivalent of `curl --resolve host:port:ip`: connects to a fixed IP while keeping the real host for SNI/Host.
     /// Any HTTP status counts as success, like the Mac test (curl exit 0 and code != 000).
     /// </summary>
-    public static async Task<CheckResult> CheckAsync(string host, IPAddress? ip, bool https, SslProtocols tls, TimeSpan total, CancellationToken cancel)
+    public static async Task<CheckResult> CheckAsync(string host, IPAddress? ip, bool https, SslProtocols tls, TimeSpan total, CancellationToken cancel, bool readBody = false)
     {
         var connected = false;
         double connectMs = 0;
@@ -62,9 +62,24 @@ internal static class Net
             VersionPolicy = HttpVersionPolicy.RequestVersionExact,
         };
         request.Headers.UserAgent.ParseAdd("Nimbus");
+        if (readBody) request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, 262143);
         try
         {
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel);
+            if (readBody)
+            {
+                using var stream = await response.Content.ReadAsStreamAsync(cancel);
+                var buf = new byte[16384];
+                var totalRead = 0;
+                while (totalRead < 262144)
+                {
+                    var n = await stream.ReadAsync(buf.AsMemory(0, Math.Min(buf.Length, 262144 - totalRead)), cancel);
+                    if (n == 0) break;
+                    totalRead += n;
+                }
+                if ((response.StatusCode == HttpStatusCode.OK || response.StatusCode == HttpStatusCode.PartialContent) && totalRead == 0)
+                    return new CheckResult(false, connected, connectMs);
+            }
             return new CheckResult(true, connected, connectMs);
         }
         catch (Exception) when (!cancel.IsCancellationRequested)

@@ -49,7 +49,7 @@
                         </StackPanel>
                         <Border DockPanel.Dock="Bottom" Height="48" Margin="8,0,8,8" Padding="12,0" CornerRadius="12" Background="{DynamicResource PageBrush}" BorderBrush="{DynamicResource CardStrokeBrush}" BorderThickness="1">
                             <DockPanel>
-                                <Button DockPanel.Dock="Right" Style="{StaticResource HeadIcon}" Width="26" Height="26" Click="ToggleService_Click" IsEnabled="{Binding NotBusy}" ToolTip="{Binding ToggleText}">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource HeadIcon}" Width="26" Height="26" Click="ToggleService_Click" IsEnabled="{Binding NotBusy}" ToolTip="{Binding ToggleText}" AutomationProperties.Name="{Binding ToggleText}">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
                                             <Border x:Name="Root" Width="26" Height="26" CornerRadius="8" Background="{DynamicResource InkBrush}">
@@ -133,7 +133,7 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                        <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Click="DismissNotice_Click" VerticalAlignment="Top">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Click="DismissNotice_Click" VerticalAlignment="Top" AutomationProperties.Name="Закрыть уведомление">
                             <TextBlock Text="&#xE711;" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{DynamicResource T3Brush}" Width="16" />
                         </Button>
                         <StackPanel>
@@ -147,6 +147,7 @@
                                                 <MultiDataTrigger.Conditions>
                                                     <Condition Binding="{Binding NoticeDiagnostics}" Value="False" />
                                                     <Condition Binding="{Binding NoticeMethods}" Value="False" />
+                                                    <Condition Binding="{Binding HasNoticeAction}" Value="False" />
                                                 </MultiDataTrigger.Conditions>
                                                 <Setter Property="Visibility" Value="Collapsed" />
                                             </MultiDataTrigger>
@@ -155,7 +156,8 @@
                                 </WrapPanel.Style>
                                 <Button Style="{StaticResource Btn}" Height="28" Content="Открыть диагностику" Click="NoticeDiagnostics_Click" Margin="0,0,6,0" Visibility="{Binding NoticeDiagnostics, Converter={StaticResource Vis}}" />
                                 <Button Style="{StaticResource Btn}" Height="28" Content="Скопировать отчёт" Click="NoticeCopy_Click" Margin="0,0,6,0" Visibility="{Binding NoticeCopy, Converter={StaticResource Vis}}" />
-                                <Button Style="{StaticResource Btn}" Height="28" Content="Открыть Способы" Click="NoticeMethods_Click" Visibility="{Binding NoticeMethods, Converter={StaticResource Vis}}" />
+                                <Button Style="{StaticResource Btn}" Height="28" Content="Открыть Способы" Click="NoticeMethods_Click" Margin="0,0,6,0" Visibility="{Binding NoticeMethods, Converter={StaticResource Vis}}" />
+                                <Button Style="{StaticResource Btn}" Height="28" Content="{Binding NoticeActionTitle}" Click="NoticeAction_Click" Visibility="{Binding HasNoticeAction, Converter={StaticResource Vis}}" />
                             </WrapPanel>
                         </StackPanel>
                     </DockPanel>
@@ -176,7 +178,7 @@
                             <DockPanel Margin="0,4,0,0">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                     <Button x:Name="MainToggle" Style="{StaticResource HeroToggleBtn}" Height="36" MinWidth="110" Margin="0,0,8,0" Content="{Binding ToggleText}" IsEnabled="{Binding NotBusy}" Click="ToggleService_Click" ToolTip="Ctrl+Enter" />
-                                    <Button x:Name="MainPick" Style="{StaticResource BtnPri}" Height="36" MinWidth="110" Content="{Binding AutoTitle}" IsEnabled="{Binding FindEnabled}" Click="FindAndApply_Click" Visibility="{Binding IsProblem, Converter={StaticResource Vis}}" />
+                                    <Button x:Name="MainPick" Style="{StaticResource BtnPri}" Height="36" MinWidth="110" Content="{Binding AutoTitle}" IsEnabled="{Binding FindEnabled}" Click="FindAndApply_Click" Visibility="{Binding ShowPickAction, Converter={StaticResource Vis}}" />
                                 </StackPanel>
                                 <local:PixelMark DockPanel.Dock="Left" State="{Binding Phase}" Width="44" Height="44" Margin="0,0,16,0" VerticalAlignment="Center" />
                                 <StackPanel VerticalAlignment="Center">
@@ -196,31 +198,93 @@
                                     <TextBlock Text="DNS подменяется" Style="{StaticResource Body}" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Border>
-                            <!-- services: two tiles -->
+                            <!-- services: v2 tiles matching popover -->
                             <DockPanel Margin="4,24,4,8">
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding ProbeSince}" FontSize="12" Foreground="{DynamicResource T2Brush}" />
-                                <TextBlock Text="Сервисы" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource T2Brush}" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding ProbeSince}" FontSize="12" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
+                                <TextBlock Text="Сервисы" Style="{StaticResource GroupLabel}" />
                             </DockPanel>
                             <UniformGrid Columns="3">
-                                <Border Style="{StaticResource WCard}" CornerRadius="10" Padding="14,12" Margin="0,0,4,0">
+                                <UniformGrid.Resources>
+                                    <Style x:Key="MainTileValue" TargetType="TextBlock">
+                                        <Setter Property="FontFamily" Value="{StaticResource HeadingFont}" />
+                                        <Setter Property="FontWeight" Value="Bold" />
+                                        <Setter Property="FontSize" Value="22" />
+                                        <Setter Property="Margin" Value="0,10,0,0" />
+                                        <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+                                        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                        <Style.Triggers>
+                                            <Trigger Property="Text" Value="нет ответа">
+                                                <Setter Property="FontFamily" Value="{StaticResource TextFont}" />
+                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                                <Setter Property="FontSize" Value="15.5" />
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </UniformGrid.Resources>
+                                <Border CornerRadius="12" Padding="14,12" Margin="0,0,4,0" Background="{DynamicResource CardBrush}" BorderThickness="1">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding DiscordBad}" Value="True">
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
                                     <StackPanel>
-                                        <Grid Width="28" Height="28" HorizontalAlignment="Left" Margin="0,0,0,14"><Border CornerRadius="8" Background="{DynamicResource TileBrush}" /><Path Data="{StaticResource GlyphDiscord}" Fill="{DynamicResource TileGlyphBrush}" Width="17.4" Height="17.4" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" /></Grid>
-                                        <TextBlock Text="Discord" FontSize="12" Foreground="{DynamicResource T2Brush}" />
-                                        <TextBlock Text="{Binding DiscordText}" FontFamily="{StaticResource HeadingFont}" FontWeight="Bold" FontSize="24" Margin="0,8,0,0" Typography.NumeralAlignment="Tabular" />
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="&#xE711;" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" Visibility="{Binding DiscordBad, Converter={StaticResource Vis}}" />
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Grid Width="20" Height="20" Margin="0,0,8,0"><Border CornerRadius="6" Background="{DynamicResource TileBrush}" /><Path Data="{StaticResource GlyphDiscord}" Fill="{DynamicResource TileGlyphBrush}" Width="12.4" Height="12.4" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" /></Grid>
+                                                <TextBlock Text="Discord" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding DiscordText}" Style="{StaticResource MainTileValue}" />
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource WCard}" CornerRadius="10" Padding="14,12" Margin="4,0,0,0">
+                                <Border CornerRadius="12" Padding="14,12" Margin="4,0,4,0" Background="{DynamicResource CardBrush}" BorderThickness="1">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding YouTubeBad}" Value="True">
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
                                     <StackPanel>
-                                        <Grid Width="28" Height="28" HorizontalAlignment="Left" Margin="0,0,0,14"><Border CornerRadius="8" Background="{DynamicResource TileBrush}" /><Path Data="{StaticResource GlyphYouTubePlay}" Fill="{DynamicResource TileGlyphBrush}" Width="17.4" Height="17.4" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" /></Grid>
-                                        <TextBlock Text="YouTube" FontSize="12" Foreground="{DynamicResource T2Brush}" />
-                                        <TextBlock Text="{Binding YouTubeText}" FontFamily="{StaticResource HeadingFont}" FontWeight="Bold" FontSize="24" Margin="0,8,0,0" Typography.NumeralAlignment="Tabular" />
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="&#xE711;" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" Visibility="{Binding YouTubeBad, Converter={StaticResource Vis}}" />
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Grid Width="20" Height="20" Margin="0,0,8,0"><Border CornerRadius="6" Background="{DynamicResource TileBrush}" /><Path Data="{StaticResource GlyphYouTubePlay}" Fill="{DynamicResource TileGlyphBrush}" Width="12.4" Height="12.4" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" /></Grid>
+                                                <TextBlock Text="YouTube" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding YouTubeText}" Style="{StaticResource MainTileValue}" />
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource WCard}" CornerRadius="10" Padding="14,12" Margin="4,0,0,0">
+                                <Border CornerRadius="12" Padding="14,12" Margin="4,0,0,0" Background="{DynamicResource CardBrush}" BorderThickness="1">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding TelegramBad}" Value="True">
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
                                     <StackPanel>
-                                        <Grid Width="28" Height="28" HorizontalAlignment="Left" Margin="0,0,0,14"><Border CornerRadius="8" Background="{DynamicResource TileBrush}" /><Path Data="{StaticResource GlyphTelegram}" Fill="{DynamicResource TileGlyphBrush}" Width="16" Height="16" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" /></Grid>
-                                        <TextBlock Text="Telegram" FontSize="12" Foreground="{DynamicResource T2Brush}" />
-                                        <TextBlock Text="{Binding TelegramText}" FontFamily="{StaticResource HeadingFont}" FontWeight="Bold" FontSize="24" Margin="0,8,0,0" TextTrimming="CharacterEllipsis" />
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="&#xE711;" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" Visibility="{Binding TelegramBad, Converter={StaticResource Vis}}" />
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Grid Width="20" Height="20" Margin="0,0,8,0"><Border CornerRadius="6" Background="{DynamicResource TileBrush}" /><Path Data="{StaticResource GlyphTelegram}" Fill="{DynamicResource TileGlyphBrush}" Width="12.4" Height="12.4" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" /></Grid>
+                                                <TextBlock Text="Telegram" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding TelegramText}" Style="{StaticResource MainTileValue}" />
                                     </StackPanel>
                                 </Border>
                             </UniformGrid>
@@ -241,7 +305,7 @@
                                     </Button>
                                     <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="46,0,14,0" />
                                     <DockPanel Height="48" Margin="14,0">
-                                        <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding GameBypassOn}" IsEnabled="{Binding CanChange}" Click="ToggleGameBypass_Click" />
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding GameBypassOn}" IsEnabled="{Binding CanChange}" Click="ToggleGameBypass_Click" AutomationProperties.Name="Обход для игр" />
                                         <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,12,0">
                                             <Border CornerRadius="6" Background="{DynamicResource TileBrush}" />
                                             <Path Data="{StaticResource GlyphGamepad}" Fill="{DynamicResource TileGlyphBrush}" Width="12.5" Height="12.5" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -250,7 +314,7 @@
                                     </DockPanel>
                                     <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="46,0,14,0" />
                                     <DockPanel Height="48" Margin="14,0">
-                                        <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding TelegramOn}" Click="ToggleTelegram_Click" />
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding TelegramOn}" Click="ToggleTelegram_Click" AutomationProperties.Name="Telegram" />
                                         <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,12,0">
                                             <Border CornerRadius="6" Background="{DynamicResource TileBrush}" />
                                             <Path Data="{StaticResource GlyphTelegram}" Fill="{DynamicResource TileGlyphBrush}" Width="12.5" Height="12.5" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -399,7 +463,7 @@
 
                             <Border Style="{StaticResource SetCard}">
                                 <DockPanel>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding AutoPauseVpn}" Click="ToggleAutoPause_Click" IsEnabled="{Binding NotBusy}" />
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding AutoPauseVpn}" Click="ToggleAutoPause_Click" IsEnabled="{Binding NotBusy}" AutomationProperties.Name="Автопауза при VPN" />
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="Автопауза при VPN" FontSize="14" />
                                         <TextBlock Text="{Binding VpnLabel}" FontSize="12" Visibility="{Binding HasVpnWarning, Converter={StaticResource Vis}}" TextTrimming="CharacterEllipsis" ToolTip="{Binding VpnWarning}">
@@ -430,7 +494,7 @@
 
                             <Border Style="{StaticResource SetCard}">
                                 <DockPanel>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding EncryptedDnsOn}" Click="ToggleEncryptedDns_Click" />
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding EncryptedDnsOn}" Click="ToggleEncryptedDns_Click" AutomationProperties.Name="Зашифрованный DNS" />
                                     <TextBlock Text="Зашифрованный DNS" FontSize="14" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Border>
@@ -438,13 +502,13 @@
                             <TextBlock Text="Приложение" Style="{StaticResource GroupLabel}" Margin="0,6,0,6" />
                             <Border Style="{StaticResource SetCard}">
                                 <DockPanel>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding LoginEnabled}" Click="ToggleLogin_Click" />
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding LoginEnabled}" Click="ToggleLogin_Click" AutomationProperties.Name="Запускать при входе" />
                                     <TextBlock Text="Запускать при входе" FontSize="14" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Border>
                             <Border Style="{StaticResource SetCard}">
                                 <DockPanel>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding ReportFaults}" Click="ToggleReportFaults_Click"
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding ReportFaults}" Click="ToggleReportFaults_Click" AutomationProperties.Name="Сообщать о сбое"
                                             ToolTip="При сбое предложить «Сообщить о проблеме». Ничего не отправляется само." />
                                     <TextBlock Text="Сообщать о сбое" FontSize="14" VerticalAlignment="Center" />
                                 </DockPanel>
@@ -469,7 +533,7 @@
                         <StackPanel Margin="32,0,32,16">
                             <Border Style="{StaticResource SetCard}">
                                 <DockPanel>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding GameBypassOn}" IsEnabled="{Binding CanChange}" Click="ToggleGameBypass_Click" />
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding GameBypassOn}" IsEnabled="{Binding CanChange}" Click="ToggleGameBypass_Click" AutomationProperties.Name="Обход для игр" />
                                     <TextBlock Text="Обход для игр" FontSize="14" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Border>
@@ -489,7 +553,7 @@
                                     <DataTemplate>
                                         <Border Style="{StaticResource SetCard}">
                                             <DockPanel>
-                                                <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding On}" Click="GamePreset_Click"
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding On}" Click="GamePreset_Click" AutomationProperties.Name="{Binding Name}"
                                                         IsEnabled="{Binding DataContext.CanChange, RelativeSource={RelativeSource AncestorType=Window}}" />
                                                 <TextBlock Text="{Binding Name}" FontSize="14" VerticalAlignment="Center" />
                                             </DockPanel>
@@ -518,7 +582,7 @@
                                 <Border Style="{StaticResource SetCard}">
                                     <StackPanel>
                                         <DockPanel>
-                                            <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding LanProxyOn}" Click="ToggleLanProxy_Click" />
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding LanProxyOn}" Click="ToggleLanProxy_Click" AutomationProperties.Name="Прокси для телефона" />
                                             <TextBlock Text="Прокси для телефона" FontSize="14" VerticalAlignment="Center" />
                                         </DockPanel>
                                         <DockPanel Margin="0,10,0,0" Visibility="{Binding LanProxyOn, Converter={StaticResource Vis}}">
@@ -543,7 +607,7 @@
                             <StackPanel Margin="32,0,32,16">
                                 <Border Style="{StaticResource SetCard}">
                                     <DockPanel>
-                                        <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding TelegramOn}" Click="ToggleTelegram_Click" />
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding TelegramOn}" Click="ToggleTelegram_Click" AutomationProperties.Name="Прокси для Telegram" />
                                         <TextBlock Text="Telegram" FontSize="14" VerticalAlignment="Center" />
                                     </DockPanel>
                                 </Border>
@@ -701,15 +765,12 @@
                                     <TextBlock Text="Выбрать файл…" FontSize="12.5" Style="{StaticResource T2}" />
                                 </StackPanel>
                             </Button>
-                            <DockPanel Style="{StaticResource Section}" Visibility="{Binding HasUserEntries, Converter={StaticResource Vis}}">
-                                <TextBlock Style="{StaticResource SectionMeta}" Text="{Binding UserEntriesCountText}" />
-                                <TextBlock Style="{StaticResource SectionText}" Text="Мои домены" />
-                            </DockPanel>
+
                             <ItemsControl ItemsSource="{Binding UserEntries}" Visibility="{Binding HasUserEntries, Converter={StaticResource Vis}}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <DockPanel Style="{StaticResource StaticRow}">
-                                            <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Click="RemoveUserEntry_Click" Tag="{Binding}" ToolTip="Удалить" Margin="8,0,0,0"
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Click="RemoveUserEntry_Click" Tag="{Binding}" ToolTip="Удалить" AutomationProperties.Name="Удалить" Margin="8,0,0,0"
                                                     IsEnabled="{Binding DataContext.NotBusy, RelativeSource={RelativeSource AncestorType=Window}}">
                                                 <TextBlock Text="&#xE711;" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{DynamicResource T3Brush}" Width="16" TextAlignment="Center" />
                                             </Button>
@@ -957,7 +1018,7 @@
                     <Button Style="{StaticResource Btn}" Content="Закрыть" Click="DismissFaultOffer_Click" />
                 </StackPanel>
             </Border>
-            <Button Style="{StaticResource HeadIcon}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,14,14,0" Click="Close_Click" ToolTip="Закрыть (Esc)">
+            <Button Style="{StaticResource HeadIcon}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,14,14,0" Click="Close_Click" ToolTip="Закрыть (Esc)" AutomationProperties.Name="Закрыть">
                 <TextBlock Text="&#xE711;" FontFamily="{StaticResource IconFont}" FontSize="12" />
             </Button>
 

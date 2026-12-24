@@ -18,6 +18,9 @@ namespace Nimbus;
 internal sealed class SpringEase : EasingFunctionBase
 {
     public double Response { get; set; } = 0.34;
+
+    // the curve below is already the whole spring; EaseOut (the default) would flip it
+    public SpringEase() => EasingMode = EasingMode.EaseIn;
     public double DurationSeconds { get; set; } = 0.6;
     public double DampingFraction { get; set; } = 0.78;
 
@@ -53,6 +56,7 @@ internal sealed class DampedSpringEase : EasingFunctionBase
 
     protected override double EaseInCore(double t)
     {
+        if (Motion.Reduce) return Math.Min(1.0, t * 5.0);
         var w = Math.Sqrt(Stiffness);
         var z = Damping / (2 * w);
         var x = t * Settle;
@@ -110,6 +114,18 @@ internal static class Motion
         };
     }
 
+    /// <summary>Non-overshooting opacity animation so Opacity never dips below 0 or clips above 1.</summary>
+    public static DoubleAnimation Fade(double from, double to, double durationMs = 150, double delay = 0)
+    {
+        var a = new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(Reduce ? 130 : durationMs))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            BeginTime = TimeSpan.FromSeconds(delay),
+        };
+        if (a.BeginTime > TimeSpan.Zero) a.FillBehavior = FillBehavior.HoldEnd;
+        return a;
+    }
+
     public static DoubleAnimation FromTo(double from, double to, SpringKind kind = SpringKind.Smooth, double delay = 0)
     {
         var a = To(to, kind, delay);
@@ -121,7 +137,7 @@ internal static class Motion
     /// <summary>Offset + blur + fade in (page morphs, panel open). Reduce Motion: fade only.</summary>
     public static void BlurShiftIn(UIElement element, double dx, double dy, double blur, SpringKind kind = SpringKind.Smooth, double delay = 0, double scaleFrom = 1)
     {
-        element.BeginAnimation(UIElement.OpacityProperty, FromTo(0, 1, kind, delay));
+        element.BeginAnimation(UIElement.OpacityProperty, Fade(0, 1, 220, delay));
         if (Reduce)
         {
             element.RenderTransform = Transform.Identity;

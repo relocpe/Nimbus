@@ -472,7 +472,6 @@ struct ListsPage: View {
         }
         .cascadeIn(1)
         VStack(alignment: .leading, spacing: 8) {
-            GroupLabel(title: "Мои домены и адреса") { Caption(text: "\(model.userEntries.count)") }
             Card {
                 if model.userEntries.isEmpty {
                     Text("Пока пусто. Добавьте домен или IP выше.")
@@ -741,7 +740,7 @@ struct DiagnosticsPage: View {
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     if journal.isEmpty {
-                        Text("Пусто").font(NB.mono(11.5)).foregroundStyle(NB.termText2)
+                        Text("Записей пока нет").font(NB.mono(11.5)).foregroundStyle(NB.termText2)
                     }
                     ForEach(Array(journal.enumerated()), id: \.offset) { _, line in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -824,11 +823,11 @@ struct SettingsPage: View {
                     IpsetHint(mode: model.ipsetMode)
                     RowDivider()
                     InkRow(symbol: "lock.fill", title: "Зашифрованный DNS") {
-                        NimbusSwitch(isOn: model.encryptedDnsOn, enabled: !model.busy, action: model.toggleEncryptedDns)
+                        NimbusSwitch(isOn: model.encryptedDnsOn, enabled: !model.busy, label: "Зашифрованный DNS", action: model.toggleEncryptedDns)
                     }
                     RowDivider()
                     InkRow(symbol: "pause.fill", title: "Автопауза при VPN") {
-                        NimbusSwitch(isOn: model.autoPauseVpn, action: model.toggleAutoPause)
+                        NimbusSwitch(isOn: model.autoPauseVpn, label: "Автопауза при VPN", action: model.toggleAutoPause)
                     }
                     if model.hasVpnWarning {
                         Text(model.vpnWarning)
@@ -848,11 +847,11 @@ struct SettingsPage: View {
                 GroupLabel("Приложение")
                 Card {
                     InkRow(symbol: "power", title: "Запускать при входе") {
-                        NimbusSwitch(isOn: model.loginEnabled, action: model.toggleLogin)
+                        NimbusSwitch(isOn: model.loginEnabled, label: "Запускать при входе", action: model.toggleLogin)
                     }
                     RowDivider()
                     InkRow(symbol: "exclamationmark.bubble", title: "Сообщать о сбое") {
-                        NimbusSwitch(isOn: model.reportFaults, action: model.toggleReportFaults)
+                        NimbusSwitch(isOn: model.reportFaults, label: "Сообщать о сбое", action: model.toggleReportFaults)
                     }
                 }
             }
@@ -928,7 +927,7 @@ struct DnsDiagnosticRow: View {
                 Spacer(minLength: 12)
                 Text(model.dns.text).font(NB.body).foregroundStyle(NB.t2)
                 if model.offerEncryptedDns {
-                    InkButton(title: "Включить DNS", height: 26) { model.toggleEncryptedDns() }
+                    PillButton(title: "Включить DNS", height: 26) { model.toggleEncryptedDns() }
                 } else if model.dns == .substituted && !model.encryptedDnsOn {
                     PillButton(title: "Как сменить", height: 26) { model.openDnsSettings() }
                 }
@@ -980,7 +979,7 @@ struct GamesPage: View {
             VStack(alignment: .leading, spacing: 8) {
                 Card {
                     InkRow(symbol: "gamecontroller.fill", title: "Обход для игр") {
-                        NimbusSwitch(isOn: model.gameFilterOn, enabled: !model.busy && !model.testing) { model.toggleGameFilter() }
+                        NimbusSwitch(isOn: model.gameFilterOn, enabled: !model.busy && !model.testing, label: "Обход для игр") { model.toggleGameFilter() }
                     }
                     if model.gameFilterOn {
                         RowDivider()
@@ -1026,7 +1025,7 @@ struct TelegramPage: View {
         PageBody {
             Card {
                 InkRow(symbol: "paperplane.fill", title: "Прокси для Telegram") {
-                    NimbusSwitch(isOn: model.telegramOn) { model.toggleTelegram() }
+                    NimbusSwitch(isOn: model.telegramOn, label: "Прокси для Telegram") { model.toggleTelegram() }
                 }
                 RowDivider()
                 InkRow(symbol: "number", title: "Порт") {
@@ -1089,10 +1088,10 @@ struct SiteCheckCard: View {
                         Text(model.siteVerdict).font(NB.body).fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 8) {
                             if model.siteCanAdd {
-                                InkButton(title: "Добавить в обход", height: 30, enabled: !model.busy) { model.addSiteToList() }
+                                PillButton(title: "Добавить в обход", height: 30, enabled: !model.busy) { model.addSiteToList() }
                             }
                             if model.offerEncryptedDns {
-                                InkButton(title: "Включить DNS", height: 30, enabled: !model.busy) { model.toggleEncryptedDns() }
+                                PillButton(title: "Включить DNS", height: 30, enabled: !model.busy) { model.toggleEncryptedDns() }
                             }
                         }
                     }
@@ -1124,7 +1123,7 @@ struct PhonePage: View {
         PageBody {
             Card {
                 InkRow(symbol: "iphone", title: "Прокси для телефона") {
-                    NimbusSwitch(isOn: model.lanProxyOn, action: model.toggleLanProxy)
+                    NimbusSwitch(isOn: model.lanProxyOn, label: "Прокси для телефона", action: model.toggleLanProxy)
                 }
                 if model.lanProxyOn {
                     RowDivider()

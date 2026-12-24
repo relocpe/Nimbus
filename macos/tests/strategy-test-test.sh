@@ -91,5 +91,6 @@ reject '^www\.youtube\.com +-$' "youtube is not shown as skipped"
 # 9 targets, 4 checks each when TLS 1.3 is on, 3 otherwise: the denominator counts youtube too
 if grep -q '^TLS1.3: yes' "$REPORT"; then expect '^general +[0-9]+/36 ' "score denominator counts all 9 hosts"; else expect '^general +[0-9]+/27 ' "score denominator counts all 9 hosts"; fi
 
+if [ -e "$DATA/strategy-test-restore" ]; then echo "FAIL: restore marker left behind"; fails=$((fails + 1)); else echo "ok: restore marker cleaned up"; fi
 [ "$fails" -eq 0 ] && echo "strategy-test: all passed"
 exit "$fails"

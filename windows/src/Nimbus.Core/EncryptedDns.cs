@@ -125,6 +125,30 @@ public static class EncryptedDns
     /// What to do with the system DNS. On while no VPN: ours. A VPN, the toggle off, or the resolver down: the original.
     /// A changed network with ours in place: restore the old interface first, then set the new one.
     /// </summary>
+    /// <summary>RFC 1035 §4.2.2: 2-byte big-endian length prefix for DNS over TCP.</summary>
+    public static byte[] FrameTcp(ReadOnlySpan<byte> message)
+    {
+        var len = Math.Min(message.Length, 65535);
+        var framed = new byte[2 + len];
+        framed[0] = (byte)(len >> 8);
+        framed[1] = (byte)(len & 0xFF);
+        message[..len].CopyTo(framed.AsSpan(2));
+        return framed;
+    }
+
+    /// <summary>Extracts one length-prefixed DNS message from a TCP stream buffer.</summary>
+    public static bool TryUnframeTcp(ReadOnlySpan<byte> buffer, out byte[] message, out int consumed)
+    {
+        message = Array.Empty<byte>();
+        consumed = 0;
+        if (buffer.Length < 2) return false;
+        var len = (buffer[0] << 8) | buffer[1];
+        if (len < 12 || buffer.Length < 2 + len) return false;
+        message = buffer.Slice(2, len).ToArray();
+        consumed = 2 + len;
+        return true;
+    }
+
     public static Step Plan(bool enabled, bool vpnActive, bool resolverRunning, bool applied, bool networkChanged)
     {
         var want = enabled && !vpnActive && resolverRunning;

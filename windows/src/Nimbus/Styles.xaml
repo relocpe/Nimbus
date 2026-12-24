@@ -49,20 +49,11 @@
             <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <Style x:Key="BodyStrong" TargetType="TextBlock" BasedOn="{StaticResource Body}">
-            <Setter Property="FontWeight" Value="SemiBold" />
-        </Style>
         <Style x:Key="Label" TargetType="TextBlock" BasedOn="{StaticResource Body}">
             <Setter Property="FontWeight" Value="Medium" />
         </Style>
         <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource Body}">
             <Setter Property="FontSize" Value="12" />
-        </Style>
-        <Style x:Key="Overline" TargetType="TextBlock" BasedOn="{StaticResource Body}">
-            <Setter Property="FontFamily" Value="{StaticResource SmallFont}" />
-            <Setter Property="FontSize" Value="11" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="{DynamicResource T2Brush}" />
         </Style>
 
         <!-- text -->
@@ -120,17 +111,6 @@
             <Setter Property="VerticalAlignment" Value="Bottom" />
             <Setter Property="Margin" Value="0,0,0,7" />
         </Style>
-        <Style x:Key="SectionMeta" TargetType="TextBlock" BasedOn="{StaticResource SectionText}">
-            <Setter Property="DockPanel.Dock" Value="Right" />
-            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
-            <Setter Property="FontSize" Value="11" />
-            <Setter Property="FontWeight" Value="Normal" />
-            <Setter Property="Foreground" Value="{DynamicResource T3Brush}" />
-        </Style>
-        <Style x:Key="Hairline" TargetType="Border">
-            <Setter Property="Height" Value="1" />
-            <Setter Property="Background" Value="{DynamicResource LineBrush}" />
-        </Style>
         <Style x:Key="VSep" TargetType="Border">
             <Setter Property="Width" Value="1" />
             <Setter Property="Height" Value="16" />
@@ -146,10 +126,6 @@
             <Setter Property="TextElement.FontSize" Value="11" />
             <Setter Property="TextElement.FontWeight" Value="SemiBold" />
             <Setter Property="TextElement.Foreground" Value="{DynamicResource T1Brush}" />
-        </Style>
-        <Style x:Key="TagAccent" TargetType="Border" BasedOn="{StaticResource Tag}">
-            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentTextBrush}" />
         </Style>
 
         <!-- plain, borderless button -->
@@ -314,36 +290,7 @@
             </Setter>
         </Style>
         <!-- «Подобрать»: the red call to action while a service is not answering (r12) -->
-        <Style x:Key="PickBtn" TargetType="Button" BasedOn="{StaticResource Btn}">
-            <Setter Property="Height" Value="28" />
-            <Setter Property="MinWidth" Value="88" />
-            <Setter Property="Padding" Value="12,0" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
-            <Setter Property="Background" Value="{DynamicResource SolidBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding IsProblem}" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource AccentFillBrush}" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource AccentFillBrush}" />
-                    <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
         <!-- latency value: tabular digits in the UI font; «⚠ нет ответа» in amber when the service is down -->
-        <Style x:Key="LatencyValue" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12.5" />
-            <Setter Property="FontWeight" Value="Medium" />
-            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
-        <Style x:Key="NoAnswer" TargetType="StackPanel">
-            <Setter Property="Orientation" Value="Horizontal" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource WarnBrush}" />
-            <Setter Property="TextElement.FontSize" Value="12.5" />
-            <Setter Property="TextElement.FontWeight" Value="Medium" />
-        </Style>
 
         <!-- footer action: "Label [keys]" -->
         <Style x:Key="FooterAction" TargetType="Button" BasedOn="{StaticResource Plain}">
@@ -418,7 +365,6 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style x:Key="SwitchLarge" TargetType="Button" BasedOn="{StaticResource Switch}" />
 
         <!-- 32 px bordered input -->
         <Style x:Key="InputBox" TargetType="Border">
@@ -616,30 +562,6 @@
             <Setter Property="HorizontalContentAlignment" Value="Center" />
         </Style>
         <!-- a whole card that is a button (the strategy card opens the strategy menu) -->
-        <Style x:Key="CardBtn" TargetType="Button" BasedOn="{StaticResource Plain}">
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Root" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="13,11">
-                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Top" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource HoverBrush}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="IconBtn" TargetType="Button" BasedOn="{StaticResource Btn}">
-            <Setter Property="Width" Value="36" />
-            <Setter Property="Height" Value="32" />
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="Foreground" Value="{DynamicResource T2Brush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
-        </Style>
         <!-- ComboBox look: a button that opens the menu -->
         <Style x:Key="Combo" TargetType="Button" BasedOn="{StaticResource Plain}">
             <Setter Property="Height" Value="32" />
@@ -730,12 +652,6 @@
         <Style x:Key="StatusWord" TargetType="TextBlock" BasedOn="{StaticResource PageTitle}">
             <Setter Property="FontSize" Value="32" />
         </Style>
-        <Style x:Key="BigNumber" TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="{StaticResource HeadingFont}" />
-            <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="FontSize" Value="24" />
-            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
-        </Style>
         <!-- 135° hatching for «Сбой» -->
         <DrawingBrush x:Key="Hatch" TileMode="Tile" Viewport="0,0,6,6" ViewportUnits="Absolute" Viewbox="0,0,6,6" ViewboxUnits="Absolute">
             <DrawingBrush.Drawing>
@@ -796,62 +712,7 @@
             </Setter>
         </Style>
         <!-- the status block flips: off = outline, on / checking = ink, fault = hatching with a 2 pt frame -->
-        <Style x:Key="StatusBlock" TargetType="Border">
-            <Setter Property="CornerRadius" Value="12" />
-            <Setter Property="Padding" Value="16,14" />
-            <Setter Property="BorderThickness" Value="1.5" />
-            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource T1Brush}" />
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding Phase}" Value="On">
-                    <Setter Property="Background" Value="{DynamicResource InkBrush}" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource InkBrush}" />
-                    <Setter Property="TextElement.Foreground" Value="{DynamicResource OnInkBrush}" />
-                </DataTrigger>
-                <DataTrigger Binding="{Binding Phase}" Value="Checking">
-                    <Setter Property="Background" Value="{DynamicResource InkBrush}" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource InkBrush}" />
-                    <Setter Property="TextElement.Foreground" Value="{DynamicResource OnInkBrush}" />
-                </DataTrigger>
-                <DataTrigger Binding="{Binding Phase}" Value="Problem">
-                    <Setter Property="Background" Value="{StaticResource Hatch}" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource T1Brush}" />
-                    <Setter Property="BorderThickness" Value="2" />
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
         <!-- the main button inside the block: ink capsule when off, an outline on ink when on -->
-        <Style x:Key="BlockButton" TargetType="Button" BasedOn="{StaticResource BtnPri}">
-            <Setter Property="Height" Value="36" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Root" CornerRadius="18" Padding="18,0" Background="{DynamicResource InkBrush}" BorderThickness="1.5" BorderBrush="{DynamicResource InkBrush}">
-                            <TextBlock x:Name="Label" Text="{TemplateBinding Content}" Foreground="{DynamicResource OnInkBrush}" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <DataTrigger Binding="{Binding SwitchOn}" Value="True">
-                                <Setter TargetName="Root" Property="Background" Value="Transparent" />
-                                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource OnInk2Brush}" />
-                                <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource OnInkBrush}" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding IsProblem}" Value="True">
-                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource PopBrush}" />
-                                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource T1Brush}" />
-                                <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource T1Brush}" />
-                            </DataTrigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Root" Property="Opacity" Value="0.8" />
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Root" Property="Opacity" Value="0.45" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
         <!-- Glyphs drawn like the Mac SF Symbols (filled), 20x20 box -->
         <Geometry x:Key="GlyphDiscord">F1 M2,3.5 A2,2 0 0 1 4,1.5 L12,1.5 A2,2 0 0 1 14,3.5 L14,8.5 A2,2 0 0 1 12,10.5 L7,10.5 L4.2,13 L4.6,10.5 L4,10.5 A2,2 0 0 1 2,8.5 Z M8.6,12 L12.4,12 A1.6,1.6 0 0 0 12.9,11.9 L15.8,14.3 L15.4,11.9 L16,11.9 A2,2 0 0 0 18,9.9 L18,6.4 A2,2 0 0 0 16,4.4 L15.4,4.4 L15.4,8.6 A3.4,3.4 0 0 1 12,12 Z</Geometry>
         <Geometry x:Key="GlyphYouTubePlay">M8,6.6 L13.6,10 L8,13.4 Z</Geometry>

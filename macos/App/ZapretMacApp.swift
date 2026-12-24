@@ -254,7 +254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.showError(failure)
                 return
             }
-            self?.showNotice("Движок обновлён")
+            self?.showNotice("Обход обновлён")
         }
     }
 
@@ -470,6 +470,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let selectedStrategy = readState(from: dataRoot.appendingPathComponent("selected-strategy"))
         let selectedIPSet = readState(from: dataRoot.appendingPathComponent("ipset-mode"))
         hudModel.update(\.running, running)
+        dnsResolver.engineActive = running
         hudModel.update(\.busy, busy)
         if !busy { hudModel.update(\.switchIntent, nil) }
         hudModel.update(\.appVersion, displayVersion(currentVersion))
@@ -508,7 +509,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             hudModel.update(\.testEnabled, !cancellingTest)
         } else {
-            hudModel.update(\.testTitle, hudModel.testRows.isEmpty ? "Проверка способов" : "Повторить тест")
+            hudModel.update(\.testTitle, hudModel.testRows.isEmpty ? "Проверка способов" : "Проверить снова")
             hudModel.update(\.testEnabled, !busy)
         }
         if window.isVisible && (hudModel.page == .logs || hudModel.page == .diagnostics) {
@@ -1040,7 +1041,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 cancellingTest = true
                 refreshHUD()
             } catch {
-                showError(error.localizedDescription)
+                showNotice("Не удалось сохранить список", error: true)
             }
             return
         }
@@ -1203,16 +1204,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         loadDiagnostics(limit: 18)
     }
 
-    private func showNotice(_ message: String, error: Bool = false, diagnostics: Bool = false, methods: Bool = false) {
+    private func showNotice(_ message: String, error: Bool = false, diagnostics: Bool = false, methods: Bool = false, actionTitle: String = "", action: (() -> Void)? = nil) {
         hudModel.notice = message
         hudModel.noticeError = error
         hudModel.noticeDiagnostics = diagnostics
         hudModel.noticeCopy = diagnostics
         hudModel.noticeMethods = methods
+        hudModel.noticeActionTitle = actionTitle
+        hudModel.noticeAction = action
         noticeTimer?.invalidate()
         if !error {
-            noticeTimer = Timer.scheduledTimer(withTimeInterval: methods ? 8 : 3.2, repeats: false) { [weak self] _ in
+            let duration: TimeInterval = (methods || !actionTitle.isEmpty) ? 8 : 3.2
+            noticeTimer = Timer.scheduledTimer(withTimeInterval: duration, repeats: false) { [weak self] _ in
                 self?.hudModel.notice = ""
+                self?.hudModel.noticeActionTitle = ""
+                self?.hudModel.noticeAction = nil
                 if self?.hud.isVisible == true {
                     self?.hud.relayout()
                 }
@@ -1226,6 +1232,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func dismissNotice() {
         noticeTimer?.invalidate()
         hudModel.notice = ""
+        hudModel.noticeActionTitle = ""
+        hudModel.noticeAction = nil
         if hud.isVisible {
             hud.relayout()
         }
@@ -1245,7 +1253,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             detail = last
         }
         let engine = message.contains("utunws2") || message.contains("desync") || message.contains("LUA")
-        return engine ? "Движок не запустился\n\(detail)" : detail
+        return engine ? "Обход не запустился\n\(detail)" : detail
     }
 
     private func showError(_ message: String) {
@@ -1598,7 +1606,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let outcome = ListImport.merge(text, exclude: exclude, read: readUserList)
             if try writeImported(outcome) { applyIfRunning() }
         } catch {
-            showError(error.localizedDescription)
+            showNotice("Не удалось импортировать список", error: true)
         }
     }
 
@@ -1614,7 +1622,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let merged = outcome.files[name] { hudModel.editorText = merged }
             if try writeImported(outcome, keep: name) { applyIfRunning() }
         } catch {
-            showError(error.localizedDescription)
+            showNotice("Не удалось импортировать список", error: true)
         }
     }
 
@@ -1645,7 +1653,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hudModel.userEntries = loadUserEntries()
             applyIfRunning()
         } catch {
-            showError(error.localizedDescription)
+            showNotice("Не удалось сохранить список", error: true)
         }
     }
 
@@ -1656,8 +1664,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try UserListIO.remove(current, entry: entry.value).write(to: url, atomically: true, encoding: .utf8)
             hudModel.userEntries = loadUserEntries()
             applyIfRunning()
+            showNotice("Удалено: \(entry.value)", actionTitle: "Вернуть") { [weak self] in
+                self?.restoreListEntry(entry)
+            }
         } catch {
-            showError(error.localizedDescription)
+            showNotice("Не удалось сохранить список", error: true)
+        }
+    }
+
+    private func restoreListEntry(_ entry: UserEntry) {
+        let url = dataRoot.appendingPathComponent("lists", isDirectory: true).appendingPathComponent(entry.file)
+        do {
+            let current = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+            try UserListIO.add(current, entry: entry.value).write(to: url, atomically: true, encoding: .utf8)
+            hudModel.userEntries = loadUserEntries()
+            applyIfRunning()
+            showNotice("Возвращено: \(entry.value)")
+        } catch {
+            showNotice("Не удалось сохранить список", error: true)
         }
     }
 
@@ -1689,6 +1713,7 @@ extension AppDelegate {
     private func dataFile(_ name: String) -> URL { dataRoot.appendingPathComponent(name) }
 
     fileprivate func startExtras() {
+        restoreInterruptedStrategyTestIfNeeded()
         // whatever an earlier session left in dns-want must not be applied before our resolver is up
         writeDnsWant("off")
         loadTelegram()
@@ -1708,6 +1733,28 @@ extension AppDelegate {
                 try? Data().write(to: self.dataFile("update-ok"))
             }
         }
+    }
+
+    /// Restores selected-strategy and ipset-mode if an earlier strategy test was interrupted before cleanup.
+    private func restoreInterruptedStrategyTestIfNeeded() {
+        let marker = dataFile("strategy-test-restore")
+        guard fileManager.fileExists(atPath: marker.path), !isStrategyTestRunning() else { return }
+        if let content = try? String(contentsOf: marker, encoding: .utf8) {
+            var savedStrategy: String?
+            var savedIpset: String?
+            for line in content.split(whereSeparator: \.isNewline) {
+                if line.hasPrefix("strategy=") { savedStrategy = String(line.dropFirst("strategy=".count)).trimmingCharacters(in: .whitespacesAndNewlines) }
+                if line.hasPrefix("ipset=") { savedIpset = String(line.dropFirst("ipset=".count)).trimmingCharacters(in: .whitespacesAndNewlines) }
+            }
+            if let s = savedStrategy, !s.isEmpty { try? writeState(s, to: dataFile("selected-strategy")) }
+            if let m = savedIpset, !m.isEmpty { try? writeState(m, to: dataFile("ipset-mode")) }
+        }
+        try? fileManager.removeItem(at: marker)
+    }
+
+    private func isStrategyTestRunning() -> Bool {
+        let out = Self.output("/usr/bin/pgrep", ["-f", "test-strategies.sh"])
+        return !out.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     fileprivate func stopExtras() {
@@ -1992,6 +2039,7 @@ extension AppDelegate {
 
     /// Ours while on, awake and without a VPN; the original otherwise.
     fileprivate func followDns(interface: String, networkChanged: Bool) {
+        if networkChanged { dnsResolver.resetYoutubeCache() }
         let step = EncryptedDNS.plan(
             enabled: hudModel.encryptedDnsOn && dnsGuardStarted && !asleep, vpnActive: vpnActive,
             resolverRunning: dnsResolver.running, applied: dnsApplied, networkChanged: networkChanged)
@@ -2041,6 +2089,7 @@ extension AppDelegate {
 
     private func systemDidWake() {
         asleep = false
+        dnsResolver.resetYoutubeCache()
         // the network comes back a moment later; the next VPN check picks the interface up
         lastVpnProbe = .distantPast
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
@@ -2086,7 +2135,7 @@ extension AppDelegate {
             let current = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
             try UserListIO.add(current, entry: host).write(to: url, atomically: true, encoding: .utf8)
         } catch {
-            showError(error.localizedDescription)
+            showNotice("Не удалось сохранить список", error: true)
             return
         }
         hudModel.siteCanAdd = false

@@ -16,6 +16,8 @@ internal partial class PopoverWindow : Window
     private const double ShadowMargin = 18, EdgeGap = 12;
     private readonly HudModel model;
     private DateTime hiddenAt = DateTime.MinValue;
+    private bool hiding;
+    private ScreenEdge lastEdge = ScreenEdge.Bottom;
 
     public PopoverWindow(HudModel model)
     {
@@ -33,9 +35,12 @@ internal partial class PopoverWindow : Window
     private void UpdateHero()
     {
         var problem = model.IsProblem;
-        // a fault offers both, on their own row under the status word
+        var picking = model.Testing && model.TestIsSmart;
+        // a fault offers both on their own row; while auto-picking, show «Стоп» right next to the status word
         HeroActions.Visibility = problem ? Visibility.Collapsed : Visibility.Visible;
         FaultActions.Visibility = problem ? Visibility.Visible : Visibility.Collapsed;
+        HeroToggle.Visibility = picking ? Visibility.Collapsed : Visibility.Visible;
+        HeroPick.Visibility = picking ? Visibility.Visible : Visibility.Collapsed;
         var len = model.StatusWord.Length;
         var wordSize = len >= 9 ? 19.0 : len >= 7 ? 22.0 : 26.0;
         System.Windows.Documents.TextElement.SetFontSize(HeroWord, wordSize);
@@ -47,25 +52,61 @@ internal partial class PopoverWindow : Window
 
     public void ShowPopover()
     {
-        if (!IsVisible)
+        hiding = false;
+        Root.BeginAnimation(OpacityProperty, null);
+        BeginAnimation(OpacityProperty, null);
+        Opacity = 1;
+        var wasVisible = IsVisible;
+        if (!wasVisible)
         {
-            Opacity = 0;
+            Root.Opacity = 0;
             Show();
         }
         UpdateLayout();
         Reposition();
         Activate();
         model.Tick();
-        if (Motion.Reduce) Opacity = 1;
-        else BeginAnimation(OpacityProperty, Motion.To(1, SpringKind.Snappy));
+        if (Motion.Reduce)
+        {
+            Root.RenderTransform = Transform.Identity;
+            Root.BeginAnimation(OpacityProperty, Motion.Fade(Root.Opacity, 1, 130));
+        }
+        else
+        {
+            var dy = lastEdge == ScreenEdge.Top ? -6.0 : 6.0;
+            Root.RenderTransformOrigin = new Point(0.5, lastEdge == ScreenEdge.Top ? 0 : 1);
+            Motion.BlurShiftIn(Root, 0, dy, 0, SpringKind.Snappy, 0, 0.96);
+        }
     }
 
     public void HidePopover()
     {
-        if (!IsVisible) return;
+        if (!IsVisible || hiding) return;
+        hiding = true;
         hiddenAt = DateTime.UtcNow;
-        BeginAnimation(OpacityProperty, null);
-        Hide();
+        var fade = Motion.Fade(Root.Opacity, 0, Motion.Reduce ? 130 : 150);
+        fade.Completed += (_, _) =>
+        {
+            if (!hiding) return;
+            hiding = false;
+            Hide();
+            Root.BeginAnimation(OpacityProperty, null);
+            Root.Opacity = 1;
+            Root.RenderTransform = Transform.Identity;
+        };
+        if (!Motion.Reduce)
+        {
+            Root.RenderTransformOrigin = new Point(0.5, lastEdge == ScreenEdge.Top ? 0 : 1);
+            var scale = new ScaleTransform(1, 1);
+            Root.RenderTransform = scale;
+            var shrink = new System.Windows.Media.Animation.DoubleAnimation(1, 0.98, TimeSpan.FromMilliseconds(150))
+            {
+                EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut },
+            };
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, shrink);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, shrink);
+        }
+        Root.BeginAnimation(OpacityProperty, fade);
     }
 
     public void RefreshThemeBrushes() => InvalidateVisual();
@@ -87,6 +128,7 @@ internal partial class PopoverWindow : Window
         var inset = EdgeGap - ShadowMargin;
         var left = work.Right / sx - width - inset;
         var top = work.Bottom / sy - height - inset;
+        lastEdge = edge;
         if (edge == ScreenEdge.Top) top = work.Top / sy + inset;
         if (edge == ScreenEdge.Left) left = work.Left / sx + inset;
         Left = Math.Max(work.Left / sx - ShadowMargin, left);
@@ -98,6 +140,7 @@ internal partial class PopoverWindow : Window
     private void Telegram_Click(object sender, RoutedEventArgs e) => model.ToggleTelegram();
     private void NoticeMethods_Click(object sender, RoutedEventArgs e) { model.DismissNotice(); model.OpenMethods(); }
     private void NoticeDiagnostics_Click(object sender, RoutedEventArgs e) { model.DismissNotice(); model.OpenWindow(HudPage.Diagnostics); }
+    private void NoticeAction_Click(object sender, RoutedEventArgs e) { var action = model.NoticeAction; model.DismissNotice(); action?.Invoke(); }
     private void DismissNotice_Click(object sender, RoutedEventArgs e) => model.DismissNotice();
     private void Open_Click(object sender, RoutedEventArgs e) => model.OpenWindow(HudPage.Main);
     private void Settings_Click(object sender, RoutedEventArgs e) => model.OpenWindow(HudPage.Settings);
