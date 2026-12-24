@@ -209,5 +209,18 @@ do {
     check(TelegramProxy.buildCiphers(clientPrekeyAndIV: Array(h[8..<56]), secret: nil, relayInit: TelegramProxy.relayInit(proto: 0xEEEE_EEEE, dcIndex: 2)) != nil, "plain ciphers")
 }
 
+// TCP DNS framing (RFC 1035 §4.2.2)
+do {
+    let msg: [UInt8] = [0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0, 3, 119, 119, 119, 0, 0, 1, 0, 1]
+    let framed = EncryptedDNS.frameTcp(msg)
+    eq(framed.count, msg.count + 2, "tcp frame length")
+    eq(framed[0], 0, "tcp len hi")
+    eq(framed[1], UInt8(msg.count), "tcp len lo")
+    let unframed = EncryptedDNS.unframeTcp(framed + [0xAA])
+    eq(unframed?.message, msg, "tcp unframe payload")
+    eq(unframed?.consumed, framed.count, "tcp unframe consumed")
+    check(EncryptedDNS.unframeTcp(Array(framed.prefix(5))) == nil, "tcp unframe truncated")
+}
+
 print("core: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

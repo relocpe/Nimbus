@@ -300,4 +300,19 @@ public class ReviewFixLogicTests
         Assert.Null(b.Next(t.AddSeconds(400)));
         Assert.Equal(TimeSpan.Zero, b.Next(t.AddMinutes(30)));
     }
+
+    [Fact]
+    public void TcpDnsFramingRoundTrips()
+    {
+        var msg = new byte[] { 0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0, 3, 119, 119, 119, 0, 0, 1, 0, 1 };
+        var framed = EncryptedDns.FrameTcp(msg);
+        Assert.Equal(msg.Length + 2, framed.Length);
+        Assert.Equal(0, framed[0]);
+        Assert.Equal(msg.Length, framed[1]);
+        var withTrail = framed.Concat(new byte[] { 0xAA }).ToArray();
+        Assert.True(EncryptedDns.TryUnframeTcp(withTrail, out var decoded, out var consumed));
+        Assert.Equal(msg, decoded);
+        Assert.Equal(framed.Length, consumed);
+        Assert.False(EncryptedDns.TryUnframeTcp(framed.AsSpan(0, 5), out _, out _));
+    }
 }

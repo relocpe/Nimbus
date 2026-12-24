@@ -33,6 +33,8 @@ final class Fake: @unchecked Sendable {
     var probes: [String] = []
     var lookups = 0
     var now = Date(timeIntervalSince1970: 1_000_000)
+    var engineActive = true
+    var failFirst: Set<String> = []
 
     func router() -> YoutubeDNSRouter {
         YoutubeDNSRouter(
@@ -43,10 +45,13 @@ final class Fake: @unchecked Sendable {
             },
             probe: { ip, sni in
                 self.lock.lock(); defer { self.lock.unlock() }
-                self.probes.append("\(sni)@\(ip)")
+                let key = "\(sni)@\(ip)"
+                self.probes.append(key)
+                if self.failFirst.remove(key) != nil { return false }
                 return self.live[sni]?.contains(ip) ?? false
             },
-            clock: { self.lock.lock(); defer { self.lock.unlock() }; return self.now })
+            clock: { self.lock.lock(); defer { self.lock.unlock() }; return self.now },
+            isEngineActive: { self.lock.lock(); defer { self.lock.unlock() }; return self.engineActive })
     }
 
     func advance(_ seconds: TimeInterval) { lock.lock(); now.addTimeInterval(seconds); lock.unlock() }
@@ -146,7 +151,8 @@ Task {
             let r = f.router()
             let dead = "rr1---sn-dead.googlevideo.com"
             let qd = DNSWire.buildQuery(dead, type: 1)
-            f.live = [dead: [], "rr2---sn-live.googlevideo.com": ["203.0.113.30"]]
+            f.records["www.gstatic.com"] = ["203.0.113.99"]
+            f.live = [dead: [], "rr2---sn-live.googlevideo.com": ["203.0.113.30"], "www.gstatic.com": ["203.0.113.99"]]
             let d = await r.decide(name: dead, type: 1, upstream: answer(qd, ["203.0.113.40"]))
             check(d.action == .nxdomain, "dead node NXDOMAIN: \(d)")
             let out = YoutubeDNSRouter.apply(d, query: qd, upstream: answer(qd, ["203.0.113.40"]))
@@ -176,6 +182,8 @@ Task {
         // safety valve: more than 8 dead nodes in a row pauses suppression; a live node resets it
         do {
             let f = Fake()
+            f.records["www.gstatic.com"] = ["203.0.113.99"]
+            f.live["www.gstatic.com"] = ["203.0.113.99"]
             let r = f.router()
             var actions: [YoutubeDNSAction] = []
             for i in 1...10 {
@@ -192,6 +200,43 @@ Task {
             let h = "rr1---sn-bad1.googlevideo.com"
             let after = await r.decide(name: h, type: 1, upstream: answer(DNSWire.buildQuery(h, type: 1), ["203.0.113.51"]))
             check(after.action == .nxdomain, "suppression resumes after the pause: \(after)")
+        }
+
+        // false-dead protection: engine off, control host unreachable, single retry, and resetCache
+        do {
+            let f = Fake()
+            f.records["www.gstatic.com"] = ["203.0.113.99"]
+            f.live["www.gstatic.com"] = ["203.0.113.99"]
+            f.engineActive = false
+            let r = f.router()
+            let host = "rr5---sn-off.googlevideo.com"
+            let qh = DNSWire.buildQuery(host, type: 1)
+            let dOff = await r.decide(name: host, type: 1, upstream: answer(qh, ["203.0.113.70"]))
+            check(dOff.action == .pass && f.probeCount() == 0, "engine off skips GGC suppression")
+
+            // network blip: control host unreachable does not suppress or poison cache
+            f.engineActive = true
+            f.live["www.gstatic.com"] = []
+            let dBlip = await r.decide(name: host, type: 1, upstream: answer(qh, ["203.0.113.70"]))
+            check(dBlip.action == .pass, "control host unreachable passes through")
+            // now control host recovers: node was not cached, so it is probed and suppressed
+            f.live["www.gstatic.com"] = ["203.0.113.99"]
+            let dDead = await r.decide(name: host, type: 1, upstream: answer(qh, ["203.0.113.70"]))
+            check(dDead.action == .nxdomain, "node suppressed once control host is up")
+
+            // resetCache clears cached dead verdict immediately
+            f.live[host] = ["203.0.113.70"]
+            r.resetCache()
+            let dReset = await r.decide(name: host, type: 1, upstream: answer(qh, ["203.0.113.70"]))
+            check(dReset.action == .pass, "resetCache re-probes immediately")
+
+            // single retry saves a transiently failing node
+            let flaky = "rr6---sn-flaky.googlevideo.com"
+            let qf = DNSWire.buildQuery(flaky, type: 1)
+            f.live[flaky] = ["203.0.113.71"]
+            f.failFirst.insert("\(flaky)@203.0.113.71")
+            let dRetry = await r.decide(name: flaky, type: 1, upstream: answer(qf, ["203.0.113.71"]))
+            check(dRetry.action == .pass, "single retry saves transiently failing node")
         }
 
         print("youtube dns: \(passed) passed, \(failures) failed")

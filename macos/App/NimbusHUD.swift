@@ -200,6 +200,8 @@ final class HUDModel: ObservableObject {
     @Published var noticeDiagnostics = false
     @Published var noticeCopy = false
     @Published var noticeMethods = false
+    @Published var noticeActionTitle = ""
+    var noticeAction: (() -> Void)? = nil
     var openMethods: () -> Void = {}
     var copyReport: () -> Void = {}
     var showTestError: (TestRow) -> Void = { _ in }
@@ -265,9 +267,9 @@ final class HUDModel: ObservableObject {
     var testFraction: Double { StrategyOrdering.progressFraction(testProgress) }
     var findTitle: String {
         if testing && testIsSmart {
-            return cancellingTest ? "Остановка…" : "Остановить подбор"
+            return cancellingTest ? "Остановка…" : "Стоп"
         }
-        return "Найти и применить"
+        return "Подобрать"
     }
     var findEnabled: Bool {
         if testing && testIsSmart { return !cancellingTest }
@@ -494,6 +496,7 @@ final class HUDController {
     private var menuObservers: [NSObjectProtocol] = []
     private var menuTracking = false
     private var closing = false
+    private var closeWork: DispatchWorkItem?
     private var subscriptions = Set<AnyCancellable>()
     private weak var statusButton: NSStatusBarButton?
     /// Screen rect of the status item; set by show(relativeTo:) or show(below:) for the screenshot renderer.
@@ -568,6 +571,8 @@ final class HUDController {
     }
 
     private func present() {
+        closeWork?.cancel()
+        closeWork = nil
         let wasVisible = panel.isVisible && !closing
         closing = false
         model.panelActive = true
@@ -660,11 +665,15 @@ final class HUDController {
         withAnimation(Motion.snappy) {
             model.presented = false
             }
-        DispatchQueue.main.asyncAfter(deadline: .now() + (Motion.reduce ? 0.12 : 0.2)) { [weak self] in
+        closeWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
             guard let self, self.closing else { return }
+            self.closeWork = nil
             self.closing = false
             self.panel.orderOut(nil)
         }
+        closeWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + (Motion.reduce ? 0.12 : 0.2), execute: work)
     }
 
     private func startMonitors() {
@@ -1055,6 +1064,9 @@ extension NoticeBanner {
         if model.noticeMethods {
             PillButton(title: "Открыть Способы", height: 26) { model.dismissNotice(); model.openMethods() }
         }
+        if !model.noticeActionTitle.isEmpty, let action = model.noticeAction {
+            PillButton(title: model.noticeActionTitle, height: 26) { model.dismissNotice(); action() }
+        }
     }
 }
 
@@ -1064,7 +1076,7 @@ struct TelegramRow: View {
 
     var body: some View {
         InkRow(symbol: "paperplane", title: "Telegram") {
-            NimbusSwitch(isOn: model.telegramOn) { model.toggleTelegram() }
+            NimbusSwitch(isOn: model.telegramOn, label: "Telegram") { model.toggleTelegram() }
         }
     }
 }
@@ -1100,7 +1112,7 @@ struct NoticeBanner: View {
                     .font(NB.body)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
-                if model.noticeDiagnostics || model.noticeMethods {
+                if model.noticeDiagnostics || model.noticeMethods || !model.noticeActionTitle.isEmpty {
                     // one row when it fits, a column in the narrow popover
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 6) { noticeActions }

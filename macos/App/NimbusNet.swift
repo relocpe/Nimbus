@@ -383,20 +383,40 @@ final class TelegramService: @unchecked Sendable {
 // MARK: - Encrypted DNS resolver
 
 /// Answers on 127.0.0.1:53 and sends every query over DoH to Cloudflare, Google or Quad9 by their own addresses.
+private final class EngineFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var active: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return value }
+        set { lock.lock(); value = newValue; lock.unlock() }
+    }
+}
+
 final class DnsResolver: @unchecked Sendable {
-    private var listener: NWListener?
+    private var udp4: NWListener?
+    private var udp6: NWListener?
+    private var tcp4: NWListener?
+    private var tcp6: NWListener?
     private let queue = DispatchQueue(label: "nimbus.dns")
     private let rotation = DohRotation(count: EncryptedDNS.servers.count)
     private var cache: [[UInt8]: (answer: [UInt8], until: Date)] = [:]
     private let cacheLock = NSLock()
-    private let youtube = YoutubeDNSRouter(
+    private let engineFlag = EngineFlag()
+    private lazy var youtube = YoutubeDNSRouter(
         lookupA: { await DnsResolver.jsonAnswers(host: $0) },
-        probe: { ip, sni in await DnsResolver.tlsHandshake(ip: ip, sni: sni, timeout: sni == "www.youtube.com" ? 2 : 1.5) })
-    var running: Bool { listener != nil }
+        probe: { ip, sni in await DnsResolver.tlsHandshake(ip: ip, sni: sni, timeout: sni == "www.youtube.com" ? 2 : 1.5) },
+        isEngineActive: { [engineFlag] in engineFlag.active })
+    var running: Bool { udp4 != nil }
     var youtubeDnsPicked: Bool { youtube.frontendOverrideActive }
+    var engineActive: Bool {
+        get { engineFlag.active }
+        set { engineFlag.active = newValue }
+    }
+
+    func resetYoutubeCache() { youtube.resetCache() }
 
     func start(completion: @escaping (Error?) -> Void) {
-        if listener != nil { completion(nil); return }
+        if udp4 != nil { completion(nil); return }
         let params = NWParameters.udp
         params.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: 53)
         params.allowLocalEndpointReuse = true
@@ -406,10 +426,13 @@ final class DnsResolver: @unchecked Sendable {
         listener.stateUpdateHandler = { [weak self] state in
             switch state {
             case .ready:
-                if once.fire() { DispatchQueue.main.async { completion(nil) } }
+                if once.fire() {
+                    self?.startAuxListeners()
+                    DispatchQueue.main.async { completion(nil) }
+                }
             case .failed(let error):
                 listener.cancel()
-                if once.fire() { DispatchQueue.main.async { self?.listener = nil; completion(error) } }
+                if once.fire() { DispatchQueue.main.async { self?.udp4 = nil; completion(error) } }
             default:
                 break
             }
@@ -419,13 +442,60 @@ final class DnsResolver: @unchecked Sendable {
             connection.start(queue: self.queue)
             self.serve(connection)
         }
-        self.listener = listener
+        self.udp4 = listener
         listener.start(queue: queue)
     }
 
+    /// Best-effort ::1 UDP and 127.0.0.1 / ::1 TCP port 53 listeners alongside required 127.0.0.1 UDP.
+    private func startAuxListeners() {
+        udp6 = startAux(params: .udp, host: .ipv6(.loopback), tcp: false)
+        tcp4 = startAux(params: .tcp, host: .ipv4(.loopback), tcp: true)
+        tcp6 = startAux(params: .tcp, host: .ipv6(.loopback), tcp: true)
+    }
+
+    private func startAux(params base: NWParameters, host: NWEndpoint.Host, tcp: Bool) -> NWListener? {
+        let params = base.copy()
+        params.requiredLocalEndpoint = .hostPort(host: host, port: 53)
+        params.allowLocalEndpointReuse = true
+        if tcp, let tcpOpts = params.defaultProtocolStack.transportProtocol as? NWProtocolTCP.Options { tcpOpts.noDelay = true }
+        guard let l = try? NWListener(using: params) else { return nil }
+        l.stateUpdateHandler = { state in
+            if case .failed = state { l.cancel() }
+        }
+        l.newConnectionHandler = { [weak self] connection in
+            guard let self else { connection.cancel(); return }
+            connection.start(queue: self.queue)
+            if tcp { self.serveTcp(connection) } else { self.serve(connection) }
+        }
+        l.start(queue: queue)
+        return l
+    }
+
+    private func serveTcp(_ connection: NWConnection) {
+        let conn = Conn(connection)
+        Task.detached {
+            defer { conn.cancel() }
+            while true {
+                do {
+                    let header = try await withTimeout(10) { try await conn.readExactly(2) }
+                    let len = Int(header[0]) << 8 | Int(header[1])
+                    guard len >= 12, len <= 65535 else { break }
+                    let query = try await withTimeout(10) { try await conn.readExactly(len) }
+                    if let answer = await self.resolve(query), answer.count <= 65535 {
+                        try await conn.send(EncryptedDNS.frameTcp(answer))
+                    }
+                } catch {
+                    break
+                }
+            }
+        }
+    }
+
     func stop() {
-        listener?.cancel()
-        listener = nil
+        udp4?.cancel(); udp4 = nil
+        udp6?.cancel(); udp6 = nil
+        tcp4?.cancel(); tcp4 = nil
+        tcp6?.cancel(); tcp6 = nil
     }
 
     private func serve(_ connection: NWConnection) {

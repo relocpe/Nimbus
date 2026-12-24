@@ -76,7 +76,7 @@ internal sealed class AppController
         refreshTimer.Start();
         updateTimer.Tick += (_, _) => CheckForUpdate();
         updateTimer.Start();
-        noticeTimer.Tick += (_, _) => { noticeTimer.Stop(); model.Notice = ""; };
+        noticeTimer.Tick += (_, _) => { noticeTimer.Stop(); model.Notice = ""; model.NoticeActionTitle = ""; model.NoticeAction = null; };
         CheckForUpdate();
         ShowPendingUpdateError();
 
@@ -96,7 +96,7 @@ internal sealed class AppController
         model.EncryptedDnsOn = State.Read(Paths.EncryptedDnsEnabled) == "1";
         if (State.Read(Paths.LanProxyEnabled) == "1") StartLanProxy();
         Microsoft.Win32.SystemEvents.PowerModeChanged += (_, e) => Application.Current.Dispatcher.BeginInvoke(() => OnPower(e.Mode));
-        System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += (_, _) => Application.Current.Dispatcher.BeginInvoke(() => { networkChanged = true; lastVpnProbe = DateTime.MinValue; });
+        System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += (_, _) => Application.Current.Dispatcher.BeginInvoke(() => { networkChanged = true; lastVpnProbe = DateTime.MinValue; dns.ResetYoutubeCache(); });
         if (showOnLaunch) hud.ShowHud();
         ShowWizardIfFirstRun();
     }
@@ -136,8 +136,8 @@ internal sealed class AppController
         model.RestartService = () => { if (Engine.IsRunning) { RunEngineOperation(() => Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter, youtubeWsMode: SelectedYoutubeWs)); } };
         model.OpenGitHub = () => OpenShell(Updater.RepoUrl);
         model.InstallUpdate = InstallUpdate;
-        model.Quit = () => Application.Current.Shutdown();
-        model.DismissNotice = () => { noticeTimer.Stop(); model.Notice = ""; };
+        model.Quit = () => { if (!hud.ConfirmLeaveEditor()) return; Application.Current.Shutdown(); };
+        model.DismissNotice = () => { noticeTimer.Stop(); model.Notice = ""; model.NoticeActionTitle = ""; model.NoticeAction = null; };
         model.FindAndApply = FindAndApply;
         model.UpdateLists = UpdateLists;
         model.OpenDiagnostics = OpenDiagnostics;
@@ -221,6 +221,7 @@ internal sealed class AppController
         var running = Engine.IsRunning;
         var selected = State.Read(Paths.SelectedStrategy);
         model.Running = running;
+        dns.EngineActive = running;
         model.Busy = busy || testing; // the Mac app holds its privileged "busy" lock for the whole test
         if (!model.Busy) model.SwitchIntent = null;
         model.AppVersion = Updater.CurrentVersion;
@@ -253,7 +254,7 @@ internal sealed class AppController
         }
         else
         {
-            model.TestTitle = model.TestRows.Count == 0 ? "Проверка способов" : "Повторить тест";
+            model.TestTitle = model.TestRows.Count == 0 ? "Проверка способов" : "Проверить снова";
             model.TestEnabled = !busy;
         }
         if (model.Page == HudPage.Logs) LoadLogs();
@@ -898,14 +899,17 @@ internal sealed class AppController
         ShowError(message);
     }
 
-    private void ShowNotice(string message, bool error = false, bool methods = false, bool diagnostics = false)
+    private void ShowNotice(string message, bool error = false, bool methods = false, bool diagnostics = false, string actionTitle = "", Action? action = null)
     {
         model.Notice = message;
         model.NoticeError = error;
         model.NoticeMethods = methods;
         model.NoticeDiagnostics = diagnostics;
         model.NoticeCopy = diagnostics;
+        model.NoticeActionTitle = actionTitle;
+        model.NoticeAction = action;
         noticeTimer.Stop();
+        noticeTimer.Interval = TimeSpan.FromSeconds(string.IsNullOrEmpty(actionTitle) ? 3.2 : 8.0);
         if (!error && !methods) noticeTimer.Start();
     }
 
@@ -1149,7 +1153,7 @@ internal sealed class AppController
             {
                 case EncryptedDns.Step.Apply: dns.Apply(nic); break;
                 case EncryptedDns.Step.Reapply: DnsService.Restore(); dns.Apply(nic); break;
-                case EncryptedDns.Step.Restore: DnsService.Restore(); break;
+                case EncryptedDns.Step.Restore: DnsService.Restore(); dns.StopWatchdog(); break;
             }
         }
         catch (Exception ex)
@@ -1169,6 +1173,7 @@ internal sealed class AppController
         }
         else if (mode == Microsoft.Win32.PowerModes.Resume)
         {
+            dns.ResetYoutubeCache();
             networkChanged = true;
             lastVpnProbe = DateTime.MinValue;
             lastProbe = DateTime.MinValue;
@@ -1590,6 +1595,25 @@ internal sealed class AppController
             model.UserEntries = LoadUserEntries();
             model.Lists = ListRows();
             ApplyIfRunning();
+            ShowNotice("Удалено: " + entry.Value, actionTitle: "Вернуть", action: () => RestoreListEntry(entry));
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex.Message);
+        }
+    }
+
+    private void RestoreListEntry(UserEntryRow entry)
+    {
+        try
+        {
+            var path = Path.Combine(Paths.UserLists, entry.File);
+            var current = File.Exists(path) ? File.ReadAllText(path) : "";
+            File.WriteAllText(path, UserLists.Add(current, entry.Value));
+            model.UserEntries = LoadUserEntries();
+            model.Lists = ListRows();
+            ApplyIfRunning();
+            ShowNotice("Возвращено: " + entry.Value);
         }
         catch (Exception ex)
         {

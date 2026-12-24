@@ -53,6 +53,7 @@ internal partial class WizardWindow : Window
         PickStep.Visibility = n == 3 ? Visibility.Visible : Visibility.Collapsed;
         BackButton.Visibility = n == 1 ? Visibility.Hidden : Visibility.Visible;
         NextButton.Content = n == 1 ? "Начать" : n == 2 ? "Продолжить" : "Готово";
+        NextButton.Style = (Style)FindResource("BtnPri");
         var dots = new[] { Dot1, Dot2, Dot3 };
         for (var i = 0; i < dots.Length; i++)
         {
@@ -82,7 +83,8 @@ internal partial class WizardWindow : Window
         try { dns = await DnsProbe.RunAsync(); } catch { dns = DnsVerdict.Unknown; }
         model.Dns = dns;
         DnsValue.Text = DnsSubstitution.Text(dns);
-        DnsNote.Text = dns == DnsVerdict.Substituted ? "Провайдер подменяет адреса" : "DNS";
+        DnsNote.Text = dns == DnsVerdict.Substituted ? "Провайдер подменяет адреса" : "";
+        DnsNote.Visibility = dns == DnsVerdict.Substituted ? Visibility.Visible : Visibility.Collapsed;
         DnsFix.Visibility = dns == DnsVerdict.Substituted ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -132,12 +134,13 @@ internal partial class WizardWindow : Window
         {
             StartPick.Visibility = Visibility.Visible;
             StartPick.IsEnabled = true;
-            StartPick.Content = "Подобрать сейчас";
+            StartPick.Content = "Подобрать";
             SetPickBar(0);
         }
         DiscordValue.Text = model.DiscordText;
         YouTubeValue.Text = model.YouTubeText;
         NextButton.IsEnabled = !model.Testing;
+        NextButton.Style = (Style)FindResource(StartPick.Visibility == Visibility.Visible ? "Btn" : "BtnPri");
     }
 
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)

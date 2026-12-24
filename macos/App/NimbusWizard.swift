@@ -118,17 +118,24 @@ struct WizardView: View {
                         PillButton(title: "Назад") { wizard.step -= 1 }
                     }
                     Spacer()
-                    InkButton(title: wizard.step == 1 ? "Начать" : wizard.step == 2 ? "Продолжить" : "Готово",
-                              enabled: !(wizard.step == 3 && hud.testing)) {
-                        if wizard.step < 3 {
-                            wizard.step += 1
-                            if wizard.step == 2 { wizard.check() }
-                        } else {
+                    if wizard.step == 3 && !hud.testing && hud.testBest.isEmpty {
+                        PillButton(title: "Готово") {
                             wizard.finished = true
                             wizard.close()
                         }
+                    } else {
+                        InkButton(title: wizard.step == 1 ? "Начать" : wizard.step == 2 ? "Продолжить" : "Готово",
+                                  enabled: !(wizard.step == 3 && hud.testing)) {
+                            if wizard.step < 3 {
+                                wizard.step += 1
+                                if wizard.step == 2 { wizard.check() }
+                            } else {
+                                wizard.finished = true
+                                wizard.close()
+                            }
+                        }
+                        .keyboardShortcut(.defaultAction)
                     }
-                    .keyboardShortcut(.defaultAction)
                 }
             }
         }
@@ -151,6 +158,7 @@ struct WizardView: View {
             .padding(.horizontal, 16).padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous).fill(NB.card))
+            .overlay(RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous).strokeBorder(NB.cardStroke, lineWidth: 1))
     }
 
     private var check: some View {
@@ -163,12 +171,14 @@ struct WizardView: View {
                 RowDivider(inset: 12)
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Адреса сайтов").font(NB.rowTitle)
-                        Text(wizard.dns == .substituted ? "Провайдер подменяет адреса" : "DNS").font(NB.body).foregroundStyle(NB.t2)
+                        Text("DNS").font(NB.rowTitle)
+                        if wizard.dns == .substituted {
+                            Text("Провайдер подменяет адреса").font(NB.body).foregroundStyle(NB.t2)
+                        }
                     }
                     Spacer()
                     if wizard.dns == .substituted {
-                        PillButton(title: "Как сменить DNS", height: 28) { wizard.openDnsSettings() }
+                        PillButton(title: "Как сменить", height: 28) { wizard.openDnsSettings() }
                     }
                     Text(wizard.dns.text).font(NB.body).foregroundStyle(NB.t2)
                 }
@@ -190,7 +200,7 @@ struct WizardView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Подбираем способ").font(.system(size: 40, weight: .bold, design: .rounded)).padding(.bottom, 14)
             if !hud.testing && hud.testBest.isEmpty {
-                InkButton(title: "Подобрать сейчас") { wizard.startPick() }
+                InkButton(title: "Подобрать") { wizard.startPick() }
             }
             Card {
                 VStack(alignment: .leading, spacing: 10) {

@@ -607,15 +607,43 @@ struct OutlineButton: View {
     }
 }
 
-/// Switch v2: 44×20 track, 26×16 knob, spring 0.47/0.70, knob stretches to 40 while pressed.
+/// Switch v2: 44×20 track, 26×16 knob, spring 0.47/0.70, knob stretches while pressed; keyboard-focusable Button.
 struct NimbusSwitch: View {
     let isOn: Bool
     var enabled = true
+    var label: String = ""
     let action: () -> Void
-    @State private var pressed = false
+    @FocusState private var focused: Bool
+    @Environment(\.accessibilityReduceMotion) private var envReduceMotion
+
+    private var reduce: Bool { Motion.reduce || envReduceMotion }
 
     var body: some View {
-        let knobWidth: CGFloat = pressed && !Motion.reduce ? 30 : 26
+        Button { if enabled { action() } } label: {
+            SwitchTrack(isOn: isOn, reduce: reduce)
+        }
+        .buttonStyle(SwitchButtonStyle(isOn: isOn, reduce: reduce))
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.45)
+        .focused($focused)
+        .overlay(
+            Capsule()
+                .strokeBorder(NB.focusRing, lineWidth: 2)
+                .padding(-3)
+                .opacity(focused ? 1 : 0)
+        )
+        .accessibilityLabel(label.isEmpty ? "Переключатель" : label)
+        .accessibilityValue(isOn ? "Вкл" : "Выкл")
+    }
+}
+
+private struct SwitchTrack: View {
+    let isOn: Bool
+    let reduce: Bool
+    var pressed = false
+
+    var body: some View {
+        let knobWidth: CGFloat = pressed && !reduce ? 30 : 26
         ZStack(alignment: isOn ? .trailing : .leading) {
             Capsule()
                 .fill(isOn ? NB.toggleOnTrack : NB.toggleOffFill)
@@ -627,19 +655,17 @@ struct NimbusSwitch: View {
         }
         .frame(width: 44, height: 20)
         .contentShape(Capsule())
-        .animation(Motion.toggle, value: isOn)
-        .animation(Motion.press, value: pressed)
-        .opacity(enabled ? 1 : 0.45)
-        .onTapGesture { if enabled { action() } }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in if enabled && !pressed { pressed = true } }
-                .onEnded { _ in pressed = false }
-        )
-        .accessibilityElement()
-        .accessibilityAddTraits(.isButton)
-        .accessibilityValue(isOn ? "Вкл" : "Выкл")
-        .accessibilityAction { if enabled { action() } }
+        .animation(reduce ? Motion.reduced : Motion.toggle, value: isOn)
+        .animation(reduce ? Motion.reduced : Motion.press, value: pressed)
+    }
+}
+
+private struct SwitchButtonStyle: ButtonStyle {
+    let isOn: Bool
+    let reduce: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        SwitchTrack(isOn: isOn, reduce: reduce, pressed: configuration.isPressed)
     }
 }
 

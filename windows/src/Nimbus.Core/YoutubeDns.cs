@@ -46,9 +46,12 @@ public sealed class YoutubeDnsRouter
     public static readonly TimeSpan BypassFor = TimeSpan.FromMinutes(10);
     public const int BypassAfterFailures = 8;
 
+    public const string ControlHost = "www.gstatic.com";
+
     private readonly Func<string, Task<IReadOnlyList<IPAddress>>> lookupA;
     private readonly Func<IPAddress, string, Task<bool>> probe;
     private readonly Func<DateTime> clock;
+    private readonly Func<bool> isEngineActive;
 
     private readonly object gate = new();
     private Task<IPAddress?>? frontendRefresh;
@@ -61,11 +64,24 @@ public sealed class YoutubeDnsRouter
 
     /// <param name="lookupA">A records for a name over DoH.</param>
     /// <param name="probe">TLS handshake to the address with the given SNI succeeds.</param>
-    public YoutubeDnsRouter(Func<string, Task<IReadOnlyList<IPAddress>>> lookupA, Func<IPAddress, string, Task<bool>> probe, Func<DateTime>? clock = null)
+    public YoutubeDnsRouter(Func<string, Task<IReadOnlyList<IPAddress>>> lookupA, Func<IPAddress, string, Task<bool>> probe, Func<DateTime>? clock = null, Func<bool>? isEngineActive = null)
     {
         this.lookupA = lookupA;
         this.probe = probe;
         this.clock = clock ?? (() => DateTime.UtcNow);
+        this.isEngineActive = isEngineActive ?? (() => true);
+    }
+
+    /// <summary>Clears cached GGC dead-node and frontend verdicts (e.g. after wake or network change).</summary>
+    public void ResetCache()
+    {
+        lock (gate)
+        {
+            ggc.Clear();
+            failedRun.Clear();
+            bypassUntil = DateTime.MinValue;
+            frontendUntil = DateTime.MinValue;
+        }
     }
 
     public static YoutubeDnsKind Classify(string name)
@@ -94,6 +110,7 @@ public sealed class YoutubeDnsRouter
                 if (pick == null) return YoutubeDnsDecision.PassThrough;
                 return type == TypeA ? new YoutubeDnsDecision(YoutubeDnsAction.Address, pick) : new YoutubeDnsDecision(YoutubeDnsAction.Empty);
             case YoutubeDnsKind.Ggc:
+                if (!isEngineActive()) return YoutubeDnsDecision.PassThrough;
                 if (type != TypeA && type != TypeAaaa) return YoutubeDnsDecision.PassThrough;
                 return await GgcDeadAsync(host, type, upstream).ConfigureAwait(false)
                     ? new YoutubeDnsDecision(YoutubeDnsAction.NxDomain)
@@ -187,8 +204,25 @@ public sealed class YoutubeDnsRouter
     private async Task<bool> CheckGgcAsync(string host, List<IPAddress> addresses)
     {
         await Task.Yield();
-        var results = await Task.WhenAll(addresses.Take(3).Select(ip => SafeProbeAsync(ip, host))).ConfigureAwait(false);
-        var dead = !results.Any(ok => ok);
+        var sample = addresses.Take(3).ToList();
+        var results = await Task.WhenAll(sample.Select(ip => SafeProbeAsync(ip, host))).ConfigureAwait(false);
+        var alive = results.Any(ok => ok);
+        if (!alive)
+        {
+            // Retry once before concluding the node is dead.
+            var retry = await Task.WhenAll(sample.Select(ip => SafeProbeAsync(ip, host))).ConfigureAwait(false);
+            alive = retry.Any(ok => ok);
+        }
+        if (!alive)
+        {
+            // Verify general connectivity against a control host so a brief network blip does not poison the cache.
+            if (!await ProbeControlAsync().ConfigureAwait(false))
+            {
+                lock (gate) ggcChecks.Remove(host);
+                return false;
+            }
+        }
+        var dead = !alive;
         lock (gate)
         {
             var now = clock();
@@ -211,6 +245,15 @@ public sealed class YoutubeDnsRouter
             }
         }
         return dead;
+    }
+
+    private async Task<bool> ProbeControlAsync()
+    {
+        var ips = (await SafeLookupAsync(ControlHost).ConfigureAwait(false))
+            .Where(ip => ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !DnsSubstitution.IsBogus(ip))
+            .ToList();
+        if (ips.Count == 0) return false;
+        return await SafeProbeAsync(ips[0], ControlHost).ConfigureAwait(false);
     }
 
     private async Task<IReadOnlyList<IPAddress>> SafeLookupAsync(string host)

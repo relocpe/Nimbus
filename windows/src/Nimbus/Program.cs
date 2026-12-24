@@ -35,6 +35,10 @@ internal static class Program
         {
             return MotionBench.Run(args[1]);
         }
+        if (args.Length >= 2 && args[0] == "--dns-watch" && int.TryParse(args[1], out var watchPid))
+        {
+            return DnsService.RunWatchdog(watchPid);
+        }
         if (args.Length >= 3 && args[0] == "--update-watch")
         {
             return Updater.Watch(args[1], int.TryParse(args[2], out var pid) ? pid : 0);

@@ -59,7 +59,7 @@
                             <TextBlock Grid.Column="0" Text="Права администратора" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             <TextBlock Grid.Column="1" Text="Windows спросит разрешение при запуске" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" Margin="12,0,0,0" />
                         </Grid>
-                        <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="16,0,0,0" />
+                        <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="16,0,16,0" />
                         <Grid MinHeight="48" Margin="16,6">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -68,7 +68,7 @@
                             <TextBlock Grid.Column="0" Text="VPN" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             <TextBlock x:Name="VpnValue" Grid.Column="1" Text="Проверяем…" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" Margin="12,0,0,0" />
                         </Grid>
-                        <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="16,0,0,0" />
+                        <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="16,0,16,0" />
                         <Grid MinHeight="48" Margin="16,6">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -77,13 +77,13 @@
                             <TextBlock Grid.Column="0" Text="SmartScreen и антивирус" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             <TextBlock Grid.Column="1" Text="Если спросит про Nimbus, разрешите" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" Margin="12,0,0,0" />
                         </Grid>
-                        <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="16,0,0,0" />
+                        <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="16,0,16,0" />
                         <DockPanel Height="56" Margin="16,0">
-                            <Button x:Name="DnsFix" DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Как сменить DNS" Click="DnsFix_Click" VerticalAlignment="Center" Margin="12,0,0,0" Visibility="Collapsed" />
+                            <Button x:Name="DnsFix" DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Как сменить" Click="DnsFix_Click" VerticalAlignment="Center" Margin="12,0,0,0" Visibility="Collapsed" />
                             <TextBlock x:Name="DnsValue" DockPanel.Dock="Right" Text="Проверяем…" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="Адреса сайтов" FontSize="14" />
-                                <TextBlock x:Name="DnsNote" Text="DNS" FontSize="12" Foreground="{DynamicResource T2Brush}" />
+                                <TextBlock Text="DNS" FontSize="14" />
+                                <TextBlock x:Name="DnsNote" Text="" FontSize="12" Foreground="{DynamicResource T2Brush}" Visibility="Collapsed" />
                             </StackPanel>
                         </DockPanel>
                     </StackPanel>
@@ -93,7 +93,7 @@
             <!-- 3: strategy pick -->
             <StackPanel x:Name="PickStep" Margin="0,24,0,0" Visibility="Collapsed">
                 <TextBlock Text="Подбираем способ" Style="{StaticResource WizTitle}" Margin="0,0,0,20" />
-                <Button x:Name="StartPick" Style="{StaticResource BtnPri}" Content="Подобрать сейчас" Click="StartPick_Click" HorizontalAlignment="Left" Margin="0,0,0,12" />
+                <Button x:Name="StartPick" Style="{StaticResource BtnPri}" Content="Подобрать" Click="StartPick_Click" HorizontalAlignment="Left" Margin="0,0,0,12" />
                 <Border Style="{StaticResource WCard}" Padding="16,12">
                     <StackPanel>
                         <DockPanel>

@@ -15,6 +15,7 @@ MODE_FILE="$DATA_ROOT/strategy-test-mode"
 EXTRA_FILE="$DATA_ROOT/strategy-test-extra"
 ORDER_FILE="$DATA_ROOT/strategy-test-order.tsv"
 APPLY_FILE="$DATA_ROOT/strategy-test-apply"
+RESTORE_MARKER="$DATA_ROOT/strategy-test-restore"
 MODE=$(/usr/bin/tr -d '[:space:]' <"$MODE_FILE" 2>/dev/null || true)
 case "$MODE" in
     smart) ;;
@@ -41,6 +42,11 @@ esac
 
 if /usr/bin/pgrep -x utunws2 >/dev/null 2>&1; then ORIGINAL_RUNNING=1; fi
 
+if [ ! -f "$RESTORE_MARKER" ]; then
+    printf 'strategy=%s\nipset=%s\n' "$ORIGINAL_STRATEGY" "$ORIGINAL_IPSET" >"$RESTORE_MARKER"
+    /usr/sbin/chown -h "$TEST_UID:$TEST_GID" "$RESTORE_MARKER" 2>/dev/null || true
+fi
+
 restore() {
     trap - EXIT INT TERM HUP
     set_progress 'Восстановление настроек'
@@ -57,7 +63,7 @@ restore() {
     fi
     /usr/sbin/chown -h "$TEST_UID:$TEST_GID" "$REPORT" "$APPLY_FILE" 2>/dev/null || true
     /bin/chmod 644 "$REPORT" 2>/dev/null || true
-    /bin/rm -f "$PROGRESS" "$CANCEL"
+    /bin/rm -f "$PROGRESS" "$CANCEL" "$RESTORE_MARKER"
     /bin/rm -rf "$TMP"
 }
 
@@ -149,7 +155,16 @@ curl_test() {
             TLS_ARGS='--tlsv1.3 --tls-max 1.3'
             ;;
     esac
-    VALUE=$(run_user /usr/bin/curl --noproxy '*' --resolve "$HOST:$PORT:$IP" --connect-timeout 2 --max-time 4 --http1.1 $TLS_ARGS -sS -o /dev/null -w '%{http_code}\t%{time_total}' "$URL" 2>/dev/null)
+    MAX_TIME=4
+    RANGE_ARG=''
+    case "$KIND:$HOST" in
+        tls12:*googlevideo.com|tls13:*googlevideo.com)
+            MAX_TIME=6
+            RANGE_ARG='-r 0-262143'
+            ;;
+    esac
+    # shellcheck disable=SC2086
+    VALUE=$(run_user /usr/bin/curl --noproxy '*' --resolve "$HOST:$PORT:$IP" --connect-timeout 2 --max-time "$MAX_TIME" --http1.1 $TLS_ARGS $RANGE_ARG -sS -o /dev/null -w '%{http_code}\t%{time_total}\t%{size_download}' "$URL" 2>/dev/null)
     STATUS=$?
     OLD_IFS=$IFS
     IFS="$(printf '\t')"
@@ -157,7 +172,14 @@ curl_test() {
     IFS=$OLD_IFS
     CODE=${1:-000}
     TIME=${2:-0}
-    if [ "$STATUS" -eq 0 ] && [ "$CODE" != 000 ]; then
+    SIZE=${3:-}
+    BODY_OK=1
+    if [ -n "$RANGE_ARG" ] && [ -n "$SIZE" ]; then
+        case "$CODE" in
+            200|206) [ "$SIZE" -gt 0 ] 2>/dev/null || BODY_OK=0 ;;
+        esac
+    fi
+    if [ "$STATUS" -eq 0 ] && [ "$CODE" != 000 ] && [ "$BODY_OK" -eq 1 ]; then
         printf 'OK\t%s\t%s\n' "$CODE" "$TIME" >"$OUT"
     else
         printf 'FAIL\t%s\t%s\t%s\n' "$CODE" "$TIME" "$STATUS" >"$OUT"

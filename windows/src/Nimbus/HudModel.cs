@@ -131,7 +131,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
     public bool Running { get => running; set { if (Set(ref running, value)) Raise(nameof(StatusTitle), nameof(ShowRestart)); } }
     public bool Busy { get => busy; set { if (Set(ref busy, value)) Raise(nameof(NotBusy), nameof(CanRestart), nameof(CanApplyRow), nameof(CanSubmitList), nameof(CanUpdateLists), nameof(FindEnabled), nameof(FullTestEnabled)); } }
     public bool NotBusy => !busy;
-    public bool Testing { get => testing; set { if (Set(ref testing, value)) Raise(nameof(HasTestPanel), nameof(CanApplyRow), nameof(FindTitle), nameof(PickTitle), nameof(FindEnabled), nameof(FullTestEnabled), nameof(CanUpdateLists), nameof(ShowTestBar), nameof(AutoTitle), nameof(ToggleDetail)); } }
+    public bool Testing { get => testing; set { if (Set(ref testing, value)) Raise(nameof(HasTestPanel), nameof(CanApplyRow), nameof(FindTitle), nameof(PickTitle), nameof(FindEnabled), nameof(FullTestEnabled), nameof(CanUpdateLists), nameof(ShowTestBar), nameof(AutoTitle), nameof(ShowPickAction), nameof(ToggleDetail)); } }
     public bool CancellingTest { get => cancellingTest; set { if (Set(ref cancellingTest, value)) Raise(nameof(FindTitle), nameof(PickTitle)); } }
     public bool Updating { get => updating; set { if (Set(ref updating, value)) Raise(nameof(ShowUpdateRow), nameof(UpdateRowTitle), nameof(UpdateRowEnabled)); } }
     public string StrategyName { get => strategyName; set => Set(ref strategyName, value); }
@@ -156,7 +156,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
     }
     public string TestTitle { get => testTitle; set => Set(ref testTitle, value); }
     public bool TestEnabled { get => testEnabled; set => Set(ref testEnabled, value); }
-    public string TestProgress { get => testProgress; set { if (Set(ref testProgress, value)) Raise(nameof(HasTestProgress), nameof(LiveTestText), nameof(HasTestPanel), nameof(TestFraction), nameof(ShowTestBar)); } }
+    public string TestProgress { get => testProgress; set { if (Set(ref testProgress, value)) Raise(nameof(ToggleDetail), nameof(HasTestProgress), nameof(LiveTestText), nameof(HasTestPanel), nameof(TestFraction), nameof(ShowTestBar)); } }
     public IReadOnlyList<TestRow> TestRows { get => testRows; set { if (Set(ref testRows, value)) Raise(nameof(HasTestRows), nameof(HasTestPanel), nameof(ApplyBestTitle)); } }
     public string TestBest { get => testBest; set { if (Set(ref testBest, value)) Raise(nameof(HasTestBest), nameof(HasTestPanel)); } }
     public bool ApplyBestEnabled { get => applyBestEnabled; set => Set(ref applyBestEnabled, value); }
@@ -205,7 +205,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
     public IReadOnlyList<DiagnosticViewRow> Diagnostics { get => diagnostics; set => Set(ref diagnostics, value); }
     public string DiagnosticText { get => diagnosticText; set { if (Set(ref diagnosticText, value)) Raise(nameof(HasDiagnosticText)); } }
     public bool UpdatingLists { get => updatingLists; set { if (Set(ref updatingLists, value)) Raise(nameof(UpdateListsTitle), nameof(CanUpdateLists)); } }
-    public bool TestIsSmart { get => testIsSmart; set { if (Set(ref testIsSmart, value)) Raise(nameof(FindTitle), nameof(PickTitle), nameof(FindEnabled), nameof(FullTestEnabled), nameof(AutoTitle)); } }
+    public bool TestIsSmart { get => testIsSmart; set { if (Set(ref testIsSmart, value)) Raise(nameof(FindTitle), nameof(PickTitle), nameof(FindEnabled), nameof(FullTestEnabled), nameof(AutoTitle), nameof(ShowPickAction), nameof(ToggleDetail)); } }
     public bool StrategyAutomatic { get => strategyAutomatic; set => Set(ref strategyAutomatic, value); }
     public int? DiscordMs { get => discordMs; set => Set(ref discordMs, value); }
     public int? YouTubeMs { get => youTubeMs; set => Set(ref youTubeMs, value); }
@@ -291,11 +291,14 @@ internal sealed partial class HudModel : INotifyPropertyChanged
     };
     /// <summary>Under the switch: uptime, not the state again (the hero already says it).</summary>
     /// <summary>Uptime while running; empty (the line collapses) when off or starting: the hero already says so.</summary>
-    public string ToggleDetail => Phase == MarkState.Problem
-        ? FailingSince is { } since ? "с " + since.ToString("HH:mm") : ""
-        : running && engineStarted is { } start ? EngineClock.UptimeShort(DateTime.Now - start) : "";
+    public string ToggleDetail => testing && testIsSmart && !string.IsNullOrEmpty(testProgress)
+        ? testProgress
+        : Phase == MarkState.Problem
+            ? FailingSince is { } since ? "с " + since.ToString("HH:mm") : ""
+            : running && engineStarted is { } start ? EngineClock.UptimeShort(DateTime.Now - start) : "";
     public string StrategyHint => strategyAutomatic ? "Подобран автоматически" : "Текущий способ";
     public string AutoTitle => testing && testIsSmart ? "Стоп" : "Подобрать";
+    public bool ShowPickAction => IsProblem || (testing && testIsSmart);
     public double DiscordMeter => Meter(discord, discordMs);
     public double YouTubeMeter => Meter(youtube, youTubeMs);
 
@@ -384,7 +387,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
             new("test", "Nimbus", "\uE9D9", testing && !testIsSmart ? testTitle : "Проверка способов", "Ctrl T", () => { Page = HudPage.More; TestStrategies(); }, enabled: FullTestEnabled),
             new("lists-update", "Nimbus", "\uE895", UpdateListsTitle, "Ctrl U", () => UpdateLists(), enabled: CanUpdateLists),
         };
-        if (running) items.Add(new("restart", "Nimbus", "\uE72C", "Перезапустить движок", "Ctrl R", () => RestartService(), enabled: !busy));
+        if (running) items.Add(new("restart", "Nimbus", "\uE72C", "Перезапустить обход", "Ctrl R", () => RestartService(), enabled: !busy));
         items.Add(new("go-more", "Перейти", "\uE9F5", "Способы", "Ctrl E", () => Page = HudPage.More));
         items.Add(new("go-settings", "Перейти", "\uE713", "Настройки", "Ctrl ,", OpenSettings));
         items.Add(new("go-lists", "Перейти", "\uEA37", "Списки", "Ctrl L", () => OpenLists()));
@@ -467,7 +470,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
     public string UpdateListsTitle => updatingLists ? "Обновление списков…" : "Обновить списки";
     /// <summary>Main-page pick action (Raycast row): «Подобрать стратегию», or stop while picking.</summary>
     public string PickTitle => testing && testIsSmart ? FindTitle : "Подобрать";
-    public string FindTitle => testing && testIsSmart ? (cancellingTest ? "Остановка…" : "Остановить подбор") : "Найти и применить";
+    public string FindTitle => testing && testIsSmart ? (cancellingTest ? "Остановка…" : "Стоп") : "Подобрать";
     public bool FindEnabled => testing && testIsSmart ? !cancellingTest : !testing && !busy;
     public bool FullTestEnabled => testing ? (testEnabled && !testIsSmart) : testEnabled;
     public double TestFraction => StrategyOrder.ProgressFraction(testProgress);
@@ -607,7 +610,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
 
     private static readonly string[] Derived =
     {
-        nameof(Phase), nameof(PhaseOn), nameof(PhaseChecking), nameof(StatusWord), nameof(ToggleText), nameof(SwitchOn), nameof(DiscordShape), nameof(YouTubeShape), nameof(DiscordText), nameof(YouTubeText), nameof(DiscordMeasured), nameof(YouTubeMeasured), nameof(SinceText), nameof(IsProblem), nameof(ShowFaultOffer), nameof(IsOff), nameof(HeroTitle), nameof(HeroSubtitle), nameof(ToggleDetail), nameof(StrategyHint), nameof(AutoTitle), nameof(DiscordMeter), nameof(YouTubeMeter), nameof(UptimeText),
+        nameof(Phase), nameof(PhaseOn), nameof(PhaseChecking), nameof(StatusWord), nameof(ToggleText), nameof(SwitchOn), nameof(DiscordShape), nameof(YouTubeShape), nameof(DiscordText), nameof(YouTubeText), nameof(DiscordMeasured), nameof(YouTubeMeasured), nameof(SinceText), nameof(IsProblem), nameof(ShowPickAction), nameof(ShowFaultOffer), nameof(IsOff), nameof(HeroTitle), nameof(HeroSubtitle), nameof(ToggleDetail), nameof(StrategyHint), nameof(AutoTitle), nameof(DiscordMeter), nameof(YouTubeMeter), nameof(UptimeText),
         nameof(LatencySummary), nameof(ChartSamples), nameof(ProbeSince), nameof(LatencyMeta), nameof(DiscordBad), nameof(YouTubeBad), nameof(DiscordValue), nameof(YouTubeValue), nameof(DiscordOk), nameof(YouTubeOk),
         nameof(NetworkLabel), nameof(VpnLabel), nameof(FooterStatusText), nameof(FooterStatusBrush), nameof(FooterPulsing), nameof(ShowFindFooter),
         nameof(FooterVersionLine), nameof(NimbusVersion), nameof(AutoPauseLabel), nameof(LoginLabel), nameof(StrategyCountText), nameof(ListsCountText), nameof(DiagnosticsHaveFail), nameof(DiagnosticsHaveWarn),

@@ -12,15 +12,20 @@ public class YoutubeDnsTests
         public Dictionary<string, HashSet<string>> Live = new();
         public int Probes;
         public DateTime Now = new(2026, 12, 24, 0, 0, 0, DateTimeKind.Utc);
+        public bool EngineActive = true;
+        public HashSet<string> FailFirst = new();
 
         public YoutubeDnsRouter Router() => new(
             host => Task.FromResult<IReadOnlyList<IPAddress>>((Records.TryGetValue(host, out var r) ? r : Array.Empty<string>()).Select(IPAddress.Parse).ToList()),
             (ip, sni) =>
             {
                 Interlocked.Increment(ref Probes);
+                var key = $"{sni}@{ip}";
+                lock (FailFirst) { if (FailFirst.Remove(key)) return Task.FromResult(false); }
                 return Task.FromResult(Live.TryGetValue(sni, out var set) && set.Contains(ip.ToString()));
             },
-            () => Now);
+            () => Now,
+            () => EngineActive);
     }
 
     private static byte[] Answer(byte[] query, params string[] ips)
@@ -160,7 +165,7 @@ public class YoutubeDnsTests
     [Fact]
     public async Task DeadGgcNodeGetsNxDomainUntilTtlEnds()
     {
-        var f = new Fake { Live = { ["rr2---sn-live.googlevideo.com"] = new() { "203.0.113.30" } } };
+        var f = new Fake { Records = { ["www.gstatic.com"] = new[] { "203.0.113.99" } }, Live = { ["www.gstatic.com"] = new() { "203.0.113.99" }, ["rr2---sn-live.googlevideo.com"] = new() { "203.0.113.30" } } };
         var r = f.Router();
         const string dead = "rr1---sn-dead.googlevideo.com";
         var qd = DnsWire.BuildQuery(dead, 1);
@@ -189,6 +194,8 @@ public class YoutubeDnsTests
     public async Task SafetyValvePausesSuppressionAfterManyDeadNodes()
     {
         var f = new Fake();
+        f.Records["www.gstatic.com"] = new[] { "203.0.113.99" };
+        f.Live["www.gstatic.com"] = new() { "203.0.113.99" };
         var r = f.Router();
         var actions = new List<YoutubeDnsAction>();
         for (var i = 1; i <= 10; i++)
@@ -205,5 +212,37 @@ public class YoutubeDnsTests
 
         f.Now += TimeSpan.FromMinutes(11);
         Assert.Equal(YoutubeDnsAction.NxDomain, (await r.DecideAsync("rr1---sn-bad1.googlevideo.com", 1, Answer(q1, "203.0.113.51"))).Action);
+    }
+
+    [Fact]
+    public async Task FalseDeadProtectionSkipsWhenEngineOffOrControlDownAndRetriesOnce()
+    {
+        var f = new Fake();
+        f.Records["www.gstatic.com"] = new[] { "203.0.113.99" };
+        f.Live["www.gstatic.com"] = new() { "203.0.113.99" };
+        f.EngineActive = false;
+        var r = f.Router();
+        const string host = "rr5---sn-off.googlevideo.com";
+        var qh = DnsWire.BuildQuery(host, 1);
+
+        Assert.Equal(YoutubeDnsAction.Pass, (await r.DecideAsync(host, 1, Answer(qh, "203.0.113.70"))).Action);
+        Assert.Equal(0, f.Probes);
+
+        f.EngineActive = true;
+        f.Live["www.gstatic.com"] = new();
+        Assert.Equal(YoutubeDnsAction.Pass, (await r.DecideAsync(host, 1, Answer(qh, "203.0.113.70"))).Action);
+
+        f.Live["www.gstatic.com"] = new() { "203.0.113.99" };
+        Assert.Equal(YoutubeDnsAction.NxDomain, (await r.DecideAsync(host, 1, Answer(qh, "203.0.113.70"))).Action);
+
+        f.Live[host] = new() { "203.0.113.70" };
+        r.ResetCache();
+        Assert.Equal(YoutubeDnsAction.Pass, (await r.DecideAsync(host, 1, Answer(qh, "203.0.113.70"))).Action);
+
+        const string flaky = "rr6---sn-flaky.googlevideo.com";
+        var qf = DnsWire.BuildQuery(flaky, 1);
+        f.Live[flaky] = new() { "203.0.113.71" };
+        f.FailFirst.Add($"{flaky}@203.0.113.71");
+        Assert.Equal(YoutubeDnsAction.Pass, (await r.DecideAsync(flaky, 1, Answer(qf, "203.0.113.71"))).Action);
     }
 }
