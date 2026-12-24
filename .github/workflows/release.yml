@@ -50,11 +50,12 @@ jobs:
           path: nfq2/${{ matrix.artifact }}
           if-no-files-found: error
 
-  # v1.9.1 on fe704eb failed here: GitHub never handed out a macos-15 (arm64) runner and the job died after
-  # 15 min. The fallback builds the same universal app on an Intel runner when the first try did not succeed.
+  # macos-15 (arm64) often never hands out a runner and the job is cancelled after 15 min, which held up
+  # the release and left the run red. The Intel runner picks jobs up right away and builds the same universal app.
+  # The fallback retries the build if this job fails.
   macos:
     needs: [utunws2]
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
