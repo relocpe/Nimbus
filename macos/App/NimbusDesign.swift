@@ -40,6 +40,8 @@ enum NB {
     static let t1 = c(InkTokens.t1)
     static let t2 = c(InkTokens.t2)
     static let line = c(InkTokens.line)
+    static let cardStroke = c(InkTokens.cardStroke)
+    static let focusRing = c(InkTokens.focusRing)
     static let tile = c(InkTokens.tile)
     static let tileGlyph = c(InkTokens.tileGlyph)
     static let ink = c(InkTokens.ink)
@@ -184,6 +186,15 @@ struct PressStyle: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed && !Motion.reduce ? 0.93 : 1)
             .animation(Motion.press, value: configuration.isPressed)
+    }
+}
+
+/// Sidebar rows give a subtle 0.98 press feedback.
+struct SidebarPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !Motion.reduce ? 0.98 : 1)
+            .animation(Motion.rm(.easeOut(duration: 0.1)), value: configuration.isPressed)
     }
 }
 
@@ -489,14 +500,16 @@ struct InkButton: View {
     }
 }
 
-/// Secondary action: light grey capsule.
+/// Secondary action: light grey capsule with hover state.
 struct PillButton: View {
     let title: String
     var symbol: String?
     var height: CGFloat = 32
     var fill: Color = NB.button
+    var minWidth: CGFloat? = nil
     var enabled = true
     let action: () -> Void
+    @State private var hovered = false
 
     var body: some View {
         Button(action: action) {
@@ -505,12 +518,61 @@ struct PillButton: View {
                 Text(title).font(NB.buttonFont).lineLimit(1).fixedSize()
             }
             .padding(.horizontal, 14)
+            .frame(minWidth: minWidth)
             .frame(height: height)
             .foregroundStyle(NB.t1)
-            .background(Capsule().fill(fill))
+            .background(Capsule().fill(hovered && enabled ? NB.card2 : fill))
             .contentShape(Capsule())
         }
         .buttonStyle(PressStyle())
+        .onHover { hovered = $0 }
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.45)
+    }
+}
+
+/// Inline copy button: turns into «Скопировано» with a checkmark for 1.4 s in place.
+struct CopyButton: View {
+    let title: String
+    var height: CGFloat = 32
+    var minWidth: CGFloat = 116
+    var enabled = true
+    let action: () -> Void
+    @State private var copied = false
+    @State private var hovered = false
+    @State private var resetWork: DispatchWorkItem?
+
+    var body: some View {
+        Button {
+            action()
+            resetWork?.cancel()
+            withAnimation(Motion.rm(.easeOut(duration: 0.12))) { copied = true }
+            let work = DispatchWorkItem {
+                withAnimation(Motion.rm(.easeOut(duration: 0.15))) { copied = false }
+            }
+            resetWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.4, execute: work)
+        } label: {
+            HStack(spacing: 5) {
+                if copied {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .transition(Motion.reduce ? .opacity : .scale(scale: 0.96).combined(with: .opacity))
+                }
+                Text(copied ? "Скопировано" : title)
+                    .font(NB.buttonFont)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .padding(.horizontal, 14)
+            .frame(minWidth: minWidth)
+            .frame(height: height)
+            .foregroundStyle(NB.t1)
+            .background(Capsule().fill(hovered && enabled ? NB.card2 : NB.button))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressStyle())
+        .onHover { hovered = $0 }
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.45)
     }
@@ -523,6 +585,7 @@ struct OutlineButton: View {
     var height: CGFloat = 32
     var enabled = true
     let action: () -> Void
+    @State private var hovered = false
 
     var body: some View {
         Button(action: action) {
@@ -533,10 +596,12 @@ struct OutlineButton: View {
                 .padding(.horizontal, 16)
                 .frame(height: height)
                 .foregroundStyle(onInk ? NB.onInk : NB.t1)
+                .background(Capsule().fill(!onInk && hovered && enabled ? NB.card2 : Color.clear))
                 .overlay(RoundedRectangle(cornerRadius: height / 2, style: .circular).strokeBorder(onInk ? NB.onInk2 : NB.line, lineWidth: 1.5))
                 .contentShape(Capsule())
         }
         .buttonStyle(PressStyle())
+        .onHover { hovered = $0 }
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.45)
     }
@@ -638,15 +703,17 @@ extension GroupLabel where Trailing == EmptyView {
     }
 }
 
-/// Rounded grey card holding rows.
+/// Rounded grey card holding rows with a subtle 1 px hairline.
 struct Card<Content: View>: View {
     var fill: Color = NB.card
     @ViewBuilder var content: () -> Content
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous)
         VStack(spacing: 0) { content() }
-            .background(RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous).fill(fill))
-            .clipShape(RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous))
+            .background(shape.fill(fill))
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(NB.cardStroke, lineWidth: 1))
     }
 }
 
@@ -697,19 +764,20 @@ struct RowValue: View {
     }
 }
 
-/// Outlined badge («обход», «исключение»); filled when it marks a bypass.
+/// Outlined or muted badge («обход», «исключение»); filled only for a single primary highlight.
 struct InkBadge: View {
     let text: String
     var filled = false
+    var muted = false
 
     var body: some View {
         Text(text)
             .font(.system(size: 11, weight: .semibold))
             .padding(.horizontal, 8)
             .frame(height: 20)
-            .foregroundStyle(filled ? NB.onInk : NB.t1)
-            .background(Capsule().fill(filled ? NB.ink : Color.clear))
-            .overlay(Capsule().strokeBorder(filled ? Color.clear : NB.line, lineWidth: 1))
+            .foregroundStyle(filled && !muted ? NB.onInk : NB.t1)
+            .background(Capsule().fill(muted ? NB.card2 : (filled ? NB.ink : Color.clear)))
+            .overlay(Capsule().strokeBorder((filled || muted) ? Color.clear : NB.line, lineWidth: 1))
     }
 }
 
@@ -815,17 +883,24 @@ struct StatusWord: View {
         }
     }
 
+    var busy = false
+
     var body: some View {
         ZStack(alignment: .leading) {
             Text(Self.word(state))
                 .font(NB.rounded(size))
                 .foregroundStyle(color)
+                .opacity(busy ? 0.65 : 1)
                 .lineLimit(1)
                 .fixedSize()
                 .id(state)
-                .transition(.blurTitle)
+                .transition(Motion.reduce ? .opacity : .asymmetric(
+                    insertion: .offset(y: 4).combined(with: .opacity),
+                    removal: .offset(y: -4).combined(with: .opacity)
+                ))
         }
-        .animation(Motion.rm(.timingCurve(0.22, 1, 0.36, 1, duration: 0.45)), value: state)
+        .animation(Motion.rm(.easeOut(duration: 0.18)), value: state)
+        .animation(Motion.rm(.easeOut(duration: 0.15)), value: busy)
     }
 }
 

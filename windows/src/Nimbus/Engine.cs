@@ -190,7 +190,7 @@ internal static class Engine
     }
 
     /// <summary>Strategies use --dpi-desync-fooling=ts, which needs TCP timestamps (off by default on Windows).</summary>
-    private static void EnableTcpTimestamps()
+    internal static void EnableTcpTimestamps()
     {
         try
         {

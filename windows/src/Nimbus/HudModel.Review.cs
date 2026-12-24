@@ -31,7 +31,7 @@ internal sealed partial class HudModel
     public bool ListsOwn => !listsBuiltIn;
     public IReadOnlyList<ListRow> OwnLists { get => ownLists; set => Set(ref ownLists, value); }
     public IReadOnlyList<ListRow> BuiltInLists { get => builtInLists; set => Set(ref builtInLists, value); }
-    public string OwnTabTitle => "Свои · " + UserEntries.Count;
+    public string OwnTabTitle => "Свои адреса · " + UserEntries.Count;
     public bool ListsOwnEmpty => ListsOwn && UserEntries.Count == 0;
 
     // ---- Telegram ----
@@ -53,8 +53,7 @@ internal sealed partial class HudModel
     {
         ServiceHealth.Ok => telegramMs is { } v ? v.ToString(System.Globalization.CultureInfo.InvariantCulture) + " мс" : "—",
         ServiceHealth.Bad => "нет ответа",
-        ServiceHealth.Off => "—",
-        _ => "проверка",
+        _ => "—",
     };
     public bool TelegramOk => telegramOn && telegram == ServiceHealth.Ok;
     public bool TelegramBad => telegramOn && telegram == ServiceHealth.Bad;
@@ -64,8 +63,10 @@ internal sealed partial class HudModel
     public Action CommitTelegramPort = () => { };
 
     // ---- encrypted DNS ----
-    private bool encryptedDnsOn;
+    private bool encryptedDnsOn, youtubeDnsPicked;
     public bool EncryptedDnsOn { get => encryptedDnsOn; set { if (Set(ref encryptedDnsOn, value)) Raise(nameof(OfferEncryptedDns)); } }
+    public bool YoutubeDnsPicked { get => youtubeDnsPicked; set { if (Set(ref youtubeDnsPicked, value)) Raise(nameof(YoutubeDnsText)); } }
+    public string YoutubeDnsText => youtubeDnsPicked ? "адрес выбран" : "стандартный";
     public Action ToggleEncryptedDns = () => { };
     /// <summary>The DNS check found substituted answers and ours is off: one button turns it on.</summary>
     public bool OfferEncryptedDns => !encryptedDnsOn && DnsSubstituted;

@@ -49,6 +49,7 @@ internal sealed record DiagnosticViewRow(string Level, string Name, string Detai
     public string Value => Split().Value;
     public string More => Split().More;
     public bool HasMore => More.Length > 0;
+    public bool CanFixTimestamps => IsFail && Name == "TCP timestamps";
 
     private (string Value, string More) Split()
     {
@@ -104,7 +105,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 
     private bool running, busy, testing, cancellingTest, updating, loginEnabled, canInstallUpdate, testEnabled = true, applyBestEnabled, noticeError, autoPauseVpn, updatingLists, testIsSmart;
-    private string strategyName = "—", selectedStrategyId = "", ipsetMode = "none", gameFilterMode = "off", versionTitle = "Версия", testTitle = "Тест стратегий";
+    private string strategyName = "—", selectedStrategyId = "", ipsetMode = "none", gameFilterMode = "off", versionTitle = "Версия", testTitle = "Проверка способов";
     private string testProgress = "", testBest = "", logs = "", editorName = "", editorTitle = "", editorText = "", notice = "", vpnWarning = "", vpnNote = "", leaveAlone = "", listInput = "", extraHost = "", diagnosticText = "";
     private HudPage page = HudPage.Main;
     private HudPage settingsReturn = HudPage.Main;
@@ -241,7 +242,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
     public string HeroTitle => Phase switch
     {
         MarkState.Off => "Обход выключен",
-        MarkState.Checking => testing ? (testIsSmart ? "Подбор стратегии" : "Тест стратегий") : running ? "Проверка сервисов" : "Обход запускается",
+        MarkState.Checking => testing ? (testIsSmart ? "Подбор способа" : "Проверка способов") : running ? "Проверка сервисов" : "Обход запускается",
         MarkState.On => "Обход работает",
         _ => FailingServices.Length == 1 ? $"{FailingServices[0]} не отвечает" : "Сервисы не отвечают",
     };
@@ -259,7 +260,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
             var since = FailingSince is { } at ? $"С {at:HH:mm}" : "";
             var working = discord == ServiceHealth.Ok ? "Discord работает" : youtube == ServiceHealth.Ok ? "YouTube работает" : "";
             var parts = new[] { since, working }.Where(x => x.Length > 0).ToArray();
-            return parts.Length > 0 ? string.Join(" · ", parts) : "Проверьте сеть или подберите стратегию";
+            return parts.Length > 0 ? string.Join(" · ", parts) : "Проверьте сеть или подберите способ";
         }
     }
     /// <summary>State shape of a service row and the footer: ok ●, bad ▲, chk ◌, off ○.</summary>
@@ -282,19 +283,18 @@ internal sealed partial class HudModel : INotifyPropertyChanged
         _ => "chk",
     };
     // «—» while off, like the Mac tiles: «не измеряется» did not fit the popover
-    private string ServiceText(ServiceHealth health, int? ms) => !running ? (Phase == MarkState.Checking ? "проверка" : "—") : health switch
+    private string ServiceText(ServiceHealth health, int? ms) => !running ? "—" : health switch
     {
-        ServiceHealth.Ok => ms is { } v ? v.ToString(System.Globalization.CultureInfo.InvariantCulture) + " мс" : "есть ответ",
+        ServiceHealth.Ok => ms is { } v ? v.ToString(System.Globalization.CultureInfo.InvariantCulture) + " мс" : "—",
         ServiceHealth.Bad => "нет ответа",
-        ServiceHealth.Off => "—",
-        _ => "проверка",
+        _ => "—",
     };
     /// <summary>Under the switch: uptime, not the state again (the hero already says it).</summary>
     /// <summary>Uptime while running; empty (the line collapses) when off or starting: the hero already says so.</summary>
     public string ToggleDetail => Phase == MarkState.Problem
         ? FailingSince is { } since ? "с " + since.ToString("HH:mm") : ""
         : running && engineStarted is { } start ? EngineClock.UptimeShort(DateTime.Now - start) : "";
-    public string StrategyHint => strategyAutomatic ? "Подобрана автоматически" : "Текущая стратегия";
+    public string StrategyHint => strategyAutomatic ? "Подобран автоматически" : "Текущий способ";
     public string AutoTitle => testing && testIsSmart ? "Стоп" : "Подобрать";
     public double DiscordMeter => Meter(discord, discordMs);
     public double YouTubeMeter => Meter(youtube, youTubeMs);
@@ -329,7 +329,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
     public bool FooterPulsing => Phase == MarkState.Checking;
     public bool ShowFindFooter => Phase == MarkState.Problem && FindEnabled;
     public string FooterVersionLine => appVersion.Length > 0 ? appVersion : versionTitle;
-    public string StrategyCountText => $"{Strategies.Count} стратегий";
+    public string StrategyCountText => $"{Strategies.Count}";
     public string ListsCountText => lists.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
     public bool DiagnosticsHaveFail => diagnostics.Any(d => d.IsFail);
     public bool DiagnosticsHaveWarn => !DiagnosticsHaveFail && (diagnostics.Any(d => d.IsWarn) || vpnWarning.Length > 0);
@@ -380,8 +380,8 @@ internal sealed partial class HudModel : INotifyPropertyChanged
         var items = new List<PaletteItem>
         {
             new("toggle", "Nimbus", "\uE7E8", running ? "Выключить обход" : "Включить обход", "Ctrl ⏎", PerformToggle, enabled: !busy),
-            new("find", "Nimbus", "\uE945", testing && testIsSmart ? FindTitle : "Подобрать стратегию", "Ctrl F", () => FindAndApply(), enabled: FindEnabled),
-            new("test", "Nimbus", "\uE9D9", testing && !testIsSmart ? testTitle : "Тест всех стратегий", "Ctrl T", () => { Page = HudPage.More; TestStrategies(); }, enabled: FullTestEnabled),
+            new("find", "Nimbus", "\uE945", testing && testIsSmart ? FindTitle : "Подобрать способ", "Ctrl F", () => FindAndApply(), enabled: FindEnabled),
+            new("test", "Nimbus", "\uE9D9", testing && !testIsSmart ? testTitle : "Проверка способов", "Ctrl T", () => { Page = HudPage.More; TestStrategies(); }, enabled: FullTestEnabled),
             new("lists-update", "Nimbus", "\uE895", UpdateListsTitle, "Ctrl U", () => UpdateLists(), enabled: CanUpdateLists),
         };
         if (running) items.Add(new("restart", "Nimbus", "\uE72C", "Перезапустить движок", "Ctrl R", () => RestartService(), enabled: !busy));
@@ -393,7 +393,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
         foreach (var strategy in Strategies)
         {
             var id = strategy.Id;
-            items.Add(new("s:" + id, "Стратегия", "\uE8AB", strategy.Name, "", () => SelectStrategy(id), id == selectedStrategyId, !busy));
+            items.Add(new("s:" + id, "Способ", "\uE8AB", strategy.Name, "", () => SelectStrategy(id), id == selectedStrategyId, !busy));
         }
         foreach (var id in IpsetModes.Menu)
             items.Add(new("p:" + id, IpsetModes.MenuTitle, "\uE81E", IpsetModes.MenuTitle + ": " + IpsetModes.Title(id), "", () => SelectIpset(id), ipsetMode == id, !busy));
@@ -402,7 +402,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
         items.Add(new("autopause", "Параметры", "\uE769", "Автопауза при VPN", "", () => ToggleAutoPause(), autoPauseVpn));
         items.Add(new("login", "Параметры", "\uE8FA", "Открывать при входе", "", () => ToggleLogin(), loginEnabled));
         items.Add(new("github", "Параметры", "\uE8A7", "GitHub", "", () => OpenGitHub()));
-        items.Add(new("quit", "Параметры", "\uE711", "Выйти из Nimbus", "Ctrl Q", () => Quit()));
+        items.Add(new("quit", "Параметры", "\uE711", "Выйти", "Ctrl Q", () => Quit()));
         return items;
     }
 
@@ -466,7 +466,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
     public bool CanUpdateLists => !busy && !testing && !updatingLists;
     public string UpdateListsTitle => updatingLists ? "Обновление списков…" : "Обновить списки";
     /// <summary>Main-page pick action (Raycast row): «Подобрать стратегию», or stop while picking.</summary>
-    public string PickTitle => testing && testIsSmart ? FindTitle : "Подобрать стратегию";
+    public string PickTitle => testing && testIsSmart ? FindTitle : "Подобрать";
     public string FindTitle => testing && testIsSmart ? (cancellingTest ? "Остановка…" : "Остановить подбор") : "Найти и применить";
     public bool FindEnabled => testing && testIsSmart ? !cancellingTest : !testing && !busy;
     public bool FullTestEnabled => testing ? (testEnabled && !testIsSmart) : testEnabled;
@@ -573,6 +573,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
     public Action FindAndApply = () => { };
     public Action UpdateLists = () => { };
     public Action OpenDiagnostics = () => { };
+    public Action FixTcpTimestamps = () => { };
     public Action CopyDiagnostics = () => { };
     public Action ToggleAutoPause = () => { };
     public Action<string> LeaveAloneChanged = _ => { };

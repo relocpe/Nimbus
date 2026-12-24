@@ -56,11 +56,12 @@ internal static class Theme
         var card = L(0xF5F5F6, 0x18181A);
         var card2 = L(0xEAEAEC, 0x2A2A2D);
         var sep = L(0xE5E5E7, 0x2A2A2D);
-        var line = L(0x86868B, 0x7C7C82);
+        var line = L(0x76767B, 0x7C7C82);
         var t1 = L(0x0A0A0A, 0xF5F5F7);
         var t2 = L(0x656569, 0x98989F);
         var ink = L(0x0A0A0A, 0xF5F5F7);
         var onInk = L(0xFFFFFF, 0x0A0A0A);
+        Set(resources, "PageBrush", page);
         Set(resources, "PanelBrush", page);
         Set(resources, "PanelBaseBrush", page);
         Set(resources, "SolidBrush", page);
@@ -74,6 +75,8 @@ internal static class Theme
         Set(resources, "BtnBrush", L(0xE8E8EA, 0x2C2C2E));
         Set(resources, "BorderBrush", sep);
         Set(resources, "SepBrush", sep);
+        Set(resources, "CardStrokeBrush", light ? Hex(0x0A0A0A, 0.05) : Hex(0xFFFFFF, 0.06));
+        Set(resources, "FocusRingBrush", ink);
         Set(resources, "DividerBrush", sep);
         Set(resources, "ControlBrush", line);
         Set(resources, "LineBrush", line);

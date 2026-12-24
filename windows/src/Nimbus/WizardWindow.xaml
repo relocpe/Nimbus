@@ -51,20 +51,32 @@
                 <TextBlock Text="Проверим систему" Style="{StaticResource WizTitle}" Margin="0,0,0,20" />
                 <Border Style="{StaticResource WCard}">
                     <StackPanel>
-                        <DockPanel Height="48" Margin="16,0">
-                            <TextBlock DockPanel.Dock="Right" Text="Windows спросит разрешение при запуске" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
-                            <TextBlock Text="Права администратора" FontSize="14" VerticalAlignment="Center" />
-                        </DockPanel>
+                        <Grid MinHeight="48" Margin="16,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Права администратора" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="1" Text="Windows спросит разрешение при запуске" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                        </Grid>
                         <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="16,0,0,0" />
-                        <DockPanel Height="48" Margin="16,0">
-                            <TextBlock x:Name="VpnValue" DockPanel.Dock="Right" Text="Проверяем…" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
-                            <TextBlock Text="VPN" FontSize="14" VerticalAlignment="Center" />
-                        </DockPanel>
+                        <Grid MinHeight="48" Margin="16,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="VPN" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="VpnValue" Grid.Column="1" Text="Проверяем…" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                        </Grid>
                         <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="16,0,0,0" />
-                        <DockPanel Height="48" Margin="16,0">
-                            <TextBlock DockPanel.Dock="Right" Text="Если спросит про Nimbus, разрешите" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
-                            <TextBlock Text="SmartScreen и антивирус" FontSize="14" VerticalAlignment="Center" />
-                        </DockPanel>
+                        <Grid MinHeight="48" Margin="16,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="SmartScreen и антивирус" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="1" Text="Если спросит про Nimbus, разрешите" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                        </Grid>
                         <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="16,0,0,0" />
                         <DockPanel Height="56" Margin="16,0">
                             <Button x:Name="DnsFix" DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Как сменить DNS" Click="DnsFix_Click" VerticalAlignment="Center" Margin="12,0,0,0" Visibility="Collapsed" />
@@ -91,7 +103,13 @@
                                 <TextBlock x:Name="PickId" Text="" FontSize="12" Foreground="{DynamicResource T2Brush}" />
                             </StackPanel>
                         </DockPanel>
-                        <ProgressBar x:Name="PickBar" Height="6" Minimum="0" Maximum="1" Margin="0,10,0,0" />
+                        <Border Height="6" CornerRadius="3" Background="{DynamicResource Card2Brush}" Margin="0,10,0,0" ClipToBounds="True">
+                            <Border x:Name="PickBarFill" CornerRadius="3" Background="{DynamicResource InkBrush}" RenderTransformOrigin="0,0.5">
+                                <Border.RenderTransform>
+                                    <ScaleTransform x:Name="PickBarScale" ScaleX="0" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Border>
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource WCard}" Margin="0,8,0,0">

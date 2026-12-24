@@ -12,7 +12,8 @@ internal static class PhoneHelpContent
     public static void Fill(Panel panel, FrameworkElement owner, HudModel model)
     {
         panel.Children.Clear();
-        var host = model.LanProxyHasHost ? model.LanProxyHost : "адрес компьютера";
+        if (!model.LanProxyOn || !model.LanProxyHasHost) return;
+        var host = model.LanProxyHost;
         var port = model.LanProxyPort.ToString();
         void Title(string text) => panel.Children.Add(new TextBlock { Text = text, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 14, 0, 6) });
         void Steps(params string[] lines)
@@ -22,18 +23,16 @@ internal static class PhoneHelpContent
         }
 
         Title("iPhone");
-        Steps("Настройки > Wi-Fi > (i) у вашей сети", "Настройка прокси > Вручную", $"Сервер: {host}, порт: {port}", "Сохранить");
+        Steps("Настройки › Wi-Fi › (i) у сети", "Прокси › Вручную", $"Сервер: {host}, порт: {port}", "Сохранить");
         Title("Android");
-        Steps("Настройки > Wi-Fi > ваша сеть > Изменить (или Дополнительно)", "Прокси > Вручную", $"Узел: {host}, порт: {port}", "Сохранить");
+        Steps("Настройки › Wi-Fi › ваша сеть › Изменить", "Прокси › Вручную", $"Узел: {host}, порт: {port}", "Сохранить");
         Title("Telegram");
-        Steps("Наведите камеру телефона на код и откройте Telegram",
-            "Или вручную: Настройки > Данные и память > Прокси > Добавить прокси > SOCKS5",
-            $"Сервер: {host}, порт: {port}");
-        if (model.LanProxyHasHost && QrCode.Encode(LanProxy.TelegramLink(model.LanProxyHost, model.LanProxyPort)) is { } qr)
+        Steps("Отсканируйте QR-код камерой", $"Вручную: Данные и память › Прокси › SOCKS5 › {host}:{port}");
+        if (QrCode.Encode(LanProxy.TelegramLink(host, model.LanProxyPort)) is { } qr)
             panel.Children.Add(new Border { Background = Brushes.White, Padding = new Thickness(10), Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Child = Draw(qr, 4) });
         panel.Children.Add(new TextBlock
         {
-            Text = "Компьютер должен быть включён и в той же сети Wi-Fi. Чтобы отключить, верните «Прокси: Выкл» в настройках Wi-Fi и выключите прокси в Telegram.",
+            Text = "Нужен один Wi-Fi и включённый компьютер. Для отключения выключите прокси в Wi-Fi и Telegram.",
             FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 0), Opacity = 0.7,
         });
     }

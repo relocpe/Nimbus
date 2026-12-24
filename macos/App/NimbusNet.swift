@@ -393,6 +393,7 @@ final class DnsResolver: @unchecked Sendable {
         lookupA: { await DnsResolver.jsonAnswers(host: $0) },
         probe: { ip, sni in await DnsResolver.tlsHandshake(ip: ip, sni: sni, timeout: sni == "www.youtube.com" ? 2 : 1.5) })
     var running: Bool { listener != nil }
+    var youtubeDnsPicked: Bool { youtube.frontendOverrideActive }
 
     func start(completion: @escaping (Error?) -> Void) {
         if listener != nil { completion(nil); return }

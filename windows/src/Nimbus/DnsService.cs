@@ -30,6 +30,7 @@ internal sealed class DnsService
     private string appliedInterface = "";
     private readonly YoutubeDnsRouter youtube;
 
+    public bool YoutubeDnsPicked => youtube.FrontendOverrideActive;
     public bool Running => sockets.Count > 0;
     public bool Applied => File.Exists(Paths.DnsBackup);
 

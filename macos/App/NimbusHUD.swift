@@ -95,7 +95,7 @@ final class HUDModel: ObservableObject {
         didSet { if page != oldValue { forward = page.depth >= oldValue.depth } }
     }
     @Published var forward = true
-    @Published var testTitle = "Тест стратегий"
+    @Published var testTitle = "Проверка способов"
     @Published var testEnabled = true
     @Published var testProgress = ""
     @Published var testRows: [TestRow] = []
@@ -224,12 +224,13 @@ final class HUDModel: ObservableObject {
         case .ok: return telegramMs.map { "\($0) мс" } ?? "—"
         case .bad: return "нет ответа"
         case .off: return "—"
-        default: return "проверка"
+        default: return "—"
         }
     }
 
     // encrypted DNS
     @Published var encryptedDnsOn = false
+    @Published var youtubeDnsPicked = false
     var toggleEncryptedDns: () -> Void = {}
     @Published var lanProxyOn = false
     /// Wi-Fi address of this computer, empty without a network.
@@ -313,7 +314,7 @@ final class HUDModel: ObservableObject {
         switch phase {
         case .off: return "Обход выключен"
         case .checking:
-            if testing { return testIsSmart ? "Подбор стратегии" : "Тест стратегий" }
+            if testing { return testIsSmart ? "Подбор способа" : "Проверка способов" }
             return running ? "Проверка сервисов" : "Обход запускается"
         case .on: return "Обход работает"
         case .problem:
@@ -888,7 +889,7 @@ struct StatusBlock: View {
         HStack(alignment: .center, spacing: 12) {
             MarkImage(state: phase, size: large ? 44 : 36)
             VStack(alignment: .leading, spacing: 2) {
-                StatusWord(state: phase, size: wordSize)
+                StatusWord(state: phase, size: wordSize, busy: model.busy)
                 detail
             }
             Spacer(minLength: 8)
@@ -903,6 +904,8 @@ struct StatusBlock: View {
         case .checking:
             Text(model.testing && !model.testProgress.isEmpty ? model.testProgress : " ")
                 .font(.system(size: large ? 15 : 13)).foregroundStyle(NB.t2).monospacedDigit().lineLimit(1)
+                .contentTransition(Motion.reduce ? .opacity : .numericText(countsDown: false))
+                .animation(Motion.selection(0.28), value: model.testProgress)
         case .problem:
             Text(model.problemSince.map { "с " + Self.clock.string(from: $0) } ?? " ")
                 .font(.system(size: large ? 15 : 13)).foregroundStyle(NB.t2).monospacedDigit()
@@ -964,29 +967,32 @@ struct ServiceTile: View {
     var large = false
     private var value: String {
         switch health {
-        case .off: return "—"
-        case .unknown: return "—"
-        case .checking: return "…"
-        case .ok: return ms.map { "\($0) мс" } ?? "ок"
+        case .off, .unknown, .checking: return "—"
+        case .ok: return ms.map { "\($0) мс" } ?? "—"
         case .bad: return "нет ответа"
         }
     }
 
+    private var valueFont: Font {
+        if health == .bad {
+            return .system(size: large ? 17 : 15.5, weight: .semibold)
+        }
+        return NB.rounded(large ? 24 : 22)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: large ? 14 : 10) {
-            HStack {
-                Tile(symbol: symbol, size: large ? 28 : 20)
-                Spacer()
+        VStack(alignment: .leading, spacing: large ? 12 : 8) {
+            HStack(spacing: 8) {
+                Tile(symbol: symbol, size: large ? 24 : 20)
+                Text(name).font(.system(size: 12.5, weight: .medium)).foregroundStyle(NB.t2).lineLimit(1)
+                Spacer(minLength: 4)
                 if health == .checking {
                     ArcSpinner(size: 12)
                 } else if health == .bad {
                     Image(systemName: "xmark").font(.system(size: 11, weight: .heavy))
                 }
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(NB.secondary).foregroundStyle(NB.t2)
-                RollingText(text: value, font: NB.rounded(large ? 24 : 17), color: health == .bad ? NB.t1 : NB.t1)
-            }
+            RollingText(text: value, font: valueFont, color: NB.t1)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -996,6 +1002,8 @@ struct ServiceTile: View {
                 shape.fill(fill)
                 if health == .bad {
                     shape.strokeBorder(NB.t1, lineWidth: 1.5)
+                } else {
+                    shape.strokeBorder(NB.cardStroke, lineWidth: 1)
                 }
             }
         }
@@ -1039,13 +1047,13 @@ struct StrategyRow: View {
 extension NoticeBanner {
     @ViewBuilder var noticeActions: some View {
         if model.noticeDiagnostics {
-            InkButton(title: "Открыть диагностику", height: 26) { model.dismissNotice(); model.openWindow(.diagnostics) }
+            PillButton(title: "Открыть диагностику", height: 26) { model.dismissNotice(); model.openWindow(.diagnostics) }
         }
         if model.noticeCopy {
-            PillButton(title: "Скопировать отчёт", height: 26) { model.copyReport() }
+            CopyButton(title: "Скопировать отчёт", height: 26, minWidth: 136) { model.copyReport() }
         }
         if model.noticeMethods {
-            InkButton(title: "Открыть Способы", height: 26) { model.dismissNotice(); model.openMethods() }
+            PillButton(title: "Открыть Способы", height: 26) { model.dismissNotice(); model.openMethods() }
         }
     }
 }
@@ -1148,8 +1156,8 @@ struct LineNumberedEditor: NSViewRepresentable {
         textView.isAutomaticSpellingCorrectionEnabled = false
         textView.isContinuousSpellCheckingEnabled = false
         textView.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
-        textView.textColor = NSColor.nimbus(light: NSColor(hex: 0x0D0D0D), dark: NSColor(hex: 0xF4F4F4))
-        textView.insertionPointColor = NSColor.nimbus(light: NSColor(hex: 0xD3101E), dark: NSColor(hex: 0xFF3B2F))
+        textView.textColor = NSColor.nimbus(InkTokens.t1)
+        textView.insertionPointColor = NSColor.nimbus(InkTokens.ink)
         textView.textContainerInset = NSSize(width: 4, height: 8)
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = 20
@@ -1200,9 +1208,9 @@ struct LineNumberedEditor: NSViewRepresentable {
         func restyle(_ textView: NSTextView) {
             guard let storage = textView.textStorage else { return }
             let string = storage.string as NSString
-            let t1 = NSColor.nimbus(light: NSColor(hex: 0x0D0D0D), dark: NSColor(hex: 0xF4F4F4))
-            let t2 = NSColor.nimbus(light: NSColor(hex: 0x4E4E4D), dark: NSColor(hex: 0xAFAFAF))
-            let t3 = NSColor.nimbus(light: NSColor(hex: 0x626261), dark: NSColor(hex: 0x949494))
+            let t1 = NSColor.nimbus(InkTokens.t1)
+            let t2 = NSColor.nimbus(InkTokens.t2)
+            let t3 = NSColor.nimbus(InkTokens.line)
             storage.beginEditing()
             storage.addAttribute(.foregroundColor, value: t1, range: NSRange(location: 0, length: string.length))
             string.enumerateSubstrings(in: NSRange(location: 0, length: string.length), options: [.byLines, .substringNotRequired]) { _, range, _, _ in
@@ -1243,8 +1251,8 @@ final class LineNumberRuler: NSRulerView {
         guard let textView, let layout = textView.layoutManager, let container = textView.textContainer else { return }
         let string = textView.string as NSString
         let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
-        let t2 = NSColor.nimbus(light: NSColor(hex: 0x4E4E4D), dark: NSColor(hex: 0xAFAFAF))
-        let t3 = NSColor.nimbus(light: NSColor(hex: 0x626261), dark: NSColor(hex: 0x949494))
+        let t2 = NSColor.nimbus(InkTokens.t2)
+        let t3 = NSColor.nimbus(InkTokens.line)
         let caretLocation = textView.selectedRange().location
         let visible = textView.visibleRect
         let glyphs = layout.glyphRange(forBoundingRect: visible, in: container)
