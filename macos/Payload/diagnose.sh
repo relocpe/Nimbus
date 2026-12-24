@@ -121,8 +121,8 @@ VPN_PROCS=$(/bin/ps -axo comm= 2>/dev/null | /usr/bin/awk 'BEGIN{IGNORECASE=1}
 TUNNELS=$(/sbin/ifconfig -l 2>/dev/null | /usr/bin/tr ' ' '\n' | /usr/bin/awk '/^(utun|ipsec|ppp|tun|tap|wg)[0-9]+$/ && $0 != "utun50"' | /usr/bin/tr '\n' ' ')
 SKIPS=$(printf '%s\n' "$RULES" | /usr/bin/grep -Ec '^pass out quick (on [{]|inet6? to)' || true)
 case "$VPN_PROCS" in
-    *WARP*|*warp*) row WARN 'VPN' "$VPN_PROCS: перехватывает все соединения, обход не сработает" ;;
-    '') row OK 'VPN' 'известных VPN-процессов не видно' ;;
+    *WARP*|*warp*) row WARN 'VPN' "$VPN_PROCS: перехватывает весь трафик, обход не сработает" ;;
+    '') row OK 'VPN' 'не найден' ;;
     *) row OK 'VPN' "$VPN_PROCS: трафик туннеля Nimbus не трогает (правил-пропусков: $SKIPS)" ;;
 esac
 if [ -n "$TUNNELS" ] && [ -z "$VPN_PROCS" ]; then

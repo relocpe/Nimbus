@@ -13,19 +13,26 @@ using Nimbus.Core;
 namespace Nimbus;
 
 /// <summary>
-/// Critically damped spring as a WPF easing curve: x(t) = 1 − (1 + ωt)·e^(−ωt), normalised to end at 1.
-/// No overshoot — the same "dampingFraction 1" springs the Mac panel uses.
+/// Spring easing curve matching macOS Dictator springs (underdamped when DampingFraction &lt; 1, critically damped at 1).
 /// </summary>
 internal sealed class SpringEase : EasingFunctionBase
 {
     public double Response { get; set; } = 0.34;
     public double DurationSeconds { get; set; } = 0.6;
+    public double DampingFraction { get; set; } = 0.78;
 
     protected override double EaseInCore(double t)
     {
         var omega = 2 * Math.PI / Response;
-        double F(double x) => 1 - (1 + omega * x) * Math.Exp(-omega * x);
-        return F(t * DurationSeconds) / F(DurationSeconds);
+        var z = Math.Clamp(DampingFraction, 0.2, 1.0);
+        double F(double x)
+        {
+            if (z >= 0.999) return 1 - (1 + omega * x) * Math.Exp(-omega * x);
+            var wd = omega * Math.Sqrt(1 - z * z);
+            return 1 - Math.Exp(-z * omega * x) * (Math.Cos(wd * x) + z * omega / wd * Math.Sin(wd * x));
+        }
+        var end = F(DurationSeconds);
+        return Math.Abs(end) < 1e-6 ? t : F(t * DurationSeconds) / end;
     }
 
     protected override Freezable CreateInstanceCore() => new SpringEase();

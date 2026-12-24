@@ -236,6 +236,7 @@ final class TelegramService: @unchecked Sendable {
     private let queue = DispatchQueue(label: "nimbus.telegram")
     private(set) var port = 0
     var running: Bool { listener != nil }
+    var youtubeDnsPicked: Bool { youtube.frontendOverrideActive }
 
     /// Binds 127.0.0.1:port; completion on the main queue with nil or the reason.
     func start(port: Int, secretHex: String, completion: @escaping (Error?) -> Void) {

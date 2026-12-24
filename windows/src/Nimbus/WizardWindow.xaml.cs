@@ -86,32 +86,54 @@ internal partial class WizardWindow : Window
         DnsFix.Visibility = dns == DnsVerdict.Substituted ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private void SetPickBar(double fraction)
+    {
+        var target = Math.Clamp(fraction, 0, 1);
+        if (Motion.Reduce)
+        {
+            PickBarScale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleXProperty, null);
+            PickBarScale.ScaleX = target;
+            return;
+        }
+        var anim = new System.Windows.Media.Animation.DoubleAnimation(target, TimeSpan.FromMilliseconds(320))
+        {
+            EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut },
+        };
+        PickBarScale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleXProperty, anim);
+    }
+
     private void UpdatePick()
     {
         var progress = model.TestProgress ?? "";
         var m = Regex.Match(progress, @"(\d+)\s*/\s*(\d+)");
         if (model.Testing)
         {
-            StartPick.IsEnabled = false;
-            StartPick.Content = "Подбираем…";
+            StartPick.Visibility = Visibility.Collapsed;
             if (m.Success)
             {
                 PickCount.Text = $"{m.Groups[1].Value} из {m.Groups[2].Value}";
-                PickBar.Value = double.Parse(m.Groups[1].Value) / Math.Max(1, double.Parse(m.Groups[2].Value));
+                SetPickBar(Math.Max(0.08, double.Parse(m.Groups[1].Value) / Math.Max(1, double.Parse(m.Groups[2].Value))));
+            }
+            else
+            {
+                SetPickBar(0.08);
             }
             var colon = progress.IndexOf(": ", StringComparison.Ordinal);
             PickName.Text = colon >= 0 ? progress[(colon + 2)..] : progress;
         }
+        else if (model.TestBest.Length > 0)
+        {
+            StartPick.Visibility = Visibility.Collapsed;
+            PickName.Text = model.StrategyName;
+            PickId.Text = model.TestBest;
+            SetPickBar(1);
+        }
         else
         {
+            StartPick.Visibility = Visibility.Visible;
             StartPick.IsEnabled = true;
-            StartPick.Content = model.TestBest.Length > 0 ? "Подобрать снова" : "Подобрать сейчас";
-            if (model.TestBest.Length > 0)
-            {
-                PickName.Text = model.StrategyName;
-                PickId.Text = model.TestBest;
-                PickBar.Value = 1;
-            }
+            StartPick.Content = "Подобрать сейчас";
+            SetPickBar(0);
         }
         DiscordValue.Text = model.DiscordText;
         YouTubeValue.Text = model.YouTubeText;

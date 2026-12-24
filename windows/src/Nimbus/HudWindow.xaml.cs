@@ -99,6 +99,7 @@ internal partial class HudWindow : Window
             ClipPanel();
             QueueWindowShape();
             UpdateGutter();
+            MoveSidePill(animate: false);
             if (model.PaletteOpen) ShowPalette(animate: false);
             if (model.Page == HudPage.Diagnostics) ResolveDiagnostics(animate: false);
         };
@@ -120,8 +121,10 @@ internal partial class HudWindow : Window
         {
             case nameof(HudModel.Page):
                 MorphToPage(model.Page);
+                MoveSidePill(animate: IsVisible);
                 if (model.Page == HudPage.Phone) FillPhoneHelp();
                 break;
+            case nameof(HudModel.LanProxyOn):
             case nameof(HudModel.LanProxyHost):
                 if (model.Page == HudPage.Phone) FillPhoneHelp();
                 break;
@@ -903,7 +906,7 @@ internal partial class HudWindow : Window
     }
     private void ToggleTelegram_Click(object sender, RoutedEventArgs e) => model.ToggleTelegram();
     private void ConnectTelegram_Click(object sender, RoutedEventArgs e) => model.ConnectTelegram();
-    private void CopyTelegramLink_Click(object sender, RoutedEventArgs e) => model.CopyTelegramLink();
+    private void CopyTelegramLink_Click(object sender, RoutedEventArgs e) { model.CopyTelegramLink(); FlashCopied(sender as Button); }
     private void TelegramPort_LostFocus(object sender, RoutedEventArgs e) => model.CommitTelegramPort();
     private void TelegramPort_KeyDown(object sender, KeyEventArgs e)
     {
@@ -913,7 +916,7 @@ internal partial class HudWindow : Window
     }
     private void ToggleEncryptedDns_Click(object sender, RoutedEventArgs e) => model.ToggleEncryptedDns();
     private void ToggleLanProxy_Click(object sender, RoutedEventArgs e) => model.ToggleLanProxy();
-    private void CopyLanProxy_Click(object sender, RoutedEventArgs e) => model.CopyLanProxy();
+    private void CopyLanProxy_Click(object sender, RoutedEventArgs e) { model.CopyLanProxy(); if (model.LanProxyHasHost) FlashCopied(sender as Button); }
     private void CheckSite_Click(object sender, RoutedEventArgs e) => model.CheckSite();
     private void AddSite_Click(object sender, RoutedEventArgs e) => model.AddSiteToList();
     private void SiteInput_KeyDown(object sender, KeyEventArgs e)
@@ -933,14 +936,15 @@ internal partial class HudWindow : Window
     private void ListRow_Click(object sender, RoutedEventArgs e) => model.OpenList((string)((Button)sender).Tag);
     private void SaveList_Click(object sender, RoutedEventArgs e) => Save();
     private void Logs_Click(object sender, RoutedEventArgs e) => model.OpenLogs();
-    private void CopyLogs_Click(object sender, RoutedEventArgs e) => model.CopyLogs();
+    private void CopyLogs_Click(object sender, RoutedEventArgs e) { model.CopyLogs(); FlashCopied(sender as Button); }
     private void Restart_Click(object sender, RoutedEventArgs e) => model.RestartService();
     private void GitHub_Click(object sender, RoutedEventArgs e) => model.OpenGitHub();
     private void InstallUpdate_Click(object sender, RoutedEventArgs e) => model.InstallUpdate();
     private void FindAndApply_Click(object sender, RoutedEventArgs e) => model.FindAndApply();
     private void UpdateLists_Click(object sender, RoutedEventArgs e) => model.UpdateLists();
     private void Diagnostics_Click(object sender, RoutedEventArgs e) => model.OpenDiagnostics();
-    private void CopyDiagnostics_Click(object sender, RoutedEventArgs e) => model.CopyDiagnostics();
+    private void CopyDiagnostics_Click(object sender, RoutedEventArgs e) { model.CopyDiagnostics(); if (model.HasDiagnosticText) FlashCopied(sender as Button); }
+    private void FixTcpTimestamps_Click(object sender, RoutedEventArgs e) => model.FixTcpTimestamps();
     private void ToggleAutoPause_Click(object sender, RoutedEventArgs e) => model.ToggleAutoPause();
     private void AddBypass_Click(object sender, RoutedEventArgs e) => model.AddBypass();
     private void AddExclude_Click(object sender, RoutedEventArgs e) => model.AddExclude();
@@ -949,19 +953,83 @@ internal partial class HudWindow : Window
         if (((Button)sender).Tag is UserEntryRow row) model.RemoveUserEntry(row);
     }
 
-    private void UpdateTestBar()
+    private readonly Dictionary<Button, (object? Original, DispatcherTimer Timer)> copyTimers = new();
+
+    private void FlashCopied(Button? button)
     {
-        if (TestBarFill == null) return;
-        var width = TestBarFill.ActualWidth;
-        if (width <= 0)
+        if (button == null || button.Content is not string) return;
+        if (copyTimers.TryGetValue(button, out var prev))
         {
-            // just made visible: measure first
-            if (model.ShowTestBar) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => { if (TestBarFill.ActualWidth > 0) UpdateTestBar(); });
+            prev.Timer.Stop();
+            button.Content = prev.Original;
+            copyTimers.Remove(button);
+        }
+        var original = button.Content;
+        if (button.MinWidth < 112 && button.ActualWidth > 0) button.MinWidth = Math.Max(112, button.ActualWidth);
+        button.Content = "✓ Скопировано";
+        if (!Motion.Reduce)
+        {
+            button.BeginAnimation(OpacityProperty, new DoubleAnimation(0.7, 1, TimeSpan.FromMilliseconds(120)));
+        }
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1400) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            button.Content = original;
+            copyTimers.Remove(button);
+        };
+        copyTimers[button] = (original, timer);
+        timer.Start();
+    }
+
+    private void MoveSidePill(bool animate)
+    {
+        if (SideItems == null || SideSelectionPill == null || SideSelectionShift == null) return;
+        var key = model.SidebarKey;
+        Button? target = null;
+        foreach (var child in SideItems.Children)
+        {
+            if (child is Button b && Equals(b.CommandParameter?.ToString(), key))
+            {
+                target = b;
+                break;
+            }
+        }
+        if (target == null) return;
+        if (SideItems.ActualHeight <= 0 || target.ActualHeight <= 0)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => MoveSidePill(animate: false));
             return;
         }
-        // scale, not Width: the fill moves without a layout pass per frame
-        var target = Math.Max(4 / width, Math.Clamp(model.TestFraction, 0, 1));
-        TestBarScale.BeginAnimation(ScaleTransform.ScaleXProperty, Motion.To(target, SpringKind.Smooth));
+        var y = target.TransformToAncestor(SideItems).Transform(new Point(0, 0)).Y;
+        if (!animate || Motion.Reduce)
+        {
+            SideSelectionShift.BeginAnimation(TranslateTransform.YProperty, null);
+            SideSelectionShift.Y = y;
+            return;
+        }
+        var anim = new DoubleAnimation(y, TimeSpan.FromMilliseconds(260))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        };
+        SideSelectionShift.BeginAnimation(TranslateTransform.YProperty, anim);
+    }
+
+    private void UpdateTestBar()
+    {
+        if (TestBarFill == null || TestBarScale == null) return;
+        var target = Math.Max(0.08, Math.Clamp(model.TestFraction, 0, 1));
+        if (Motion.Reduce)
+        {
+            TestBarScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            TestBarScale.ScaleX = target;
+            return;
+        }
+        var anim = new DoubleAnimation(target, TimeSpan.FromMilliseconds(320))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        };
+        TestBarScale.BeginAnimation(ScaleTransform.ScaleXProperty, anim);
     }
 
     private void FillPhoneHelp() => PhoneHelpContent.Fill(PhoneHelp, this, model);

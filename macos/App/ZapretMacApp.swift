@@ -508,7 +508,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             hudModel.update(\.testEnabled, !cancellingTest)
         } else {
-            hudModel.update(\.testTitle, hudModel.testRows.isEmpty ? "Тест стратегий" : "Повторить тест")
+            hudModel.update(\.testTitle, hudModel.testRows.isEmpty ? "Проверка способов" : "Повторить тест")
             hudModel.update(\.testEnabled, !busy)
         }
         if window.isVisible && (hudModel.page == .logs || hudModel.page == .diagnostics) {
@@ -770,11 +770,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func applyNamedStrategy(_ name: String) {
         guard let id = strategies.first(where: { $0.name == name })?.id else {
-            showError("Не нашёл стратегию \(name)")
+            showError("Не нашёл способ \(name)")
             return
         }
         selectStrategy(id: id)
-        showNotice("Стратегия: \(name)")
+        showNotice("Способ: \(name)")
     }
 
     private static func listTitle(_ name: String) -> String {
@@ -1324,7 +1324,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if hudModel.lanProxyOn { hudModel.update(\.lanProxyHost, LanProxyService.lanAddress() ?? "") }
         // VPN traffic is left alone, so a VPN is a note, not a warning; only a client that takes over every connection is
         let fullTunnel = reason.map(TunnelProbe.isFullTunnelClient) ?? false
-        hudModel.update(\.vpnWarning, fullTunnel ? "\(reason ?? "WARP") · обход не сработает" : "")
+        hudModel.update(\.vpnWarning, fullTunnel ? "\(reason ?? "VPN") · обход не сработает" : "")
         hudModel.update(\.vpnNote, reason != nil && !fullTunnel ? "\(reason ?? "VPN") · не трогаем" : "")
         // auto-pause keeps its old meaning: everything goes through the VPN
         let warning = VpnProbe.defaultRouteIsTunnel(interface)
@@ -1476,6 +1476,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         guard !hudModel.diagnosticsRunning else { return }
         hudModel.diagnostics = []
+        hudModel.youtubeDnsPicked = dnsResolver.youtubeDnsPicked
         hudModel.diagnosticsRunning = true
         hudModel.diagnosticsElapsed = 0
         let started = Date()
@@ -1521,6 +1522,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var rows = Self.parseDiagnosticRows(text)
         if let problem { rows.append(DiagnosticItem(level: "FAIL", name: "Проверка", detail: problem)) }
         hudModel.diagnostics = rows
+        hudModel.youtubeDnsPicked = dnsResolver.youtubeDnsPicked
         hudModel.diagnosticText = Self.formatDiagnosticReport(rows)
         loadLogs()
     }
@@ -1549,7 +1551,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !text.isEmpty else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
-        showNotice("Отчёт скопирован")
     }
 
     private var userListsDir: URL { dataRoot.appendingPathComponent("lists", isDirectory: true) }
@@ -1834,6 +1835,7 @@ extension AppDelegate {
         if hudModel.lanProxyOn {
             lanProxy.stop()
             hudModel.lanProxyOn = false
+            hudModel.lanProxyHost = ""
             keepAwake(false)
             try? writeState("0", to: dataFile("lan-proxy-enabled"))
         } else {
@@ -1847,7 +1849,6 @@ extension AppDelegate {
         guard !hudModel.lanProxyHost.isEmpty else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(hudModel.lanProxyAddress, forType: .string)
-        showNotice("Адрес скопирован")
     }
 
     fileprivate func loadTelegram() {
@@ -1920,7 +1921,6 @@ extension AppDelegate {
     fileprivate func copyTelegramLink() {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(hudModel.telegramLink, forType: .string)
-        showNotice("Ссылка скопирована")
     }
 
     fileprivate func probeTelegram() {

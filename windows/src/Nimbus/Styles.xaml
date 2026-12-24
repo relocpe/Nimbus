@@ -8,6 +8,15 @@
         <local:HealthBrushConverter x:Key="HealthBrush" />
         <local:PhaseBrushConverter x:Key="PhaseBrush" />
         <local:EmptyToVisibilityConverter x:Key="EmptyVis" />
+        <Style x:Key="FocusRing">
+            <Setter Property="Control.Template">
+                <Setter.Value>
+                    <ControlTemplate>
+                        <Border Margin="-2" CornerRadius="16" BorderBrush="{DynamicResource FocusRingBrush}" BorderThickness="2" SnapsToDevicePixels="True" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
         <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
         <!-- Segoe UI Variable optical faces (signal-spec §1): Display ≥ 20, Text 12–19, Small ≤ 11 -->
@@ -130,13 +139,13 @@
         </Style>
         <Style x:Key="Tag" TargetType="Border">
             <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
-            <Setter Property="CornerRadius" Value="4" />
-            <Setter Property="Padding" Value="6,1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="8,2" />
             <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Background" Value="{DynamicResource SelBrush}" />
-            <Setter Property="TextElement.FontSize" Value="10.5" />
-            <Setter Property="TextElement.FontWeight" Value="Medium" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource T2Brush}" />
+            <Setter Property="Background" Value="{DynamicResource Card2Brush}" />
+            <Setter Property="TextElement.FontSize" Value="11" />
+            <Setter Property="TextElement.FontWeight" Value="SemiBold" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource T1Brush}" />
         </Style>
         <Style x:Key="TagAccent" TargetType="Border" BasedOn="{StaticResource Tag}">
             <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
@@ -148,8 +157,8 @@
             <Setter Property="Foreground" Value="{DynamicResource T1Brush}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Focusable" Value="False" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Focusable" Value="True" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -218,7 +227,10 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Root" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="16" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Root" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="16" Padding="{TemplateBinding Padding}" RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform>
+                                <ScaleTransform x:Name="PressScale" ScaleX="1" ScaleY="1" />
+                            </Border.RenderTransform>
                             <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -226,7 +238,8 @@
                                 <Setter TargetName="Root" Property="Background" Value="{DynamicResource HoverBrush}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Root" Property="Opacity" Value="0.75" />
+                                <Setter TargetName="PressScale" Property="ScaleX" Value="0.93" />
+                                <Setter TargetName="PressScale" Property="ScaleY" Value="0.93" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Root" Property="Opacity" Value="0.45" />
@@ -243,12 +256,51 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Root" Background="{DynamicResource InkBrush}" CornerRadius="20" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Root" Background="{DynamicResource InkBrush}" CornerRadius="20" Padding="{TemplateBinding Padding}" RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform>
+                                <ScaleTransform x:Name="PressScale" ScaleX="1" ScaleY="1" />
+                            </Border.RenderTransform>
                             <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Root" Property="Opacity" Value="0.8" />
+                                <Setter TargetName="PressScale" Property="ScaleX" Value="0.93" />
+                                <Setter TargetName="PressScale" Property="ScaleY" Value="0.93" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Root" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- Hero toggle: inverted ink capsule when off (matching macOS InkButton), secondary pill when on -->
+        <Style x:Key="HeroToggleBtn" TargetType="Button" BasedOn="{StaticResource Btn}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Root" Background="{DynamicResource BtnBrush}" CornerRadius="18" Padding="{TemplateBinding Padding}" RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform>
+                                <ScaleTransform x:Name="PressScale" ScaleX="1" ScaleY="1" />
+                            </Border.RenderTransform>
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding SwitchOn}" Value="False">
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource InkBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource OnInkBrush}" />
+                            </DataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding SwitchOn}" Value="True" />
+                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource HoverBrush}" />
+                            </MultiDataTrigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="PressScale" Property="ScaleX" Value="0.93" />
+                                <Setter TargetName="PressScale" Property="ScaleY" Value="0.93" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Root" Property="Opacity" Value="0.45" />
@@ -305,8 +357,8 @@
             <Setter Property="Width" Value="44" />
             <Setter Property="Height" Value="20" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Focusable" Value="False" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Focusable" Value="True" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -356,7 +408,7 @@
                                 <Setter TargetName="Knob" Property="Width" Value="30" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Track" Property="Opacity" Value="0.5" />
+                                <Setter TargetName="Track" Property="Opacity" Value="0.45" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -368,10 +420,10 @@
         <!-- 32 px bordered input -->
         <Style x:Key="InputBox" TargetType="Border">
             <Setter Property="Height" Value="32" />
-            <Setter Property="CornerRadius" Value="4" />
-            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="CornerRadius" Value="16" />
+            <Setter Property="Padding" Value="12,0" />
             <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource Line2Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SepBrush}" />
             <Setter Property="BorderThickness" Value="1" />
         </Style>
         <Style x:Key="Field" TargetType="TextBox">
@@ -382,7 +434,7 @@
             <Setter Property="Foreground" Value="{DynamicResource T1Brush}" />
             <Setter Property="CaretBrush" Value="{DynamicResource AccentBrush}" />
             <Setter Property="SelectionBrush" Value="{DynamicResource AccentBrush}" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
         </Style>
         <Style x:Key="Placeholder" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource T3Brush}" />
@@ -393,7 +445,8 @@
         <!-- segmented control (Логи: Все / nimbus / engine) -->
         <Style x:Key="Segment" TargetType="RadioButton">
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Focusable" Value="True" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
             <Setter Property="FontSize" Value="11.5" />
             <Setter Property="Foreground" Value="{DynamicResource T2Brush}" />
             <Setter Property="Template">
@@ -514,8 +567,8 @@
         <!-- r12 «Сигнал», Windows 11: bordered card, square-ish controls -->
         <Style x:Key="WCard" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource CardBrush}" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="12" />
         </Style>
         <Style x:Key="SetCard" TargetType="Border" BasedOn="{StaticResource WCard}">
@@ -526,8 +579,14 @@
         <Style x:Key="GroupLabel" TargetType="TextBlock">
             <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource T1Brush}" />
+            <Setter Property="Margin" Value="4,0,0,8" />
+        </Style>
+        <Style x:Key="SideGroupLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource T2Brush}" />
-            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="Margin" Value="16,14,12,4" />
         </Style>
         <!-- service value by state: ok «42 мс» bodyStrong t1, bad «нет ответа» label warn, off t3, checking t2 -->
         <Style x:Key="ServiceValue" TargetType="TextBlock" BasedOn="{StaticResource Body}">
@@ -585,7 +644,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Root" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="12,0,10,0">
+                        <Border x:Name="Root" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource SepBrush}" BorderThickness="1" CornerRadius="16" Padding="14,0,12,0">
                             <DockPanel>
                                 <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" Margin="8,0,0,0" />
                                 <ContentPresenter VerticalAlignment="Center" />
@@ -689,7 +748,8 @@
             <Setter Property="Height" Value="36" />
             <Setter Property="Margin" Value="8,1" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Focusable" Value="True" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
             <Setter Property="Foreground" Value="{DynamicResource T1Brush}" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="Medium" />
@@ -721,7 +781,7 @@
                                 <Trigger.Value>
                                     <sys:Boolean>True</sys:Boolean>
                                 </Trigger.Value>
-                                <Setter TargetName="Pill" Property="Background" Value="{DynamicResource InkBrush}" />
+                                <Setter TargetName="Pill" Property="Background" Value="Transparent" />
                                 <Setter TargetName="Tile" Property="Visibility" Value="Hidden" />
                                 <Setter TargetName="Glyph" Property="FontSize" Value="16" />
                                 <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource OnInkBrush}" />

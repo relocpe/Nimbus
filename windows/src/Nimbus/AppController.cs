@@ -130,7 +130,7 @@ internal sealed class AppController
         {
             var visible = model.VisibleLogRows;
             var text = visible.Count == 0 ? model.Logs : string.Join("\n", visible.Select(r => $"{r.Time} {r.Level} {r.Source} {r.Text}"));
-            try { Clipboard.SetText(text); ShowNotice("Логи скопированы"); }
+            try { Clipboard.SetText(text); }
             catch (Exception ex) { ShowError(ex.Message); }
         };
         model.RestartService = () => { if (Engine.IsRunning) { RunEngineOperation(() => Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter, youtubeWsMode: SelectedYoutubeWs)); } };
@@ -141,6 +141,7 @@ internal sealed class AppController
         model.FindAndApply = FindAndApply;
         model.UpdateLists = UpdateLists;
         model.OpenDiagnostics = OpenDiagnostics;
+        model.FixTcpTimestamps = FixTcpTimestamps;
         model.OpenLogs = () => { LoadLogs(); model.Page = HudPage.Diagnostics; };
         model.CopyDiagnostics = CopyDiagnostics;
         model.CopyReport = CopyDiagnostics;
@@ -164,7 +165,7 @@ internal sealed class AppController
         model.ConnectTelegram = () => { if (!model.TelegramOn) ToggleTelegram(); OpenShell(model.TelegramLink); };
         model.CopyTelegramLink = () =>
         {
-            try { Clipboard.SetText(model.TelegramLink); ShowNotice("Ссылка скопирована"); }
+            try { Clipboard.SetText(model.TelegramLink); }
             catch (Exception ex) { ShowError(ex.Message); }
         };
         model.CommitTelegramPort = CommitTelegramPort;
@@ -174,7 +175,7 @@ internal sealed class AppController
         {
             model.LanProxyHost = LanProxyService.LanAddress();
             if (!model.LanProxyHasHost) return;
-            try { Clipboard.SetText(model.LanProxyAddress); ShowNotice("Адрес скопирован"); }
+            try { Clipboard.SetText(model.LanProxyAddress); }
             catch (Exception ex) { ShowError(ex.Message); }
         };
         model.CheckSite = CheckSite;
@@ -252,7 +253,7 @@ internal sealed class AppController
         }
         else
         {
-            model.TestTitle = model.TestRows.Count == 0 ? "Тест стратегий" : "Повторить тест";
+            model.TestTitle = model.TestRows.Count == 0 ? "Проверка способов" : "Повторить тест";
             model.TestEnabled = !busy;
         }
         if (model.Page == HudPage.Logs) LoadLogs();
@@ -673,11 +674,11 @@ internal sealed class AppController
         var strategy = strategies.FirstOrDefault(s => s.Name == name);
         if (strategy == null)
         {
-            ShowError($"Не нашёл стратегию {name}");
+            ShowError($"Не нашёл способ {name}");
             return;
         }
         SelectStrategy(strategy.Id, automatic: true);
-        ShowNotice($"Стратегия: {name}");
+        ShowNotice($"Способ: {name}");
     }
 
     private void FindAndApply()
@@ -760,7 +761,7 @@ internal sealed class AppController
         if (autoId != null)
         {
             SelectStrategy(autoId, automatic: true);
-            if (autoName != null) ShowNotice("Стратегия: " + autoName);
+            if (autoName != null) ShowNotice("Подобран способ: " + autoName, methods: true);
         }
         else if (smart && !stopped && summary.Length > 0)
         {
@@ -1102,6 +1103,7 @@ internal sealed class AppController
         {
             lanProxy.Stop();
             model.LanProxyOn = false;
+            model.LanProxyHost = "";
             KeepAwake(false);
             State.Write(Paths.LanProxyEnabled, "0");
             return;
@@ -1312,7 +1314,7 @@ internal sealed class AppController
     {
         var fullTunnel = match.IsVpn && VpnSignatures.IsFullTunnelClient(match.Reason);
         // VPN traffic is left alone now, so a VPN is a note, not a warning; only a client that takes over every connection is
-        model.VpnWarning = fullTunnel ? (match.Reason ?? "WARP") + " · обход не сработает" : "";
+        model.VpnWarning = fullTunnel ? (match.Reason ?? "VPN") + " · обход не сработает" : "";
         model.VpnNote = match.IsVpn && !fullTunnel ? (match.Reason ?? "VPN") + " · не трогаем" : "";
         model.NetworkInterface = nicName;
         model.NetworkAddress = nicAddress;
@@ -1395,6 +1397,12 @@ internal sealed class AppController
         return files;
     }
 
+    private async void FixTcpTimestamps()
+    {
+        await Task.Run(Engine.EnableTcpTimestamps);
+        OpenDiagnostics();
+    }
+
     private async void OpenDiagnostics()
     {
         model.Page = HudPage.Diagnostics;
@@ -1403,6 +1411,7 @@ internal sealed class AppController
         model.Dns = DnsVerdict.Checking;
         model.Diagnostics = Array.Empty<DiagnosticViewRow>();
         model.DiagnosticsElapsed = 0;
+        model.YoutubeDnsPicked = dns.YoutubeDnsPicked;
         model.DiagnosticsRunning = true;
         var watch = Stopwatch.StartNew();
         IReadOnlyList<DiagnosticRow> rows;
@@ -1428,6 +1437,7 @@ internal sealed class AppController
             all.Add(new DiagnosticRow("DNS", level, DnsSubstitution.Text(model.Dns)));
         }
         model.Diagnostics = all.Select((r, i) => new DiagnosticViewRow(r.LevelText, r.Name, r.Detail, i > 0)).ToList();
+        model.YoutubeDnsPicked = dns.YoutubeDnsPicked;
         model.DiagnosticText = SystemDiagnostics.Format(all);
     }
 
@@ -1437,7 +1447,6 @@ internal sealed class AppController
         {
             if (model.DiagnosticText.Length == 0) return;
             Clipboard.SetText(model.DiagnosticText);
-            ShowNotice("Отчёт скопирован");
         }
         catch (Exception ex)
         {

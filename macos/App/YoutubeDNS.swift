@@ -64,6 +64,12 @@ final class YoutubeDNSRouter: @unchecked Sendable {
         return .none
     }
 
+    var frontendOverrideActive: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return frontendPick != nil && frontendUntil > clock()
+    }
+
     /// Decides for a query and its upstream answer.
     func decide(name: String, type: UInt16, upstream: [UInt8]) async -> YoutubeDNSDecision {
         guard upstream.count >= 12 else { return .passThrough }

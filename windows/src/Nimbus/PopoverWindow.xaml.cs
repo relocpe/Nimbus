@@ -36,6 +36,10 @@ internal partial class PopoverWindow : Window
         // a fault offers both, on their own row under the status word
         HeroActions.Visibility = problem ? Visibility.Collapsed : Visibility.Visible;
         FaultActions.Visibility = problem ? Visibility.Visible : Visibility.Collapsed;
+        var len = model.StatusWord.Length;
+        var wordSize = len >= 9 ? 19.0 : len >= 7 ? 22.0 : 26.0;
+        System.Windows.Documents.TextElement.SetFontSize(HeroWord, wordSize);
+        HeroWord.Opacity = model.NotBusy ? 1.0 : 0.65;
         HeroMark.Reload();
     }
 

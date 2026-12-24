@@ -131,6 +131,9 @@ struct NimbusWindowView: View {
     @ObservedObject var model: HUDModel
     @Namespace private var ns
     @State private var landing: CGFloat = 1
+    @State private var landingWork: DispatchWorkItem?
+    @State private var hoveredSidebar: HUDPage?
+    @State private var activePop: CGFloat = 1
 
     private var current: SidebarItem { SidebarItem.of(model.page) }
 
@@ -194,8 +197,9 @@ struct NimbusWindowView: View {
                 }
                 .frame(width: 20, height: 20)
                 Text(item.title)
-                    .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(selected ? NB.onInk : NB.t1)
+                    .animation(Motion.rm(.easeOut(duration: 0.14)), value: selected)
                 Spacer()
             }
             .padding(.horizontal, 8)
@@ -203,11 +207,14 @@ struct NimbusWindowView: View {
             .background {
                 if selected {
                     Capsule().fill(NB.ink).matchedGeometryEffect(id: "selection", in: ns)
+                } else if hoveredSidebar == item.page {
+                    Capsule().fill(NB.card2)
                 }
             }
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SidebarPressStyle())
+        .onHover { hoveredSidebar = $0 ? item.page : (hoveredSidebar == item.page ? nil : hoveredSidebar) }
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -221,10 +228,13 @@ struct NimbusWindowView: View {
         withAnimation(Motion.reduce ? Motion.reduced : Motion.selection()) {
             model.page = item.page
         }
+        landingWork?.cancel()
         withAnimation(Motion.flight) { landing = Motion.reduce ? 1 : 1.10 }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
+        let work = DispatchWorkItem {
             withAnimation(Motion.pop) { landing = 1 }
         }
+        landingWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.26, execute: work)
         switch item.page {
         case .lists: model.openLists()
         case .diagnostics:
@@ -236,22 +246,31 @@ struct NimbusWindowView: View {
     private var miniStatus: some View {
         HStack(spacing: 10) {
             MarkImage(state: model.phase, size: 18)
-            StatusWord(state: model.phase, size: 13)
+            StatusWord(state: model.phase, size: 13, busy: model.busy)
             Spacer()
             Button { model.performToggle() } label: {
                 Image(systemName: model.switchOn ? "stop.fill" : "play.fill")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(NB.onInk)
+                    .contentTransition(.symbolEffect(.replace))
+                    .animation(Motion.easeOut(0.16), value: model.switchOn)
                     .frame(width: 26, height: 26)
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(NB.ink))
+                    .scaleEffect(activePop)
             }
             .buttonStyle(PressStyle())
             .disabled(model.busy)
+            .opacity(model.busy ? 0.65 : 1)
             .accessibilityLabel(model.switchOn ? "Выключить" : "Включить")
         }
         .padding(.horizontal, 12)
         .frame(height: 48)
         .background(RoundedRectangle(cornerRadius: NB.cardRadius, style: .continuous).fill(NB.page))
+        .onChange(of: model.phase) { _, next in
+            guard next == .on, !Motion.reduce else { return }
+            activePop = 0.97
+            withAnimation(Motion.pop) { activePop = 1 }
+        }
     }
 
     // MARK: page
@@ -339,7 +358,7 @@ struct NimbusWindowView: View {
                 if model.diagnosticsRunning {
                     Caption(text: String(format: "%.1f с", model.diagnosticsElapsed))
                 }
-                PillButton(title: "Скопировать отчёт", height: 36, enabled: !model.diagnostics.isEmpty) { model.copyDiagnostics() }
+                CopyButton(title: "Скопировать отчёт", height: 36, minWidth: 148, enabled: !model.diagnostics.isEmpty) { model.copyDiagnostics() }
                 InkButton(title: "Проверить снова", height: 36, enabled: !model.diagnosticsRunning) { model.openDiagnostics() }
             }
         case .editor:
@@ -418,7 +437,7 @@ struct ListsPage: View {
     @State private var builtIn = false
 
     private var tabs: [SegmentOption] {
-        [SegmentOption(id: "own", title: "Свои · \(model.userEntries.count)"), SegmentOption(id: "builtin", title: "Встроенные")]
+        [SegmentOption(id: "own", title: "Свои адреса · \(model.userEntries.count)"), SegmentOption(id: "builtin", title: "Встроенные списки")]
     }
 
     var body: some View {
@@ -437,7 +456,7 @@ struct ListsPage: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 InkField(placeholder: "Домен, IP или подсеть", text: $model.listInput, symbol: "plus", pasteAsList: true, onSubmit: model.addBypass)
-                InkButton(title: "Обход", height: 36, enabled: model.canSubmitList) { model.addBypass() }
+                InkButton(title: "Добавить", height: 36, enabled: model.canSubmitList) { model.addBypass() }
                 PillButton(title: "Исключить", height: 36, enabled: model.canSubmitList) { model.addExclude() }
             }
             Menu {
@@ -465,7 +484,7 @@ struct ListsPage: View {
                     HStack(spacing: 10) {
                         Text(entry.value).font(NB.mono(12.5)).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                         Spacer(minLength: 8)
-                        InkBadge(text: entry.badge, filled: entry.isBypass)
+                        InkBadge(text: entry.badge, muted: entry.isBypass)
                         Button { model.removeUserEntry(entry) } label: {
                             Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(NB.t2)
                                 .frame(width: 24, height: 24)
@@ -609,6 +628,8 @@ struct MethodsPage: View {
                     .frame(height: 4)
                     Text(model.testProgress.isEmpty ? " " : model.testProgress)
                         .font(.system(size: 13)).foregroundStyle(NB.t2).monospacedDigit()
+                        .contentTransition(Motion.reduce ? .opacity : .numericText(countsDown: false))
+                        .animation(Motion.selection(0.28), value: model.testProgress)
                 }
             }
             }
@@ -624,8 +645,10 @@ struct MethodsPage: View {
             GroupLabel(title: "Результаты проверки") {
                 if model.applyBestEnabled {
                     InkButton(title: model.applyBestTitle, height: 26) { model.applyBest() }
+                        .transition(.opacity)
                 }
             }
+            .animation(Motion.cascade, value: model.applyBestEnabled)
             Card {
                 ForEach(Array(model.testRows.enumerated()), id: \.element.id) { i, row in
                     if i > 0 { RowDivider(inset: 12) }
@@ -653,6 +676,7 @@ struct MethodsPage: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(model.busy || model.testing)
+                    .cascadeIn(min(i, 3))
                 }
                 if model.testRows.isEmpty {
                     Text(model.testing ? "Проверяем…" : model.testBest)
@@ -686,6 +710,16 @@ struct DiagnosticsPage: View {
                             .frame(maxWidth: .infinity, minHeight: 56)
                         }
                         DnsDiagnosticRow(model: model)
+                        if model.encryptedDnsOn {
+                            HStack(spacing: 12) {
+                                Text("DNS для YouTube").font(NB.rowTitle)
+                                Spacer(minLength: 12)
+                                Text(model.youtubeDnsPicked ? "адрес выбран" : "стандартный").font(NB.body).foregroundStyle(NB.t2)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
+                            if model.encryptedDnsOn || !model.diagnostics.isEmpty { RowDivider(inset: 12) }
+                        }
                         ForEach(Array(model.diagnostics.enumerated()), id: \.element.id) { i, item in
                             if i > 0 { RowDivider(inset: 12) }
                             DiagnosticRow(item: item)
@@ -724,7 +758,7 @@ struct DiagnosticsPage: View {
             }
             .cascadeIn(1)
             HStack(spacing: 10) {
-                PillButton(title: "Скопировать журнал") { model.copyLogs() }
+                CopyButton(title: "Скопировать журнал", minWidth: 156) { model.copyLogs() }
                 Spacer()
                 Button("Сообщить о проблеме") { model.openIssue() }
                     .buttonStyle(.plain).font(NB.rowTitle).underline()
@@ -804,7 +838,7 @@ struct SettingsPage: View {
                     }
                     RowDivider()
                     InkRow(symbol: "hand.raised.fill", title: "Не трогать") {
-                        InkField(placeholder: "IP или сеть через запятую", text: $model.leaveAlone, height: 30, onSubmit: model.commitLeaveAlone)
+                        InkField(placeholder: "203.0.113.0/24", text: $model.leaveAlone, height: 30, onSubmit: model.commitLeaveAlone)
                             .frame(maxWidth: 260)
                     }
                 }
@@ -851,7 +885,7 @@ struct SettingsPage: View {
                     .buttonStyle(.plain)
                     RowDivider()
                     Button(action: model.quit) {
-                        InkRow(symbol: "xmark", title: "Выйти из Nimbus")
+                        InkRow(symbol: "xmark", title: "Выйти")
                     }
                     .buttonStyle(.plain)
                 }
@@ -869,14 +903,14 @@ struct DnsRemarkRow: View {
     var body: some View {
         Card {
             HStack(spacing: 10) {
-                Text("Есть замечание: DNS подменяется").font(NB.rowTitle)
+                Text("DNS подменяется").font(NB.rowTitle)
                 Spacer()
                 if model.offerEncryptedDns {
-                    InkButton(title: "Включить зашифрованный DNS") { model.toggleEncryptedDns() }
+                    InkButton(title: "Включить DNS") { model.toggleEncryptedDns() }
                 } else {
-                    PillButton(title: "Как сменить DNS") { model.openDnsSettings() }
+                    PillButton(title: "Как сменить") { model.openDnsSettings() }
                 }
-                PillButton(title: "Проверить DNS", enabled: model.dns != .checking) { model.checkDns() }
+                PillButton(title: "Проверить", enabled: model.dns != .checking) { model.checkDns() }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -894,9 +928,9 @@ struct DnsDiagnosticRow: View {
                 Spacer(minLength: 12)
                 Text(model.dns.text).font(NB.body).foregroundStyle(NB.t2)
                 if model.offerEncryptedDns {
-                    InkButton(title: "Включить зашифрованный DNS", height: 26) { model.toggleEncryptedDns() }
+                    InkButton(title: "Включить DNS", height: 26) { model.toggleEncryptedDns() }
                 } else if model.dns == .substituted && !model.encryptedDnsOn {
-                    PillButton(title: "Как сменить DNS", height: 26) { model.openDnsSettings() }
+                    PillButton(title: "Как сменить", height: 26) { model.openDnsSettings() }
                 }
                 if model.dns == .checking {
                     ArcSpinner(size: 16)
@@ -1009,7 +1043,7 @@ struct TelegramPage: View {
             .cascadeIn(0)
             HStack(spacing: 10) {
                 InkButton(title: "Подключить Telegram", enabled: model.telegramOn) { model.connectTelegram() }
-                PillButton(title: "Скопировать ссылку", enabled: model.telegramOn) { model.copyTelegramLink() }
+                CopyButton(title: "Скопировать ссылку", minWidth: 154, enabled: model.telegramOn) { model.copyTelegramLink() }
             }
             .cascadeIn(1)
         }
@@ -1023,7 +1057,7 @@ struct SiteCheckCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            GroupLabel("Не открывается сайт")
+            GroupLabel("Проверка сайта")
             Card {
                 HStack(spacing: 10) {
                     InkField(placeholder: "example.com", text: $model.siteInput, height: 30, onSubmit: { if model.canCheckSite { model.checkSite() } })
@@ -1058,7 +1092,7 @@ struct SiteCheckCard: View {
                                 InkButton(title: "Добавить в обход", height: 30, enabled: !model.busy) { model.addSiteToList() }
                             }
                             if model.offerEncryptedDns {
-                                InkButton(title: "Включить зашифрованный DNS", height: 30, enabled: !model.busy) { model.toggleEncryptedDns() }
+                                InkButton(title: "Включить DNS", height: 30, enabled: !model.busy) { model.toggleEncryptedDns() }
                             }
                         }
                     }
@@ -1076,13 +1110,14 @@ struct PhonePage: View {
     @ObservedObject var model: HUDModel
     @State private var android = false
 
-    private var host: String { model.lanProxyHost.isEmpty ? "адрес компьютера" : model.lanProxyHost }
+    private var hasHost: Bool { model.lanProxyOn && !model.lanProxyHost.isEmpty }
+    private var host: String { model.lanProxyHost }
     private var port: String { String(model.lanProxyPort) }
 
     private var wifi: [String] {
         android
-            ? ["Настройки > Wi-Fi > ваша сеть > Изменить (или Дополнительно)", "Прокси > Вручную", "Узел: \(host), порт: \(port)", "Сохранить"]
-            : ["Настройки > Wi-Fi > (i) у вашей сети", "Настройка прокси > Вручную", "Сервер: \(host), порт: \(port)", "Сохранить"]
+            ? ["Настройки › Wi-Fi › ваша сеть › Изменить", "Прокси › Вручную", "Узел: \(host), порт: \(port)", "Сохранить"]
+            : ["Настройки › Wi-Fi › (i) у сети", "Прокси › Вручную", "Сервер: \(host), порт: \(port)", "Сохранить"]
     }
 
     var body: some View {
@@ -1093,31 +1128,37 @@ struct PhonePage: View {
                 }
                 if model.lanProxyOn {
                     RowDivider()
-                    InkRow(title: model.lanProxyAddress) {
-                        PillButton(title: "Копировать", height: 26, enabled: !model.lanProxyHost.isEmpty) { model.copyLanProxy() }
+                    if hasHost {
+                        InkRow(title: model.lanProxyAddress) {
+                            CopyButton(title: "Копировать", height: 26, minWidth: 112) { model.copyLanProxy() }
+                        }
+                    } else {
+                        InkRow(title: "нет сети")
                     }
                 }
             }
             .cascadeIn(0)
-            Card {
-                VStack(alignment: .leading, spacing: 12) {
-                    InkSegmented(options: [SegmentOption(id: "ios", title: "iPhone"), SegmentOption(id: "android", title: "Android")],
-                                 selection: android ? "android" : "ios", enabled: true) { android = $0 == "android" }
-                    steps(wifi)
-                    Text("Telegram").font(NB.rowTitle)
-                    HStack(alignment: .top, spacing: 14) {
-                        steps(["Наведите камеру телефона на код и откройте Telegram", "Или вручную: Настройки > Данные и память > Прокси > Добавить прокси > SOCKS5", "Сервер: \(host), порт: \(port)"])
-                        if let qr = QRImage.make(LanProxy.telegramLink(host: model.lanProxyHost, port: model.lanProxyPort)), !model.lanProxyHost.isEmpty {
-                            Image(nsImage: qr).interpolation(.none).resizable().frame(width: 132, height: 132)
+            if hasHost {
+                Card {
+                    VStack(alignment: .leading, spacing: 12) {
+                        InkSegmented(options: [SegmentOption(id: "ios", title: "iPhone"), SegmentOption(id: "android", title: "Android")],
+                                     selection: android ? "android" : "ios", enabled: true) { android = $0 == "android" }
+                        steps(wifi)
+                        Text("Telegram").font(NB.rowTitle)
+                        HStack(alignment: .top, spacing: 14) {
+                            steps(["Отсканируйте QR-код камерой", "Вручную: Данные и память › Прокси › SOCKS5 › \(host):\(port)"])
+                            if let qr = QRImage.make(LanProxy.telegramLink(host: host, port: model.lanProxyPort)) {
+                                Image(nsImage: qr).interpolation(.none).resizable().frame(width: 132, height: 132)
+                            }
                         }
+                        Text("Нужен один Wi-Fi и включённый компьютер. Для отключения выключите прокси в Wi-Fi и Telegram.")
+                            .font(NB.secondary).foregroundStyle(NB.t2).fixedSize(horizontal: false, vertical: true)
                     }
-                    Text("Компьютер должен быть включён и в той же сети Wi-Fi. Чтобы отключить, верните «Прокси: Выкл» в настройках Wi-Fi и выключите прокси в Telegram.")
-                        .font(NB.secondary).foregroundStyle(NB.t2).fixedSize(horizontal: false, vertical: true)
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .cascadeIn(1)
             }
-            .cascadeIn(1)
         }
     }
 

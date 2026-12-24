@@ -80,7 +80,7 @@ internal static class SystemDiagnostics
             }
             if (lower.Contains("timestamps") && (lower.Contains("disabled") || lower.Contains("отключен") || lower.Contains("disabled")))
             {
-                return new DiagnosticRow("TCP timestamps", DiagnosticLevel.Fail, "выключены — стратегии с fooling=ts не сработают");
+                return new DiagnosticRow("TCP timestamps", DiagnosticLevel.Fail, "выключены, часть способов не сработает");
             }
             return new DiagnosticRow("TCP timestamps", DiagnosticLevel.Warn, "не удалось разобрать ответ netsh");
         }
@@ -116,9 +116,9 @@ internal static class SystemDiagnostics
             }
             if (ours == 1)
             {
-                return new DiagnosticRow("winws", DiagnosticLevel.Pass, "работает копия Nimbus");
+                return new DiagnosticRow("winws", DiagnosticLevel.Pass, "работает");
             }
-            return new DiagnosticRow("winws", DiagnosticLevel.Pass, "процесс не запущен (движок выключен)");
+            return new DiagnosticRow("winws", DiagnosticLevel.Pass, "выключен");
         }
         catch (Exception ex)
         {
@@ -184,17 +184,17 @@ internal static class SystemDiagnostics
     {
         var match = DetectVpn();
         if (match.IsVpn && VpnSignatures.IsFullTunnelClient(match.Reason))
-            return new DiagnosticRow("VPN", DiagnosticLevel.Warn, (match.Reason ?? "WARP") + ": перехватывает все соединения, обход не сработает");
+            return new DiagnosticRow("VPN", DiagnosticLevel.Warn, (match.Reason ?? "VPN") + ": перехватывает весь трафик, обход не сработает");
         if (match.IsVpn) return new DiagnosticRow("VPN", DiagnosticLevel.Pass, (match.Reason ?? "туннель") + ": трафик туннеля Nimbus не трогает");
-        return new DiagnosticRow("VPN", DiagnosticLevel.Pass, "активного VPN-туннеля не видно");
+        return new DiagnosticRow("VPN", DiagnosticLevel.Pass, "не найден");
     }
 
     private static DiagnosticRow HttpsCheck()
     {
         var https = Task.Run(() => Net.ProbeAsync("https://www.cloudflare.com/")).GetAwaiter().GetResult();
         return https
-            ? new DiagnosticRow("HTTPS", DiagnosticLevel.Pass, "www.cloudflare.com отвечает")
-            : new DiagnosticRow("HTTPS", DiagnosticLevel.Warn, "www.cloudflare.com не ответил за 3 с");
+            ? new DiagnosticRow("HTTPS", DiagnosticLevel.Pass, "отвечает")
+            : new DiagnosticRow("HTTPS", DiagnosticLevel.Warn, "нет ответа (3 с)");
     }
 
     private static IEnumerable<NetworkInterface> SafeInterfaces()
