@@ -2,8 +2,7 @@ name: Screenshots
 
 # Renders the real macOS HUD (NimbusHUDView) and the Windows panel to PNG for docs/screenshots.
 on:
-  pull_request:
-    paths: ['macos/App/NimbusHUD.swift', 'macos/App/NimbusWindow.swift', 'macos/App/StatusMark.swift', 'macos/App/NimbusTheme.swift', 'macos/App/NimbusDesign.swift', 'macos/App/NimbusSupport.swift', 'macos/App/VpnDetect.swift', 'macos/App/NimbusCore.swift', 'macos/App/NimbusNet.swift', 'macos/App/YoutubeDNS.swift', 'macos/App/ZapretMacApp.swift', 'macos/App/DnsCheck.swift', 'macos/App/NimbusWizard.swift', 'macos/Screenshots/**', 'windows/src/Nimbus/**', '.github/workflows/screenshots.yml']
+  workflow_call:
   workflow_dispatch:
 
 jobs:

@@ -152,7 +152,17 @@ struct RenderHUD {
                 base(m)
                 m.page = .telegram
             }
-            shootWindow("\(stem)-\(theme)-window-games", dark: dark) { m in
+            shootWindow("\(stem)-\(theme)-window-phone", dark: dark) { m in
+                base(m)
+                m.page = .phone
+                m.lanProxyOn = true
+                m.lanProxyHost = "203.0.113.24"
+            }
+            shootWindow("\(stem)-\(theme)-window-phone-off", dark: dark) { m in
+                base(m)
+                m.page = .phone
+            }
+        shootWindow("\(stem)-\(theme)-window-games", dark: dark) { m in
                 base(m)
                 m.page = .games
                 m.ipsetMode = "any"

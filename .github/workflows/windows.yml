@@ -13,16 +13,9 @@ on:
       - '!**.md'
       - '!docs/**'
       - '!.github/ISSUE_TEMPLATE/**'
-  pull_request:
-    paths:
-      - '**'
-      - '!macos/**'
-      - 'macos/Payload/**'
-      - 'macos/Info.plist'
-      - '!**.md'
-      - '!docs/**'
-      - '!.github/ISSUE_TEMPLATE/**'
   workflow_dispatch:
+  # pull requests go through ci.yml, which calls this workflow and ends with the ci-ok gate
+  workflow_call:
 
 jobs:
   build:
@@ -66,6 +59,7 @@ jobs:
             throw "render failed ($($p.ExitCode))"
           }
           Get-ChildItem screens
+          Get-Content screens/navigation.txt
 
       - uses: actions/upload-artifact@v4
         with:

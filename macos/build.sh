@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+ROOT=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
 BUILD="$ROOT/build/macos"
 DIST="$ROOT/dist"
 APP="$BUILD/Nimbus.app"

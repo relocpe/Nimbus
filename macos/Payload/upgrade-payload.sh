@@ -7,7 +7,6 @@ DATA_ROOT=$2
 DEST='/Library/Application Support/ZapretMac'
 LABEL=io.github.nimbus.engine
 PLIST=/Library/LaunchDaemons/$LABEL.plist
-ENGINE="$DEST/run.sh"
 
 case "$DATA_ROOT" in
     /Users/*/'Library/Application Support/ZapretMac') ;;

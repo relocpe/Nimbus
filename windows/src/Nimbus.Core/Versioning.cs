@@ -17,6 +17,9 @@ public static class Versioning
         return dash > 0 ? display[..dash] : display;
     }
 
+    /// <summary>True for "v1.6.0-beta.1", "1.6.0-rc.1" and any other tag with a "-" suffix.</summary>
+    public static bool IsPrereleaseTag(string tag) => Split(tag).Pre.Length > 0;
+
     public static bool IsNewer(string candidateTag, string installed) =>
         Compare(candidateTag, installed) > 0;
 
@@ -67,7 +70,7 @@ public static class Versioning
 
 public sealed record ReleaseCandidate(string Tag, string DownloadUrl, string? Digest);
 
-/// <summary>Picks the update from the GitHub /releases list (pre-releases included, drafts skipped).</summary>
+/// <summary>Picks the update from the GitHub /releases list: only stable published releases, drafts and pre-releases are skipped.</summary>
 public static class ReleaseFeed
 {
     public static ReleaseCandidate? PickUpdate(string json, string assetName, string installed)
@@ -78,8 +81,10 @@ public static class ReleaseFeed
         foreach (var release in doc.RootElement.EnumerateArray())
         {
             if (release.TryGetProperty("draft", out var draft) && draft.ValueKind == JsonValueKind.True) continue;
+            if (release.TryGetProperty("prerelease", out var prerelease) && prerelease.ValueKind == JsonValueKind.True) continue;
             var tag = release.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";
-            if (tag.Length == 0 || !Versioning.IsNewer(tag, installed)) continue;
+            // a suffix like -beta.1 or -rc.1 marks a pre-release even when the flag is off
+            if (tag.Length == 0 || Versioning.IsPrereleaseTag(tag) || !Versioning.IsNewer(tag, installed)) continue;
             if (best != null && Versioning.Compare(tag, best.Tag) <= 0) continue;
             if (!release.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) continue;
             foreach (var asset in assets.EnumerateArray())

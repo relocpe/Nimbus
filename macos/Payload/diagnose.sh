@@ -19,7 +19,6 @@ exec 3>&1
 exec 1>"$LOG"
 
 ANCHOR=com.apple/zapret-macos
-TAB=$(printf '\t')
 
 row() {
     printf '%s\t%s\t%s\n' "$1" "$2" "$3"

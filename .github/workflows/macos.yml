@@ -4,9 +4,9 @@ on:
   push:
     branches: [master]
     paths-ignore: ['**.md', 'docs/**', 'windows/**', '.github/workflows/windows.yml']
-  pull_request:
-    paths-ignore: ['**.md', 'docs/**', 'windows/**', '.github/workflows/windows.yml']
   workflow_dispatch:
+  # pull requests go through ci.yml, which calls this workflow and ends with the ci-ok gate
+  workflow_call:
 
 jobs:
   build:
@@ -22,7 +22,11 @@ jobs:
             echo "$RUNNER_TEMP/shellcheck-v0.12.0" >> "$GITHUB_PATH"
             export PATH="$RUNNER_TEMP/shellcheck-v0.12.0:$PATH"
           fi
-          shellcheck -x -S warning macos/Payload/run.sh macos/Payload/stop.sh macos/Payload/pf-lib.sh macos/Payload/conf-lib.sh macos/tests/pf-lib-test.sh macos/tests/conf-lib-test.sh macos/tests/overrides-test.sh macos/Payload/update-app.sh tools/update-ipsets.sh tools/nimbus-overrides.sh macos/Payload/dns-guard.sh macos/tests/dns-guard-test.sh macos/tests/strategy-test-test.sh macos/tests/run-sh-test.sh macos/tests/pf-reload-test.sh
+          # every shell script in the repo, not only the ones listed before
+          SCRIPTS=$(git ls-files '*.sh')
+          echo "$SCRIPTS"
+          # shellcheck disable=SC2086
+          shellcheck -x -S warning $SCRIPTS
           sh macos/tests/run-sh-test.sh
           sh macos/tests/pf-reload-test.sh
           sh macos/tests/pf-lib-test.sh
@@ -56,6 +60,12 @@ jobs:
           "$RUNNER_TEMP/youtube/test"
       - name: Strategy test keeps unreachable hosts
         run: sh macos/tests/strategy-test-test.sh
+      - name: Swift updater tests (skip drafts and pre-releases)
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          cp macos/tests/ReleaseVersionTests.swift "$RUNNER_TEMP/release/main.swift"
+          xcrun swiftc -O macos/App/NimbusSupport.swift macos/App/VpnDetect.swift "$RUNNER_TEMP/release/main.swift" -o "$RUNNER_TEMP/release/test"
+          "$RUNNER_TEMP/release/test"
       - name: Swift legacy settings tests
         run: |
           mkdir -p "$RUNNER_TEMP/legacy"
@@ -82,6 +92,8 @@ jobs:
         run: brew install luajit
       - name: Build
         run: bash ./macos/build.sh
+      - name: utunws2 --dry-run for every strategy
+        run: sh macos/tests/utunws2-dry-run.sh
       - name: Verify architectures
         run: |
           lipo -archs build/macos/Nimbus.app/Contents/MacOS/Nimbus
