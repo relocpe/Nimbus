@@ -440,12 +440,15 @@ internal sealed partial class HudModel : INotifyPropertyChanged
 
     public void ClosePalette() => PaletteOpen = false;
 
+    public Func<bool> ConfirmLeaveEditor = () => true;
+
     public void RunPalette(int? index = null)
     {
         var items = FilteredPalette;
         var i = index ?? paletteIndex;
         if (i < 0 || i >= items.Count) return;
         ClosePalette();
+        if (Page == HudPage.Editor && EditorDirty && !ConfirmLeaveEditor()) return;
         items[i].Run();
     }
 

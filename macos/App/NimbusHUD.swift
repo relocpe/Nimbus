@@ -469,7 +469,9 @@ final class HUDModel: ObservableObject {
         case Key.f: if findEnabled { findAndApply() }
         case Key.returnKey, Key.enter: performToggle()
         case Key.u: if canUpdateLists { updateLists() }
-        case Key.comma: page = .settings
+        case Key.comma:
+            if page == .editor, !confirmLeaveEditor() { return true }
+            page = .settings
         case Key.c:
             guard !textSelected, section == .diagnostics else { return false }
             copyLogs()
@@ -531,6 +533,11 @@ final class HUDController {
         panel.isReleasedWhenClosed = false
         panel.contentViewController = hosting
         model.requestClose = { [weak self] in self?.close() }
+        MotionSettings.startObserving()
+        NotificationCenter.default.publisher(for: MotionSettings.didChangeNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak model] _ in model?.objectWillChange.send() }
+            .store(in: &subscriptions)
         model.onPanelHeight = { [weak self] height in
             guard let self, height > 1, abs(height - self.panelHeight) > 0.5 else { return }
             self.panelHeight = height
@@ -673,7 +680,7 @@ final class HUDController {
             self.panel.orderOut(nil)
         }
         closeWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + (Motion.reduce ? 0.12 : 0.2), execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
     }
 
     private func startMonitors() {

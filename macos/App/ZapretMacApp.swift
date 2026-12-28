@@ -194,6 +194,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.show()
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if hudModel.page == .editor && hudModel.editorDirty {
+            return hudModel.confirmLeaveEditor() ? .terminateNow : .terminateCancel
+        }
+        return .terminateNow
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         stopExtras()
         if let authorization {

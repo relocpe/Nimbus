@@ -189,7 +189,7 @@ struct NimbusWindowView: View {
                     if selected {
                         Image(systemName: item.symbol)
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(NB.onInk)
+                            .foregroundStyle(NB.t1)
                     } else {
                         Tile(symbol: item.symbol, size: 20)
                             .modifier(Flight(id: "tile-" + item.id, ns: ns, source: true))
@@ -197,8 +197,8 @@ struct NimbusWindowView: View {
                 }
                 .frame(width: 20, height: 20)
                 Text(item.title)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(selected ? NB.onInk : NB.t1)
+                    .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                    .foregroundStyle(NB.t1)
                     .animation(Motion.rm(.easeOut(duration: 0.14)), value: selected)
                 Spacer()
             }
@@ -206,15 +206,16 @@ struct NimbusWindowView: View {
             .frame(height: 34)
             .background {
                 if selected {
-                    Capsule().fill(NB.ink).matchedGeometryEffect(id: "selection", in: ns)
+                    Capsule().fill(NB.card2).matchedGeometryEffect(id: "selection", in: ns)
                 } else if hoveredSidebar == item.page {
-                    Capsule().fill(NB.card2)
+                    Capsule().fill(NB.card2.opacity(0.6))
                 }
             }
             .contentShape(Capsule())
         }
         .buttonStyle(SidebarPressStyle())
         .onHover { hoveredSidebar = $0 ? item.page : (hoveredSidebar == item.page ? nil : hoveredSidebar) }
+        .accessibilityLabel(item.title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -251,11 +252,11 @@ struct NimbusWindowView: View {
             Button { model.performToggle() } label: {
                 Image(systemName: model.switchOn ? "stop.fill" : "play.fill")
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(NB.onInk)
+                    .foregroundStyle(NB.t1)
                     .contentTransition(.symbolEffect(.replace))
                     .animation(Motion.easeOut(0.16), value: model.switchOn)
                     .frame(width: 26, height: 26)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(NB.ink))
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(NB.button))
                     .scaleEffect(activePop)
             }
             .buttonStyle(PressStyle())
@@ -362,7 +363,7 @@ struct NimbusWindowView: View {
                 InkButton(title: "Проверить снова", height: 36, enabled: !model.diagnosticsRunning) { model.openDiagnostics() }
             }
         case .editor:
-            if model.editorDirty { InkBadge(text: "изменён") }
+            EmptyView()
         default:
             EmptyView()
         }
@@ -498,9 +499,28 @@ struct ListsPage: View {
             }
         }
         .cascadeIn(2)
+        let ownFiles = model.lists.filter { $0.id.contains("-user") }
+        if !ownFiles.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                GroupLabel("Файлы")
+                Card {
+                    ForEach(Array(ownFiles.enumerated()), id: \.element.id) { i, list in
+                        if i > 0 { RowDivider() }
+                        Button { model.openList(list.id) } label: {
+                            InkRow(symbol: list.external ? "arrow.up.right.square" : "doc.text", title: list.title) {
+                                RowValue(text: list.lines > 0 ? "\(list.lines)" : list.detail, chevron: true)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .cascadeIn(3)
+        }
     }
 
     @ViewBuilder private var builtInLists: some View {
+        let builtInFiles = model.lists.filter { !$0.id.contains("-user") }
         VStack(alignment: .leading, spacing: 8) {
             GroupLabel(title: "Встроенные списки") {
                 Button(model.updatingLists ? "Обновление…" : "Обновить") { model.updateLists() }
@@ -509,7 +529,7 @@ struct ListsPage: View {
                     .disabled(!model.canUpdateLists)
             }
             Card {
-                ForEach(Array(model.lists.enumerated()), id: \.element.id) { i, list in
+                ForEach(Array(builtInFiles.enumerated()), id: \.element.id) { i, list in
                     if i > 0 { RowDivider() }
                     Button { model.openList(list.id) } label: {
                         InkRow(symbol: list.external ? "arrow.up.right.square" : "doc.text", title: list.title) {
@@ -1147,7 +1167,13 @@ struct PhonePage: View {
                         HStack(alignment: .top, spacing: 14) {
                             steps(["Отсканируйте QR-код камерой", "Вручную: Данные и память › Прокси › SOCKS5 › \(host):\(port)"])
                             if let qr = QRImage.make(LanProxy.telegramLink(host: host, port: model.lanProxyPort)) {
-                                Image(nsImage: qr).interpolation(.none).resizable().frame(width: 132, height: 132)
+                                Image(nsImage: qr)
+                                    .interpolation(.none)
+                                    .resizable()
+                                    .frame(width: 128, height: 128)
+                                    .padding(10)
+                                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white))
+                                    .accessibilityLabel("QR-код для Telegram-прокси")
                             }
                         }
                         Text("Нужен один Wi-Fi и включённый компьютер. Для отключения выключите прокси в Wi-Fi и Telegram.")

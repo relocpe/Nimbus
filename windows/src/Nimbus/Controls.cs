@@ -199,7 +199,7 @@ internal static class Motion
         {
             if (child.Visibility != Visibility.Visible) continue;
             var delay = Reduce ? 0 : start + Math.Min(i, 14) * StaggerStep;
-            child.BeginAnimation(UIElement.OpacityProperty, FromTo(0, 1, SpringKind.Smooth, delay));
+            child.BeginAnimation(UIElement.OpacityProperty, Fade(0, 1, 150, delay));
             if (!Reduce)
             {
                 var t = new TranslateTransform(0, 6);
@@ -733,5 +733,67 @@ internal sealed class KeyCaps : StackPanel
         if (OnAccent) plain.SetResourceReference(TextBlock.ForegroundProperty, "OnAccentBrush");
         else plain.SetResourceReference(TextBlock.ForegroundProperty, "T3Brush");
         Children.Add(plain);
+    }
+}
+
+/// <summary>
+/// Native ToggleButton for Nimbus switches: exposes UIA TogglePattern while keeping IsChecked driven by the model
+/// (OnToggle is a no-op so Click asks the controller without breaking OneWay bindings), and respects Reduce Motion.
+/// </summary>
+internal sealed class NimbusSwitch : System.Windows.Controls.Primitives.ToggleButton
+{
+    private TranslateTransform? knobShift;
+    private bool initialized;
+
+    static NimbusSwitch()
+    {
+        IsCheckedProperty.OverrideMetadata(typeof(NimbusSwitch), new FrameworkPropertyMetadata(OnIsCheckedChanged));
+    }
+
+    protected override void OnToggle() { }
+
+    public override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+        knobShift = GetTemplateChild("KnobShift") as TranslateTransform;
+        SnapKnob();
+        initialized = true;
+    }
+
+    private static void OnIsCheckedChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is NimbusSwitch sw) sw.UpdateKnob(animate: sw.initialized && sw.IsLoaded);
+    }
+
+    private void SnapKnob()
+    {
+        if (knobShift == null) return;
+        knobShift.BeginAnimation(TranslateTransform.XProperty, null);
+        knobShift.X = IsChecked == true ? 14 : 0;
+    }
+
+    private void UpdateKnob(bool animate)
+    {
+        if (knobShift == null) return;
+        var target = IsChecked == true ? 14.0 : 0.0;
+        if (!animate || Theme.ForceReduceMotion)
+        {
+            SnapKnob();
+            return;
+        }
+        if (Motion.Reduce)
+        {
+            var anim = new DoubleAnimation(target, TimeSpan.FromMilliseconds(150))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            };
+            knobShift.BeginAnimation(TranslateTransform.XProperty, anim);
+            return;
+        }
+        var spring = new DoubleAnimation(target, TimeSpan.FromMilliseconds(750))
+        {
+            EasingFunction = new DampedSpringEase { Stiffness = 178.7, Damping = 18.72, Settle = 0.75 },
+        };
+        knobShift.BeginAnimation(TranslateTransform.XProperty, spring);
     }
 }

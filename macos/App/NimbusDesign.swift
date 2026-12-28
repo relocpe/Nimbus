@@ -24,7 +24,17 @@ extension NSColor {
     }
 
     static func nimbus(_ t: ThemeColor) -> NSColor {
-        .nimbus(light: NSColor(hex: t.light, alpha: t.lightAlpha), dark: NSColor(hex: t.dark, alpha: t.darkAlpha))
+        NSColor(name: nil) { appearance in
+            let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let hc = MotionSettings.increaseContrast
+            if dark {
+                let alpha = hc ? (t.highContrastDarkAlpha ?? t.darkAlpha) : t.darkAlpha
+                return NSColor(hex: t.dark, alpha: alpha)
+            } else {
+                let alpha = hc ? (t.highContrastLightAlpha ?? t.lightAlpha) : t.lightAlpha
+                return NSColor(hex: t.light, alpha: alpha)
+            }
+        }
     }
 }
 
@@ -63,9 +73,14 @@ enum NB {
     static let maxPanelHeight: CGFloat = 560
     static let sidebarWidth: CGFloat = 196
     static let windowSize = CGSize(width: 880, height: 600)
+    static let grid: CGFloat = 4
+    static let windowPadding: CGFloat = 32
     static let cardRadius: CGFloat = 12
     static let rowHeight: CGFloat = 44
 
+    // 4-step typography scale synced with design/tokens.json (30 / 15 / 13 / 11.5)
+    static let display = Font.system(size: 30, weight: .bold, design: .rounded)
+    static let heading = Font.system(size: 15, weight: .semibold)
     static let body = Font.system(size: 13)
     static let rowTitle = Font.system(size: 13, weight: .medium)
     static let secondary = Font.system(size: 11.5)
@@ -92,10 +107,10 @@ enum Motion {
     /// Switch knob and track: response 0.47, ζ 0.70 (4.6 % overshoot).
     static var toggle: Animation { rm(.spring(response: 0.47, dampingFraction: 0.70)) }
     static func easeOut(_ d: Double) -> Animation { rm(.timingCurve(0.22, 1, 0.36, 1, duration: d)) }
-    static func selection(_ d: Double = 0.4) -> Animation { rm(.timingCurve(0.3, 1.2, 0.4, 1, duration: d)) }
+    static func selection(_ d: Double = 0.26) -> Animation { rm(.timingCurve(0.3, 1.2, 0.4, 1, duration: d)) }
     static var flight: Animation { rm(.timingCurve(0.35, 0, 0.25, 1, duration: 0.26)) }
     static var press: Animation { rm(.timingCurve(0.42, 0, 0.58, 1, duration: 0.2)) }
-    static var close: Animation { rm(.timingCurve(0.42, 0, 1, 1, duration: 0.14)) }
+    static var close: Animation { rm(.timingCurve(0.42, 0, 1, 1, duration: 0.15)) }
     /// Older names used by the controllers.
     static var snappy: Animation { close }
     static var smooth: Animation { cascade }
