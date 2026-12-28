@@ -167,7 +167,7 @@
                     <!-- ===== Главная: r12 A «Сигнал», Windows 11 (r12/png/A-win-*-main-*.png) ===== -->
                     <DockPanel x:Name="MainPage" Visibility="{Binding IsMain, Converter={StaticResource Vis}}">
                         <!-- shared header (signal-spec §5): NIMBUS … проверено … ⋯ ⚙; it stays put while the rest scrolls -->
-                        <DockPanel x:Name="MainHeader" DockPanel.Dock="Top" Height="44" Margin="32,20,32,12" LastChildFill="False">
+                        <DockPanel x:Name="MainHeader" DockPanel.Dock="Top" Height="44" Margin="32,20,52,12" LastChildFill="False">
                             <Border DockPanel.Dock="Left" Style="{StaticResource PageTile}"><TextBlock Text="&#xE80F;" Style="{StaticResource PageTileGlyph}" /></Border>
                             <TextBlock DockPanel.Dock="Left" Text="Обзор" Style="{StaticResource PageTitle}" />
                             <TextBlock DockPanel.Dock="Right" Text="{Binding SinceText}" Style="{StaticResource Caption}" Foreground="{DynamicResource T2Brush}"
@@ -330,7 +330,7 @@
 
                     <!-- ===== Ещё ===== -->
                     <DockPanel x:Name="MorePage" Visibility="{Binding IsMore, Converter={StaticResource Vis}}">
-                        <DockPanel DockPanel.Dock="Top" Height="44" Margin="32,20,32,12" LastChildFill="False">
+                        <DockPanel DockPanel.Dock="Top" Height="44" Margin="32,20,52,12" LastChildFill="False">
                             <Border DockPanel.Dock="Left" Style="{StaticResource PageTile}"><TextBlock Text="&#xE9F5;" Style="{StaticResource PageTileGlyph}" /></Border>
                             <TextBlock DockPanel.Dock="Left" Text="Способы" Style="{StaticResource PageTitle}" />
                             <Button DockPanel.Dock="Right" Style="{StaticResource BtnPri}" Height="36" Content="{Binding AutoTitle}" Click="FindAndApply_Click" IsEnabled="{Binding FindEnabled}" VerticalAlignment="Center" />
@@ -370,7 +370,7 @@
                                 </DockPanel>
                             </Border>
                             <DockPanel Margin="4,24,4,8" Visibility="{Binding HasTestPanel, Converter={StaticResource Vis}}">
-                                <Button DockPanel.Dock="Right" Style="{StaticResource BtnPri}" Height="28" Click="ApplyBest_Click" IsEnabled="{Binding NotBusy}" Visibility="{Binding ApplyBestEnabled, Converter={StaticResource Vis}}" Content="{Binding ApplyBestTitle}" />
+                                <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Height="28" Click="ApplyBest_Click" IsEnabled="{Binding NotBusy}" Visibility="{Binding ApplyBestEnabled, Converter={StaticResource Vis}}" Content="{Binding ApplyBestTitle}" />
                                 <TextBlock Text="Результаты проверки" Style="{StaticResource GroupLabel}" Margin="0" VerticalAlignment="Center" />
                             </DockPanel>
                             <Border Style="{StaticResource WCard}" Visibility="{Binding HasTestPanel, Converter={StaticResource Vis}}">
@@ -653,7 +653,7 @@
                     <!-- ===== Логи ===== -->
                     <DockPanel x:Name="LogsPage" Visibility="{Binding IsLogs, Converter={StaticResource Vis}}">
                         <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,1">
-                            <DockPanel Height="44" Margin="32,20,32,12" LastChildFill="False">
+                            <DockPanel Height="44" Margin="32,20,52,12" LastChildFill="False">
                                 <Button DockPanel.Dock="Left" Style="{StaticResource Btn}" Width="44" Height="44" Padding="0" Margin="0,0,14,0" Click="Back_Click" ToolTip="Назад (Esc)" AutomationProperties.Name="Назад">
                                     <TextBlock Text="&#xE76B;" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center" HorizontalAlignment="Center" />
                                 </Button>
@@ -878,7 +878,7 @@
 
                     <!-- ===== Диагностика ===== -->
                     <DockPanel x:Name="DiagnosticsPage" Visibility="{Binding IsDiagnostics, Converter={StaticResource Vis}}">
-                        <DockPanel DockPanel.Dock="Top" Height="44" Margin="32,20,32,12" LastChildFill="False">
+                        <DockPanel DockPanel.Dock="Top" Height="44" Margin="32,20,52,12" LastChildFill="False">
                             <Border DockPanel.Dock="Left" Style="{StaticResource PageTile}"><TextBlock Text="&#xE9D9;" Style="{StaticResource PageTileGlyph}" /></Border>
                             <TextBlock DockPanel.Dock="Left" Text="Диагностика" Style="{StaticResource PageTitle}" />
                             <Button DockPanel.Dock="Right" Style="{StaticResource BtnPri}" Height="36" Click="Diagnostics_Click" IsEnabled="{Binding NotDiagnosticsRunning}" VerticalAlignment="Center" Content="Проверить снова" />
@@ -892,7 +892,7 @@
                             </DockPanel>
                         </Border>
                         <ScrollViewer Style="{StaticResource PageScroll}">
-                        <StackPanel x:Name="DiagnosticsRows" Margin="0,0,0,8">
+                        <StackPanel x:Name="DiagnosticsRows" Margin="26,0,26,16">
                             <DockPanel Margin="32,4,32,6" LastChildFill="False" Visibility="{Binding DiagnosticsRunning, Converter={StaticResource Vis}}">
                                 <local:ArcSpinner DockPanel.Dock="Right" />
                                 <local:RollingText DockPanel.Dock="Right" Text="{Binding DiagnosticsElapsedText}" Typography.NumeralAlignment="Tabular" TextElement.FontSize="11.5" TextElement.Foreground="{DynamicResource T2Brush}" Margin="0,0,8,0" />
