@@ -23,6 +23,7 @@ internal sealed class LanProxyService
     private CancellationTokenSource? cancel;
 
     public bool Running => listener != null;
+    public bool FirewallBlocked { get; private set; }
 
     public void Start(int port)
     {
@@ -48,7 +49,7 @@ internal sealed class LanProxyService
                 _ = Task.Run(() => HandleAsync(client, token));
             }
         });
-        Firewall(true, port);
+        EnsureFirewallRule(port);
         Log.Write($"lan proxy: on port {port}");
     }
 
@@ -58,16 +59,47 @@ internal sealed class LanProxyService
         cancel?.Cancel();
         try { listener.Stop(); } catch { }
         listener = null;
-        Firewall(false, 0);
+        FirewallBlocked = false;
+        DeleteFirewallRule();
     }
 
-    /// <summary>Inbound rule for the local subnet only; the app runs elevated.</summary>
-    private static void Firewall(bool add, int port)
+    /// <summary>Inbound rule for the local subnet only; verifies exit code and rule presence.</summary>
+    public bool EnsureFirewallRule(int port)
     {
         try
         {
             Netsh($"advfirewall firewall delete rule name=\"{RuleName}\"");
-            if (add) Netsh($"advfirewall firewall add rule name=\"{RuleName}\" dir=in action=allow protocol=TCP localport={port} remoteip=localsubnet");
+            var addCode = Netsh($"advfirewall firewall add rule name=\"{RuleName}\" dir=in action=allow protocol=TCP localport={port} remoteip=localsubnet");
+            var ok = addCode == 0 && IsFirewallRulePresent();
+            FirewallBlocked = !ok;
+            if (!ok) Log.Write($"lan proxy firewall: add exited {addCode}, rule missing or blocked");
+            return ok;
+        }
+        catch (Exception ex)
+        {
+            FirewallBlocked = true;
+            Log.Write("lan proxy firewall: " + ex.Message);
+            return false;
+        }
+    }
+
+    public static bool IsFirewallRulePresent()
+    {
+        try
+        {
+            return Netsh($"advfirewall firewall show rule name=\"{RuleName}\"") == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void DeleteFirewallRule()
+    {
+        try
+        {
+            Netsh($"advfirewall firewall delete rule name=\"{RuleName}\"");
         }
         catch (Exception ex)
         {
@@ -75,12 +107,14 @@ internal sealed class LanProxyService
         }
     }
 
-    private static void Netsh(string arguments)
+    private static int Netsh(string arguments)
     {
-        var psi = new ProcessStartInfo("netsh.exe", arguments) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true };
-        using var p = Process.Start(psi)!;
+        var psi = new ProcessStartInfo("netsh.exe", arguments) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        using var p = Process.Start(psi);
+        if (p == null) return -1;
         p.StandardOutput.ReadToEnd();
-        p.WaitForExit(10000);
+        p.StandardError.ReadToEnd();
+        return p.WaitForExit(10000) ? p.ExitCode : -1;
     }
 
     /// <summary>The Wi-Fi or Ethernet address phones should use; empty when there is none.</summary>

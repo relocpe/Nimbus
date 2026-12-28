@@ -51,31 +51,33 @@ internal static class Theme
     public static void Apply(ResourceDictionary resources, bool light)
     {
         IsLight = light;
+        var hc = SystemParameters.HighContrast;
         Color L(uint l, uint d) => light ? Hex(l) : Hex(d);
-        var page = L(0xFFFFFF, 0x0B0B0C);
-        var card = L(0xF5F5F6, 0x18181A);
-        var card2 = L(0xEAEAEC, 0x2A2A2D);
-        var sep = L(0xE5E5E7, 0x2A2A2D);
-        var line = L(0x76767B, 0x7C7C82);
+        // Synced with design/tokens.json (v2 refresh)
+        var page = L(0xFFFFFF, 0x0B0B0D);
+        var card = L(0xF6F6F8, 0x18181B);
+        var card2 = L(0xE9E9ED, 0x27272B);
+        var sep = hc ? L(0x98989F, 0x5E5E66) : L(0xE4E4E8, 0x2A2A2F);
+        var line = L(0x74747A, 0x7E7E86);
         var t1 = L(0x0A0A0A, 0xF5F5F7);
-        var t2 = L(0x656569, 0x98989F);
+        var t2 = L(0x636368, 0x9A9AA2);
         var ink = L(0x0A0A0A, 0xF5F5F7);
         var onInk = L(0xFFFFFF, 0x0A0A0A);
         Set(resources, "PageBrush", page);
         Set(resources, "PanelBrush", page);
         Set(resources, "PanelBaseBrush", page);
         Set(resources, "SolidBrush", page);
-        Set(resources, "PopBrush", L(0xFFFFFF, 0x1C1C1E));
-        Set(resources, "SideBrush", L(0xF2F2F3, 0x1C1C1E));
+        Set(resources, "PopBrush", L(0xFFFFFF, 0x1B1B1E));
+        Set(resources, "SideBrush", L(0xF3F3F5, 0x161618));
         Set(resources, "CardBrush", card);
         Set(resources, "Card2Brush", card2);
         Set(resources, "RaisedBrush", card);
-        Set(resources, "PopCardBrush", L(0xF5F5F6, 0x2A2A2D));
-        Set(resources, "PopButtonBrush", L(0xE8E8EA, 0x3A3A3C));
-        Set(resources, "BtnBrush", L(0xE8E8EA, 0x2C2C2E));
+        Set(resources, "PopCardBrush", L(0xF6F6F8, 0x26262A));
+        Set(resources, "PopButtonBrush", L(0xE8E8EC, 0x38383E));
+        Set(resources, "BtnBrush", L(0xE8E8EC, 0x2B2B30));
         Set(resources, "BorderBrush", sep);
         Set(resources, "SepBrush", sep);
-        Set(resources, "CardStrokeBrush", light ? Hex(0x0A0A0A, 0.05) : Hex(0xFFFFFF, 0.06));
+        Set(resources, "CardStrokeBrush", light ? Hex(0x0A0A0A, hc ? 0.32 : 0.06) : Hex(0xFFFFFF, hc ? 0.34 : 0.07));
         Set(resources, "FocusRingBrush", ink);
         Set(resources, "DividerBrush", sep);
         Set(resources, "ControlBrush", line);
@@ -87,11 +89,11 @@ internal static class Theme
         Set(resources, "T1Brush", t1);
         Set(resources, "T2Brush", t2);
         Set(resources, "T3Brush", t2);
-        Set(resources, "TileBrush", L(0x1D1D1F, 0x3A3A3C));
+        Set(resources, "TileBrush", L(0x1D1D1F, 0x3A3A3F));
         Set(resources, "TileGlyphBrush", L(0xFFFFFF, 0xF5F5F7));
         Set(resources, "InkBrush", ink);
         Set(resources, "OnInkBrush", onInk);
-        Set(resources, "OnInk2Brush", L(0xB4B4B9, 0x55555A));
+        Set(resources, "OnInk2Brush", L(0xB4B4BA, 0x55555C));
         Set(resources, "TermBrush", L(0x0A0A0A, 0x000000));
         Set(resources, "TermTextBrush", Hex(0xE8E8EA));
         Set(resources, "TermText2Brush", L(0x9A9AA0, 0x8E8E93));
@@ -104,7 +106,7 @@ internal static class Theme
         Set(resources, "WarnBrush", t1);
         Set(resources, "ErrBrush", t1);
         Set(resources, "ErrSoftBrush", card2);
-        Set(resources, "ScrimBrush", light ? Hex(0xFFFFFF, 0.60) : Hex(0x0B0B0C, 0.60));
+        Set(resources, "ScrimBrush", light ? Hex(0xFFFFFF, 0.60) : Hex(0x0B0B0D, 0.60));
         Set(resources, "KnobBrush", onInk);
         Set(resources, "DotOffBrush", light ? Hex(0x0A0A0A, 0.30) : Hex(0xF5F5F7, 0.30));
         Set(resources, "RingBrush", line);
@@ -112,7 +114,7 @@ internal static class Theme
         // switch v2: on = ink track and an inverse knob; off = outline and a grey knob, dark fills the track
         Set(resources, "SwitchOnTrackBrush", ink);
         Set(resources, "SwitchOnKnobBrush", onInk);
-        Set(resources, "SwitchOffTrackBrush", light ? Colors.Transparent : Hex(0x2A2A2D));
+        Set(resources, "SwitchOffTrackBrush", light ? Colors.Transparent : Hex(0x27272B));
         Set(resources, "SwitchOffRingBrush", L(0x86868B, 0x8E8E93));
         Set(resources, "SwitchOffKnobBrush", L(0x86868B, 0x8E8E93));
         resources["PanelCornerRadius"] = new CornerRadius(PanelRadius);

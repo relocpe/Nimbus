@@ -302,8 +302,8 @@
             <Setter Property="FontWeight" Value="Medium" />
         </Style>
 
-        <!-- switch; state comes from Tag so a click only asks the controller -->
-        <Style x:Key="Switch" TargetType="Button">
+        <!-- switch: native ToggleButton (NimbusSwitch), IsChecked bound OneWay, motion respects Reduce Motion -->
+        <Style x:Key="Switch" TargetType="local:NimbusSwitch">
             <Setter Property="Width" Value="44" />
             <Setter Property="Height" Value="20" />
             <Setter Property="Cursor" Value="Hand" />
@@ -312,7 +312,7 @@
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="Button">
+                    <ControlTemplate TargetType="local:NimbusSwitch">
                         <Border x:Name="Track" CornerRadius="10" Background="{DynamicResource SwitchOffTrackBrush}">
                             <Grid>
                                 <Border x:Name="Ring" CornerRadius="10" BorderThickness="1.5" BorderBrush="{DynamicResource SwitchOffRingBrush}" IsHitTestVisible="False" />
@@ -324,35 +324,10 @@
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="Tag">
-                                <Trigger.Value>
-                                    <sys:Boolean>True</sys:Boolean>
-                                </Trigger.Value>
+                            <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Track" Property="Background" Value="{DynamicResource SwitchOnTrackBrush}" />
                                 <Setter TargetName="Ring" Property="Visibility" Value="Collapsed" />
                                 <Setter TargetName="Knob" Property="Background" Value="{DynamicResource SwitchOnKnobBrush}" />
-                                <Trigger.EnterActions>
-                                    <BeginStoryboard>
-                                        <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="KnobShift" Storyboard.TargetProperty="X" To="14" Duration="0:0:0.75">
-                                                <DoubleAnimation.EasingFunction>
-                                                    <local:DampedSpringEase Stiffness="178.7" Damping="18.72" Settle="0.75" />
-                                                </DoubleAnimation.EasingFunction>
-                                            </DoubleAnimation>
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </Trigger.EnterActions>
-                                <Trigger.ExitActions>
-                                    <BeginStoryboard>
-                                        <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="KnobShift" Storyboard.TargetProperty="X" To="0" Duration="0:0:0.75">
-                                                <DoubleAnimation.EasingFunction>
-                                                    <local:DampedSpringEase Stiffness="178.7" Damping="18.72" Settle="0.75" />
-                                                </DoubleAnimation.EasingFunction>
-                                            </DoubleAnimation>
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Knob" Property="Width" Value="30" />
@@ -649,6 +624,22 @@
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
+        <!-- 44x44 page header tile matching macOS Tile(symbol, size: 44) -->
+        <Style x:Key="PageTile" TargetType="Border">
+            <Setter Property="Width" Value="44" />
+            <Setter Property="Height" Value="44" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Background" Value="{DynamicResource TileBrush}" />
+            <Setter Property="Margin" Value="0,0,14,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="PageTileGlyph" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="Foreground" Value="{DynamicResource TileGlyphBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
         <Style x:Key="StatusWord" TargetType="TextBlock" BasedOn="{StaticResource PageTitle}">
             <Setter Property="FontSize" Value="32" />
         </Style>
@@ -702,9 +693,10 @@
                                 </Trigger.Value>
                                 <Setter TargetName="Pill" Property="Background" Value="Transparent" />
                                 <Setter TargetName="Tile" Property="Visibility" Value="Hidden" />
-                                <Setter TargetName="Glyph" Property="FontSize" Value="16" />
-                                <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource OnInkBrush}" />
-                                <Setter Property="Foreground" Value="{DynamicResource OnInkBrush}" />
+                                <Setter TargetName="Glyph" Property="FontSize" Value="14" />
+                                <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource T1Brush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource T1Brush}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

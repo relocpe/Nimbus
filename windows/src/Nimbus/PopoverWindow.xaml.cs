@@ -84,7 +84,7 @@ internal partial class PopoverWindow : Window
         if (!IsVisible || hiding) return;
         hiding = true;
         hiddenAt = DateTime.UtcNow;
-        var fade = Motion.Fade(Root.Opacity, 0, Motion.Reduce ? 130 : 150);
+        var fade = Motion.Fade(Root.Opacity, 0, 150);
         fade.Completed += (_, _) =>
         {
             if (!hiding) return;

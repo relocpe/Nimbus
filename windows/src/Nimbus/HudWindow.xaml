@@ -52,10 +52,10 @@
                                 <Button DockPanel.Dock="Right" Style="{StaticResource HeadIcon}" Width="26" Height="26" Click="ToggleService_Click" IsEnabled="{Binding NotBusy}" ToolTip="{Binding ToggleText}" AutomationProperties.Name="{Binding ToggleText}">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
-                                            <Border x:Name="Root" Width="26" Height="26" CornerRadius="8" Background="{DynamicResource InkBrush}">
+                                            <Border x:Name="Root" Width="26" Height="26" CornerRadius="8" Background="{DynamicResource BtnBrush}">
                                                 <Grid>
-                                                    <Path x:Name="StopGlyph" Data="{StaticResource GlyphStop}" Fill="{DynamicResource OnInkBrush}" Width="9" Height="9" Stretch="Fill" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
-                                                    <Path x:Name="PlayGlyph" Data="{StaticResource GlyphPlay}" Fill="{DynamicResource OnInkBrush}" Width="9" Height="9" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="1,0,0,0" />
+                                                    <Path x:Name="StopGlyph" Data="{StaticResource GlyphStop}" Fill="{DynamicResource T1Brush}" Width="9" Height="9" Stretch="Fill" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                                                    <Path x:Name="PlayGlyph" Data="{StaticResource GlyphPlay}" Fill="{DynamicResource T1Brush}" Width="9" Height="9" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="1,0,0,0" />
                                                 </Grid>
                                             </Border>
                                             <ControlTemplate.Triggers>
@@ -78,29 +78,29 @@
                             </DockPanel>
                         </Border>
                         <Grid>
-                            <Border x:Name="SideSelectionPill" Height="36" Margin="8,0" CornerRadius="18" Background="{DynamicResource InkBrush}" VerticalAlignment="Top" IsHitTestVisible="False">
+                            <Border x:Name="SideSelectionPill" Height="36" Margin="8,0" CornerRadius="18" Background="{DynamicResource Card2Brush}" VerticalAlignment="Top" IsHitTestVisible="False">
                                 <Border.RenderTransform>
                                     <TranslateTransform x:Name="SideSelectionShift" Y="1" />
                                 </Border.RenderTransform>
                             </Border>
-                            <StackPanel x:Name="SideItems">
-                                <Button Style="{StaticResource SideItem}" local:Side.Glyph="&#xE80F;" Content="Обзор" CommandParameter="overview" Click="Side_Click"
+                            <StackPanel x:Name="SideItems" AutomationProperties.Name="Навигация">
+                                <Button Style="{StaticResource SideItem}" local:Side.Glyph="&#xE80F;" Content="Обзор" AutomationProperties.Name="Обзор" CommandParameter="overview" Click="Side_Click"
                                         Tag="{Binding SidebarKey, Converter={StaticResource Eq}, ConverterParameter=overview}" />
                                 <TextBlock Text="Обход" Style="{StaticResource SideGroupLabel}" />
-                                <Button Style="{StaticResource SideItem}" local:Side.Glyph="&#xE8FD;" Content="Списки" CommandParameter="lists" Click="Side_Click"
+                                <Button Style="{StaticResource SideItem}" local:Side.Glyph="&#xE8FD;" Content="Списки" AutomationProperties.Name="Списки" CommandParameter="lists" Click="Side_Click"
                                         Tag="{Binding SidebarKey, Converter={StaticResource Eq}, ConverterParameter=lists}" />
-                                <Button Style="{StaticResource SideItem}" local:Side.Glyph="&#xE9F5;" Content="Способы" CommandParameter="methods" Click="Side_Click"
+                                <Button Style="{StaticResource SideItem}" local:Side.Glyph="&#xE9F5;" Content="Способы" AutomationProperties.Name="Способы" CommandParameter="methods" Click="Side_Click"
                                         Tag="{Binding SidebarKey, Converter={StaticResource Eq}, ConverterParameter=methods}" />
-                                <Button Style="{StaticResource SideItem}" local:Side.Glyph="&#xE7FC;" Content="Игры" CommandParameter="games" Click="Side_Click"
+                                <Button Style="{StaticResource SideItem}" local:Side.Glyph="&#xE7FC;" Content="Игры" AutomationProperties.Name="Игры" CommandParameter="games" Click="Side_Click"
                                         Tag="{Binding SidebarKey, Converter={StaticResource Eq}, ConverterParameter=games}" />
-                                <Button Style="{StaticResource SideItem}" local:Side.Glyph="&#xE724;" Content="Telegram" CommandParameter="telegram" Click="Side_Click"
+                                <Button Style="{StaticResource SideItem}" local:Side.Glyph="&#xE724;" Content="Telegram" AutomationProperties.Name="Telegram" CommandParameter="telegram" Click="Side_Click"
                                         Tag="{Binding SidebarKey, Converter={StaticResource Eq}, ConverterParameter=telegram}" />
-                                <Button Style="{StaticResource SideItem}" local:Side.Glyph="&#xE8EA;" Content="Телефон" CommandParameter="phone" Click="Side_Click"
+                                <Button Style="{StaticResource SideItem}" local:Side.Glyph="&#xE8EA;" Content="Телефон" AutomationProperties.Name="Телефон" CommandParameter="phone" Click="Side_Click"
                                         Tag="{Binding SidebarKey, Converter={StaticResource Eq}, ConverterParameter=phone}" />
                                 <TextBlock Text="Система" Style="{StaticResource SideGroupLabel}" />
-                                <Button Style="{StaticResource SideItem}" local:Side.Glyph="&#xE9D9;" Content="Диагностика" CommandParameter="diagnostics" Click="Side_Click"
+                                <Button Style="{StaticResource SideItem}" local:Side.Glyph="&#xE9D9;" Content="Диагностика" AutomationProperties.Name="Диагностика" CommandParameter="diagnostics" Click="Side_Click"
                                         Tag="{Binding SidebarKey, Converter={StaticResource Eq}, ConverterParameter=diagnostics}" />
-                                <Button Style="{StaticResource SideItem}" local:Side.Glyph="&#xE713;" Content="Настройки" CommandParameter="settings" Click="Side_Click"
+                                <Button Style="{StaticResource SideItem}" local:Side.Glyph="&#xE713;" Content="Настройки" AutomationProperties.Name="Настройки" CommandParameter="settings" Click="Side_Click"
                                         Tag="{Binding SidebarKey, Converter={StaticResource Eq}, ConverterParameter=settings}" />
                             </StackPanel>
                         </Grid>
@@ -167,7 +167,8 @@
                     <!-- ===== Главная: r12 A «Сигнал», Windows 11 (r12/png/A-win-*-main-*.png) ===== -->
                     <DockPanel x:Name="MainPage" Visibility="{Binding IsMain, Converter={StaticResource Vis}}">
                         <!-- shared header (signal-spec §5): NIMBUS … проверено … ⋯ ⚙; it stays put while the rest scrolls -->
-                        <DockPanel x:Name="MainHeader" DockPanel.Dock="Top" Height="64" Margin="24,0,48,0" LastChildFill="False">
+                        <DockPanel x:Name="MainHeader" DockPanel.Dock="Top" Height="44" Margin="32,20,52,12" LastChildFill="False">
+                            <Border DockPanel.Dock="Left" Style="{StaticResource PageTile}"><TextBlock Text="&#xE80F;" Style="{StaticResource PageTileGlyph}" /></Border>
                             <TextBlock DockPanel.Dock="Left" Text="Обзор" Style="{StaticResource PageTitle}" />
                             <TextBlock DockPanel.Dock="Right" Text="{Binding SinceText}" Style="{StaticResource Caption}" Foreground="{DynamicResource T2Brush}"
                                        MaxWidth="220" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular" />
@@ -305,7 +306,7 @@
                                     </Button>
                                     <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="46,0,14,0" />
                                     <DockPanel Height="48" Margin="14,0">
-                                        <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding GameBypassOn}" IsEnabled="{Binding CanChange}" Click="ToggleGameBypass_Click" AutomationProperties.Name="Обход для игр" />
+                                        <local:NimbusSwitch DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding GameBypassOn, Mode=OneWay}" IsEnabled="{Binding CanChange}" Click="ToggleGameBypass_Click" AutomationProperties.Name="Обход для игр" />
                                         <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,12,0">
                                             <Border CornerRadius="6" Background="{DynamicResource TileBrush}" />
                                             <Path Data="{StaticResource GlyphGamepad}" Fill="{DynamicResource TileGlyphBrush}" Width="12.5" Height="12.5" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -314,7 +315,7 @@
                                     </DockPanel>
                                     <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="46,0,14,0" />
                                     <DockPanel Height="48" Margin="14,0">
-                                        <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding TelegramOn}" Click="ToggleTelegram_Click" AutomationProperties.Name="Telegram" />
+                                        <local:NimbusSwitch DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding TelegramOn, Mode=OneWay}" Click="ToggleTelegram_Click" AutomationProperties.Name="Telegram" />
                                         <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,12,0">
                                             <Border CornerRadius="6" Background="{DynamicResource TileBrush}" />
                                             <Path Data="{StaticResource GlyphTelegram}" Fill="{DynamicResource TileGlyphBrush}" Width="12.5" Height="12.5" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -329,18 +330,11 @@
 
                     <!-- ===== Ещё ===== -->
                     <DockPanel x:Name="MorePage" Visibility="{Binding IsMore, Converter={StaticResource Vis}}">
-                        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,1">
-                            <DockPanel Style="{StaticResource Header}">
-                                <Button DockPanel.Dock="Left" Style="{StaticResource Plain}" Click="Back_Click" ToolTip="Назад (Esc)" Visibility="Collapsed">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="&#xE76B;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{DynamicResource T2Brush}" Width="16" VerticalAlignment="Center" />
-                                        <TextBlock Text="Nimbus" Style="{StaticResource T3}" Margin="8,0,0,0" /><TextBlock Text="/" Style="{StaticResource T3}" Margin="8,0,0,0" />
-                                    </StackPanel>
-                                </Button>
-                                <TextBlock DockPanel.Dock="Left" Text="Способы" Style="{StaticResource PageTitle}" />
-                            </DockPanel>
-                        </Border>
-                        <Button DockPanel.Dock="Right" Style="{StaticResource BtnPri}" Height="36" Content="{Binding AutoTitle}" Click="FindAndApply_Click" IsEnabled="{Binding FindEnabled}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-52,32,0" />
+                        <DockPanel DockPanel.Dock="Top" Height="44" Margin="32,20,52,12" LastChildFill="False">
+                            <Border DockPanel.Dock="Left" Style="{StaticResource PageTile}"><TextBlock Text="&#xE9F5;" Style="{StaticResource PageTileGlyph}" /></Border>
+                            <TextBlock DockPanel.Dock="Left" Text="Способы" Style="{StaticResource PageTitle}" />
+                            <Button DockPanel.Dock="Right" Style="{StaticResource BtnPri}" Height="36" Content="{Binding AutoTitle}" Click="FindAndApply_Click" IsEnabled="{Binding FindEnabled}" VerticalAlignment="Center" />
+                        </DockPanel>
                         <ScrollViewer Style="{StaticResource PageScroll}">
                         <StackPanel x:Name="MoreRows" Margin="32,0,32,16">
                             <Border Style="{StaticResource InputBox}" Visibility="Collapsed">
@@ -376,7 +370,7 @@
                                 </DockPanel>
                             </Border>
                             <DockPanel Margin="4,24,4,8" Visibility="{Binding HasTestPanel, Converter={StaticResource Vis}}">
-                                <Button DockPanel.Dock="Right" Style="{StaticResource BtnPri}" Height="28" Click="ApplyBest_Click" IsEnabled="{Binding NotBusy}" Visibility="{Binding ApplyBestEnabled, Converter={StaticResource Vis}}" Content="{Binding ApplyBestTitle}" />
+                                <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Height="28" Click="ApplyBest_Click" IsEnabled="{Binding NotBusy}" Visibility="{Binding ApplyBestEnabled, Converter={StaticResource Vis}}" Content="{Binding ApplyBestTitle}" />
                                 <TextBlock Text="Результаты проверки" Style="{StaticResource GroupLabel}" Margin="0" VerticalAlignment="Center" />
                             </DockPanel>
                             <Border Style="{StaticResource WCard}" Visibility="{Binding HasTestPanel, Converter={StaticResource Vis}}">
@@ -431,58 +425,44 @@
                     
                     <!-- ===== Настройки: r12 A «Сигнал», Windows 11 (r12/png/A-win-dark-settings-on.png) ===== -->
                     <DockPanel x:Name="SettingsPage" Visibility="{Binding IsSettings, Converter={StaticResource Vis}}">
-                        <DockPanel DockPanel.Dock="Top" Height="64" Margin="24,0,48,0" LastChildFill="False">
+                        <DockPanel DockPanel.Dock="Top" Height="44" Margin="32,20,32,12" LastChildFill="False">
+                            <Border DockPanel.Dock="Left" Style="{StaticResource PageTile}"><TextBlock Text="&#xE713;" Style="{StaticResource PageTileGlyph}" /></Border>
                             <TextBlock DockPanel.Dock="Left" Text="Настройки" Style="{StaticResource PageTitle}" />
                         </DockPanel>
-                        <Border Style="{StaticResource Footer}">
-                            <DockPanel LastChildFill="False">
-                                <TextBlock DockPanel.Dock="Left" Text="{Binding NimbusVersion}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
-                                <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Click="Quit_Click" Content="Выйти" ToolTip="Выйти из Nimbus (Ctrl+Q)" />
-                                <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Click="ReportProblem_Click" Content="Сообщить о проблеме" Margin="0,0,8,0" />
-                                <Button DockPanel.Dock="Right" Style="{StaticResource FooterAction}" Click="GitHub_Click" Margin="0,0,16,0" ToolTip="github.com/relocpe/Nimbus">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="GitHub" FontSize="13" VerticalAlignment="Center" />
-                                        <TextBlock Text="&#xE8A7;" FontFamily="{StaticResource IconFont}" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                </Button>
-                            </DockPanel>
-                        </Border>
                         <ScrollViewer Style="{StaticResource PageScroll}">
-                        <StackPanel x:Name="SettingsRows" Margin="32,0,32,8">
+                        <StackPanel x:Name="SettingsRows" Margin="32,0,32,24">
                             <TextBlock Text="Обход" Style="{StaticResource GroupLabel}" />
                             <Border Style="{StaticResource SetCard}">
                                 <DockPanel>
                                     <Button x:Name="PresetRow" DockPanel.Dock="Right" Style="{StaticResource Combo}" MinWidth="128" Click="PresetRow_Click" IsEnabled="{Binding NotBusy}" Content="{Binding IpsetTitle}" />
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="Адреса обхода" FontSize="14" />
+                                        <TextBlock Text="Адреса обхода" FontSize="13" FontWeight="Medium" />
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
-                            <TextBlock Text="{Binding IpsetHint}" FontSize="12" Foreground="{DynamicResource WarnBrush}" Margin="16,-2,16,8" TextWrapping="Wrap"
+                            <TextBlock Text="{Binding IpsetHint}" FontSize="11.5" Foreground="{DynamicResource T2Brush}" Margin="16,-2,16,8" TextWrapping="Wrap"
                                        Visibility="{Binding HasIpsetHint, Converter={StaticResource Vis}}" />
 
                             <Border Style="{StaticResource SetCard}">
                                 <DockPanel>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding AutoPauseVpn}" Click="ToggleAutoPause_Click" IsEnabled="{Binding NotBusy}" AutomationProperties.Name="Автопауза при VPN" />
+                                    <local:NimbusSwitch DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding EncryptedDnsOn, Mode=OneWay}" Click="ToggleEncryptedDns_Click" AutomationProperties.Name="Зашифрованный DNS" />
+                                    <TextBlock Text="Зашифрованный DNS" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource SetCard}">
+                                <DockPanel>
+                                    <local:NimbusSwitch DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding AutoPauseVpn, Mode=OneWay}" Click="ToggleAutoPause_Click" IsEnabled="{Binding NotBusy}" AutomationProperties.Name="Автопауза при VPN" />
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="Автопауза при VPN" FontSize="14" />
-                                        <TextBlock Text="{Binding VpnLabel}" FontSize="12" Visibility="{Binding HasVpnWarning, Converter={StaticResource Vis}}" TextTrimming="CharacterEllipsis" ToolTip="{Binding VpnWarning}">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock" BasedOn="{StaticResource T2}">
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding HasVpnWarning}" Value="True">
-                                                            <Setter Property="Foreground" Value="{DynamicResource WarnBrush}" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
+                                        <TextBlock Text="Автопауза при VPN" FontSize="13" FontWeight="Medium" />
+                                        <TextBlock Text="{Binding VpnLabel}" FontSize="11.5" Visibility="{Binding HasVpnWarning, Converter={StaticResource Vis}}" TextTrimming="CharacterEllipsis" ToolTip="{Binding VpnWarning}" Style="{StaticResource T2}" />
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
+
                             <Border Style="{StaticResource SetCard}">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Text="Не трогать" FontSize="14" VerticalAlignment="Center" Margin="0,0,12,0" ToolTip="Не трогать адреса: IP или сеть через запятую" />
+                                    <TextBlock DockPanel.Dock="Left" Text="Не трогать" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" Margin="0,0,12,0" ToolTip="Не трогать адреса: IP или сеть через запятую" />
                                     <Border Style="{StaticResource InputBox}">
                                         <Grid>
                                             <TextBlock Text="203.0.113.0/24" Style="{StaticResource Placeholder}" Visibility="{Binding Text, ElementName=LeaveAloneBox, Converter={StaticResource EmptyVis}}" />
@@ -492,33 +472,52 @@
                                 </DockPanel>
                             </Border>
 
+                            <TextBlock Text="Приложение" Style="{StaticResource GroupLabel}" Margin="0,8,0,6" />
                             <Border Style="{StaticResource SetCard}">
                                 <DockPanel>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding EncryptedDnsOn}" Click="ToggleEncryptedDns_Click" AutomationProperties.Name="Зашифрованный DNS" />
-                                    <TextBlock Text="Зашифрованный DNS" FontSize="14" VerticalAlignment="Center" />
+                                    <local:NimbusSwitch DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding LoginEnabled, Mode=OneWay}" Click="ToggleLogin_Click" AutomationProperties.Name="Запускать при входе" />
+                                    <TextBlock Text="Запускать при входе" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Border>
+                            <Border Style="{StaticResource SetCard}">
+                                <DockPanel>
+                                    <local:NimbusSwitch DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding ReportFaults, Mode=OneWay}" Click="ToggleReportFaults_Click" AutomationProperties.Name="Сообщать о сбое"
+                                            ToolTip="При сбое предложить «Сообщить о проблеме». Ничего не отправляется само." />
+                                    <TextBlock Text="Сообщать о сбое" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Border>
 
-                            <TextBlock Text="Приложение" Style="{StaticResource GroupLabel}" Margin="0,6,0,6" />
-                            <Border Style="{StaticResource SetCard}">
-                                <DockPanel>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding LoginEnabled}" Click="ToggleLogin_Click" AutomationProperties.Name="Запускать при входе" />
-                                    <TextBlock Text="Запускать при входе" FontSize="14" VerticalAlignment="Center" />
-                                </DockPanel>
-                            </Border>
-                            <Border Style="{StaticResource SetCard}">
-                                <DockPanel>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding ReportFaults}" Click="ToggleReportFaults_Click" AutomationProperties.Name="Сообщать о сбое"
-                                            ToolTip="При сбое предложить «Сообщить о проблеме». Ничего не отправляется само." />
-                                    <TextBlock Text="Сообщать о сбое" FontSize="14" VerticalAlignment="Center" />
-                                </DockPanel>
-                            </Border>
-                            <Button Style="{StaticResource Tile}" Height="44" Margin="0" Click="InstallUpdate_Click" IsEnabled="{Binding UpdateRowEnabled}" Visibility="{Binding ShowUpdateRow, Converter={StaticResource Vis}}" Foreground="{DynamicResource T1Brush}" FontSize="13">
-                                <StackPanel Orientation="Horizontal">
-                                    <local:ArcSpinner Visibility="{Binding Updating, Converter={StaticResource Vis}}" Margin="0,0,8,0" />
-                                    <TextBlock Text="{Binding UpdateRowTitle}" VerticalAlignment="Center" />
+                            <TextBlock Text="О программе" Style="{StaticResource GroupLabel}" Margin="0,8,0,6" />
+                            <Border Style="{StaticResource SetCard}" Padding="16,4">
+                                <StackPanel>
+                                    <DockPanel Height="40">
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <local:ArcSpinner Visibility="{Binding Updating, Converter={StaticResource Vis}}" Margin="0,0,8,0" />
+                                            <Button Style="{StaticResource BtnPri}" Height="28" Padding="12,0" Content="{Binding UpdateRowTitle}" Click="InstallUpdate_Click" IsEnabled="{Binding UpdateRowEnabled}" Visibility="{Binding ShowUpdateRow, Converter={StaticResource Vis}}" />
+                                            <TextBlock Text="{Binding NimbusVersion}" Style="{StaticResource NumT2}" VerticalAlignment="Center" Visibility="{Binding ShowUpdateRow, Converter={StaticResource NotVis}}" />
+                                        </StackPanel>
+                                        <TextBlock Text="Версия" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <Border Height="1" Background="{DynamicResource SepBrush}" />
+                                    <Button Style="{StaticResource Plain}" Height="40" Click="GitHub_Click" ToolTip="github.com/relocpe/Nimbus">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="&#xE8A7;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{DynamicResource LineBrush}" VerticalAlignment="Center" />
+                                            <TextBlock Text="GitHub" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                    </Button>
+                                    <Border Height="1" Background="{DynamicResource SepBrush}" />
+                                    <Button Style="{StaticResource Plain}" Height="40" Click="ReportProblem_Click">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="&#xE8A7;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{DynamicResource LineBrush}" VerticalAlignment="Center" />
+                                            <TextBlock Text="Сообщить о проблеме" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                    </Button>
+                                    <Border Height="1" Background="{DynamicResource SepBrush}" />
+                                    <Button Style="{StaticResource Plain}" Height="40" Click="Quit_Click" ToolTip="Выйти из Nimbus (Ctrl+Q)">
+                                        <TextBlock Text="Выйти" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                                    </Button>
                                 </StackPanel>
-                            </Button>
+                            </Border>
                         </StackPanel>
                         </ScrollViewer>
                     </DockPanel>
@@ -526,14 +525,15 @@
 
                     <!-- ===== Игры (Windows) ===== -->
                     <DockPanel x:Name="GameFilterPage" Visibility="{Binding IsGameFilter, Converter={StaticResource Vis}}">
-                        <DockPanel DockPanel.Dock="Top" Height="64" Margin="24,0,48,0" LastChildFill="False">
+                        <DockPanel DockPanel.Dock="Top" Height="44" Margin="32,20,32,12" LastChildFill="False">
+                            <Border DockPanel.Dock="Left" Style="{StaticResource PageTile}"><TextBlock Text="&#xE7FC;" Style="{StaticResource PageTileGlyph}" /></Border>
                             <TextBlock DockPanel.Dock="Left" Text="Игры" Style="{StaticResource PageTitle}" />
                         </DockPanel>
                         <ScrollViewer Style="{StaticResource PageScroll}">
                         <StackPanel Margin="32,0,32,16">
                             <Border Style="{StaticResource SetCard}">
                                 <DockPanel>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding GameBypassOn}" IsEnabled="{Binding CanChange}" Click="ToggleGameBypass_Click" AutomationProperties.Name="Обход для игр" />
+                                    <local:NimbusSwitch DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding GameBypassOn, Mode=OneWay}" IsEnabled="{Binding CanChange}" Click="ToggleGameBypass_Click" AutomationProperties.Name="Обход для игр" />
                                     <TextBlock Text="Обход для игр" FontSize="14" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Border>
@@ -553,7 +553,7 @@
                                     <DataTemplate>
                                         <Border Style="{StaticResource SetCard}">
                                             <DockPanel>
-                                                <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding On}" Click="GamePreset_Click" AutomationProperties.Name="{Binding Name}"
+                                                <local:NimbusSwitch DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding On, Mode=OneWay}" Click="GamePreset_Click" AutomationProperties.Name="{Binding Name}"
                                                         IsEnabled="{Binding DataContext.CanChange, RelativeSource={RelativeSource AncestorType=Window}}" />
                                                 <TextBlock Text="{Binding Name}" FontSize="14" VerticalAlignment="Center" />
                                             </DockPanel>
@@ -574,25 +574,40 @@
 
                     <!-- ===== Телефон: proxy for phones on the local network ===== -->
                     <DockPanel x:Name="PhonePage" Visibility="{Binding IsPhone, Converter={StaticResource Vis}}">
-                        <DockPanel DockPanel.Dock="Top" Height="64" Margin="24,0,48,0" LastChildFill="False">
+                        <DockPanel DockPanel.Dock="Top" Height="44" Margin="32,20,32,12" LastChildFill="False">
+                            <Border DockPanel.Dock="Left" Style="{StaticResource PageTile}"><TextBlock Text="&#xE8EA;" Style="{StaticResource PageTileGlyph}" /></Border>
                             <TextBlock DockPanel.Dock="Left" Text="Телефон" Style="{StaticResource PageTitle}" />
                         </DockPanel>
                         <ScrollViewer Style="{StaticResource PageScroll}">
-                            <StackPanel Margin="32,0,32,16">
+                            <StackPanel Margin="32,0,32,24">
                                 <Border Style="{StaticResource SetCard}">
                                     <StackPanel>
                                         <DockPanel>
-                                            <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding LanProxyOn}" Click="ToggleLanProxy_Click" AutomationProperties.Name="Прокси для телефона" />
-                                            <TextBlock Text="Прокси для телефона" FontSize="14" VerticalAlignment="Center" />
+                                            <local:NimbusSwitch DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding LanProxyOn, Mode=OneWay}" Click="ToggleLanProxy_Click" AutomationProperties.Name="Прокси для телефона" />
+                                            <TextBlock Text="Прокси для телефона" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
                                         </DockPanel>
-                                        <DockPanel Margin="0,10,0,0" Visibility="{Binding LanProxyOn, Converter={StaticResource Vis}}">
+                                        <Border Height="1" Background="{DynamicResource SepBrush}" Margin="0,10" Visibility="{Binding LanProxyOn, Converter={StaticResource Vis}}" />
+                                        <DockPanel Visibility="{Binding LanProxyOn, Converter={StaticResource Vis}}">
                                             <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Height="28" MinWidth="112" Content="Копировать" Visibility="{Binding LanProxyHasHost, Converter={StaticResource Vis}}" Click="CopyLanProxy_Click" />
                                             <TextBlock Text="{Binding LanProxyAddress}" FontSize="13" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <Border Height="1" Background="{DynamicResource SepBrush}" Margin="0,10" Visibility="{Binding ShowFirewallAllow, Converter={StaticResource Vis}}" />
+                                        <DockPanel Visibility="{Binding ShowFirewallAllow, Converter={StaticResource Vis}}">
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource BtnPri}" Height="28" Padding="14,0" Content="Разрешить" Click="AllowLanProxyFirewall_Click" />
+                                            <TextBlock Text="Брандмауэр Windows" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
                                         </DockPanel>
                                     </StackPanel>
                                 </Border>
                                 <Border Style="{StaticResource SetCard}" Visibility="{Binding ShowPhoneHelp, Converter={StaticResource Vis}}">
-                                    <StackPanel x:Name="PhoneHelp" Margin="0,-12,0,0" />
+                                    <StackPanel>
+                                        <Border HorizontalAlignment="Left" Margin="0,0,0,10" Padding="2" CornerRadius="15" Background="{DynamicResource BtnBrush}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <RadioButton Style="{StaticResource Segment}" GroupName="PhonePlatform" Content="iPhone" IsChecked="{Binding PhonePlatformIos, Mode=OneWay}" Click="PhonePlatformIos_Click" />
+                                                <RadioButton Style="{StaticResource Segment}" GroupName="PhonePlatform" Content="Android" IsChecked="{Binding PhonePlatformAndroid, Mode=OneWay}" Click="PhonePlatformAndroid_Click" />
+                                            </StackPanel>
+                                        </Border>
+                                        <StackPanel x:Name="PhoneHelp" />
+                                    </StackPanel>
                                 </Border>
                             </StackPanel>
                         </ScrollViewer>
@@ -600,36 +615,37 @@
 
                     <!-- ===== Telegram: local proxy on 127.0.0.1 ===== -->
                     <DockPanel x:Name="TelegramPage" Visibility="{Binding IsTelegram, Converter={StaticResource Vis}}">
-                        <DockPanel DockPanel.Dock="Top" Height="64" Margin="24,0,48,0" LastChildFill="False">
+                        <DockPanel DockPanel.Dock="Top" Height="44" Margin="32,20,32,12" LastChildFill="False">
+                            <Border DockPanel.Dock="Left" Style="{StaticResource PageTile}"><TextBlock Text="&#xE724;" Style="{StaticResource PageTileGlyph}" /></Border>
                             <TextBlock DockPanel.Dock="Left" Text="Telegram" Style="{StaticResource PageTitle}" />
                         </DockPanel>
                         <ScrollViewer Style="{StaticResource PageScroll}">
-                            <StackPanel Margin="32,0,32,16">
-                                <Border Style="{StaticResource SetCard}">
-                                    <DockPanel>
-                                        <Button DockPanel.Dock="Right" Style="{StaticResource Switch}" Tag="{Binding TelegramOn}" Click="ToggleTelegram_Click" AutomationProperties.Name="Прокси для Telegram" />
-                                        <TextBlock Text="Telegram" FontSize="14" VerticalAlignment="Center" />
-                                    </DockPanel>
+                            <StackPanel Margin="32,0,32,24">
+                                <Border Style="{StaticResource SetCard}" Padding="16,4">
+                                    <StackPanel>
+                                        <DockPanel Height="44">
+                                            <local:NimbusSwitch DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding TelegramOn, Mode=OneWay}" Click="ToggleTelegram_Click" AutomationProperties.Name="Прокси для Telegram" />
+                                            <TextBlock Text="Прокси для Telegram" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <Border Height="1" Background="{DynamicResource SepBrush}" />
+                                        <DockPanel Height="44">
+                                            <Border DockPanel.Dock="Right" Style="{StaticResource InputBox}" Width="96" Height="30" VerticalAlignment="Center">
+                                                <TextBox x:Name="TelegramPortBox" Style="{StaticResource Field}" FontSize="12.5" Typography.NumeralAlignment="Tabular"
+                                                         Text="{Binding TelegramPortText, UpdateSourceTrigger=PropertyChanged}" KeyDown="TelegramPort_KeyDown" LostFocus="TelegramPort_LostFocus" />
+                                            </Border>
+                                            <TextBlock Text="Порт" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <Border Height="1" Background="{DynamicResource SepBrush}" Visibility="{Binding TelegramOn, Converter={StaticResource Vis}}" />
+                                        <DockPanel Height="44" Visibility="{Binding TelegramOn, Converter={StaticResource Vis}}">
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding TelegramText}" Style="{StaticResource NumT2}" VerticalAlignment="Center" />
+                                            <TextBlock Text="Связь" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                    </StackPanel>
                                 </Border>
-                                <StackPanel Orientation="Horizontal" Margin="0,10,0,16">
+                                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                                     <Button Style="{StaticResource BtnPri}" Height="36" Padding="18,0" Content="Подключить Telegram" Click="ConnectTelegram_Click" Margin="0,0,8,0" />
                                     <Button Style="{StaticResource Btn}" Height="36" MinWidth="156" Content="Скопировать ссылку" Click="CopyTelegramLink_Click" />
                                 </StackPanel>
-                                <Border Style="{StaticResource SetCard}">
-                                    <DockPanel>
-                                        <Border DockPanel.Dock="Right" Style="{StaticResource InputBox}" Width="96" Height="32" VerticalAlignment="Center">
-                                            <TextBox x:Name="TelegramPortBox" Style="{StaticResource Field}" FontSize="12.5" Typography.NumeralAlignment="Tabular"
-                                                     Text="{Binding TelegramPortText, UpdateSourceTrigger=PropertyChanged}" KeyDown="TelegramPort_KeyDown" LostFocus="TelegramPort_LostFocus" />
-                                        </Border>
-                                        <TextBlock Text="Порт" FontSize="14" VerticalAlignment="Center" />
-                                    </DockPanel>
-                                </Border>
-                                <Border Style="{StaticResource SetCard}">
-                                    <DockPanel>
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding TelegramText}" Style="{StaticResource NumT2}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                        <TextBlock Text="Связь" FontSize="14" VerticalAlignment="Center" />
-                                    </DockPanel>
-                                </Border>
                             </StackPanel>
                         </ScrollViewer>
                     </DockPanel>
@@ -637,12 +653,9 @@
                     <!-- ===== Логи ===== -->
                     <DockPanel x:Name="LogsPage" Visibility="{Binding IsLogs, Converter={StaticResource Vis}}">
                         <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,1">
-                            <DockPanel Style="{StaticResource Header}">
-                                <Button DockPanel.Dock="Left" Style="{StaticResource Plain}" Click="Back_Click" ToolTip="Назад (Esc)" Visibility="Collapsed">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="&#xE76B;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{DynamicResource T2Brush}" Width="16" VerticalAlignment="Center" />
-                                        <TextBlock Text="Nimbus" Style="{StaticResource T3}" Margin="8,0,0,0" /><TextBlock Text="/" Style="{StaticResource T3}" Margin="8,0,0,0" />
-                                    </StackPanel>
+                            <DockPanel Height="44" Margin="32,20,52,12" LastChildFill="False">
+                                <Button DockPanel.Dock="Left" Style="{StaticResource Btn}" Width="44" Height="44" Padding="0" Margin="0,0,14,0" Click="Back_Click" ToolTip="Назад (Esc)" AutomationProperties.Name="Назад">
+                                    <TextBlock Text="&#xE76B;" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center" HorizontalAlignment="Center" />
                                 </Button>
                                 <TextBlock DockPanel.Dock="Left" Text="Журнал" Style="{StaticResource PageTitle}" />
                                 <Border DockPanel.Dock="Right" CornerRadius="6" Padding="2" Background="{DynamicResource KbdBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" VerticalAlignment="Center">
@@ -719,17 +732,10 @@
 
                     <!-- ===== Списки ===== -->
                     <DockPanel x:Name="ListsPage" Visibility="{Binding IsLists, Converter={StaticResource Vis}}">
-                        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,1">
-                            <DockPanel Style="{StaticResource Header}">
-                                <Button DockPanel.Dock="Left" Style="{StaticResource Plain}" Click="Back_Click" ToolTip="Назад (Esc)" Visibility="Collapsed">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="&#xE76B;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{DynamicResource T2Brush}" Width="16" VerticalAlignment="Center" />
-                                        <TextBlock Text="Nimbus" Style="{StaticResource T3}" Margin="8,0,0,0" /><TextBlock Text="/" Style="{StaticResource T3}" Margin="8,0,0,0" />
-                                    </StackPanel>
-                                </Button>
-                                <TextBlock DockPanel.Dock="Left" Text="Списки" Style="{StaticResource PageTitle}" />
-                            </DockPanel>
-                        </Border>
+                        <DockPanel DockPanel.Dock="Top" Height="44" Margin="32,20,32,12" LastChildFill="False">
+                            <Border DockPanel.Dock="Left" Style="{StaticResource PageTile}"><TextBlock Text="&#xE8FD;" Style="{StaticResource PageTileGlyph}" /></Border>
+                            <TextBlock DockPanel.Dock="Left" Text="Списки" Style="{StaticResource PageTitle}" />
+                        </DockPanel>
                         <Border Style="{StaticResource Footer}">
                             <DockPanel LastChildFill="False">
                                 <TextBlock DockPanel.Dock="Left" Text="{Binding ListsTotalText}" Style="{StaticResource Num}" FontSize="11.5" />
@@ -828,17 +834,11 @@
                     <!-- ===== Редактор ===== -->
                     <DockPanel x:Name="EditorPage" Visibility="{Binding IsEditor, Converter={StaticResource Vis}}">
                         <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,1">
-                            <DockPanel Style="{StaticResource Header}">
-                                <Button DockPanel.Dock="Left" Style="{StaticResource Plain}" Click="Back_Click" ToolTip="Назад (Esc)" Visibility="Collapsed">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="&#xE76B;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{DynamicResource T2Brush}" Width="16" VerticalAlignment="Center" />
-                                        <TextBlock Text="Nimbus" Style="{StaticResource T3}" Margin="8,0,0,0" /><TextBlock Text="/" Style="{StaticResource T3}" Margin="8,0,0,0" />
-                                    </StackPanel>
+                            <DockPanel Height="44" Margin="32,20,32,12" LastChildFill="False">
+                                <Button DockPanel.Dock="Left" Style="{StaticResource Btn}" Width="44" Height="44" Padding="0" Margin="0,0,14,0" Click="Back_Click" ToolTip="Назад (Esc)" AutomationProperties.Name="Назад">
+                                    <TextBlock Text="&#xE76B;" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center" HorizontalAlignment="Center" />
                                 </Button>
                                 <TextBlock DockPanel.Dock="Left" Text="{Binding EditorHeader}" Style="{StaticResource PageTitle}" FontSize="22" MaxWidth="420" />
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding EditorDirty, Converter={StaticResource Vis}}">
-                                    <TextBlock Text="изменён" FontSize="12" Style="{StaticResource T2}" />
-                                </StackPanel>
                             </DockPanel>
                         </Border>
                         <Border Style="{StaticResource Footer}">
@@ -878,20 +878,11 @@
 
                     <!-- ===== Диагностика ===== -->
                     <DockPanel x:Name="DiagnosticsPage" Visibility="{Binding IsDiagnostics, Converter={StaticResource Vis}}">
-                        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,1">
-                            <DockPanel Style="{StaticResource Header}">
-                                <Button DockPanel.Dock="Left" Style="{StaticResource Plain}" Click="Back_Click" ToolTip="Назад (Esc)" Visibility="Collapsed">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="&#xE76B;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{DynamicResource T2Brush}" Width="16" VerticalAlignment="Center" />
-                                        <TextBlock Text="Nimbus" Style="{StaticResource T3}" Margin="8,0,0,0" /><TextBlock Text="/" Style="{StaticResource T3}" Margin="8,0,0,0" />
-                                    </StackPanel>
-                                </Button>
-                                <TextBlock DockPanel.Dock="Left" Text="Диагностика" Style="{StaticResource PageTitle}" />
-                                <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Height="24" Click="Diagnostics_Click" IsEnabled="{Binding NotDiagnosticsRunning}" VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal"><TextBlock Text="Проверить снова" Margin="0,0,6,0" VerticalAlignment="Center" /><local:KeyCaps Keys="Ctrl R" /></StackPanel>
-                                </Button>
-                            </DockPanel>
-                        </Border>
+                        <DockPanel DockPanel.Dock="Top" Height="44" Margin="32,20,52,12" LastChildFill="False">
+                            <Border DockPanel.Dock="Left" Style="{StaticResource PageTile}"><TextBlock Text="&#xE9D9;" Style="{StaticResource PageTileGlyph}" /></Border>
+                            <TextBlock DockPanel.Dock="Left" Text="Диагностика" Style="{StaticResource PageTitle}" />
+                            <Button DockPanel.Dock="Right" Style="{StaticResource BtnPri}" Height="36" Click="Diagnostics_Click" IsEnabled="{Binding NotDiagnosticsRunning}" VerticalAlignment="Center" Content="Проверить снова" />
+                        </DockPanel>
                         <Border Style="{StaticResource Footer}">
                             <DockPanel LastChildFill="False">
                                 <TextBlock DockPanel.Dock="Left" Text="{Binding SystemSummary}" VerticalAlignment="Center" />
@@ -901,22 +892,16 @@
                             </DockPanel>
                         </Border>
                         <ScrollViewer Style="{StaticResource PageScroll}">
-                        <StackPanel x:Name="DiagnosticsRows" Margin="0,0,0,8">
-                            <DockPanel Margin="16,12,16,10" LastChildFill="False" TextElement.FontSize="12">
-                                <local:RollingText DockPanel.Dock="Left" Text="{Binding OkCountText}" Typography.NumeralAlignment="Tabular" />
-                                <TextBlock DockPanel.Dock="Left" Text="в норме" Style="{StaticResource T2}" Margin="6,0,16,0" />
-                                <local:RollingText DockPanel.Dock="Left" Text="{Binding WarnCountText}" Typography.NumeralAlignment="Tabular" />
-                                <TextBlock DockPanel.Dock="Left" Text="внимание" Style="{StaticResource T2}" Margin="6,0,16,0" />
-                                <local:RollingText DockPanel.Dock="Left" Text="{Binding FailCountText}" Typography.NumeralAlignment="Tabular" />
-                                <TextBlock DockPanel.Dock="Left" Text="ошибка" Style="{StaticResource T2}" Margin="6,0,0,0" />
-                                <local:ArcSpinner DockPanel.Dock="Right" Visibility="{Binding DiagnosticsRunning, Converter={StaticResource Vis}}" />
-                                <local:RollingText DockPanel.Dock="Right" Text="{Binding DiagnosticsElapsedText}" Typography.NumeralAlignment="Tabular" TextElement.FontSize="11" TextElement.Foreground="{DynamicResource T3Brush}" />
+                        <StackPanel x:Name="DiagnosticsRows" Margin="26,0,26,16">
+                            <DockPanel Margin="32,4,32,6" LastChildFill="False" Visibility="{Binding DiagnosticsRunning, Converter={StaticResource Vis}}">
+                                <local:ArcSpinner DockPanel.Dock="Right" />
+                                <local:RollingText DockPanel.Dock="Right" Text="{Binding DiagnosticsElapsedText}" Typography.NumeralAlignment="Tabular" TextElement.FontSize="11.5" TextElement.Foreground="{DynamicResource T2Brush}" Margin="0,0,8,0" />
                             </DockPanel>
                             <StackPanel x:Name="Skeleton" Visibility="{Binding ShowSkeleton, Converter={StaticResource Vis}}" />
                             <Border Style="{StaticResource WCard}" Margin="6,1" Padding="10,7">
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Проверить" Click="CheckDns_Click" VerticalAlignment="Center" Margin="10,0,0,0" />
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource BtnPri}" Height="30" Content="Включить DNS" Click="ToggleEncryptedDns_Click" VerticalAlignment="Center" Margin="10,0,0,0" Visibility="{Binding OfferEncryptedDns, Converter={StaticResource Vis}}" />
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Height="30" Content="Включить DNS" Click="ToggleEncryptedDns_Click" VerticalAlignment="Center" Margin="10,0,0,0" Visibility="{Binding OfferEncryptedDns, Converter={StaticResource Vis}}" />
                                     <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Как сменить" Click="DnsSettings_Click" VerticalAlignment="Center" Margin="10,0,0,0" Visibility="{Binding DnsSubstituted, Converter={StaticResource Vis}}" />
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding DnsText}" Style="{StaticResource NumT2}" VerticalAlignment="Center" />
                                     <TextBlock Text="DNS" VerticalAlignment="Center" />
@@ -953,8 +938,8 @@
                                     </ItemsControl>
                                     <TextBlock Text="{Binding SiteVerdict}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="{Binding HasSiteVerdict, Converter={StaticResource Vis}}" />
                                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                                        <Button Style="{StaticResource BtnPri}" Height="32" Padding="14,0" Content="Добавить в обход" Click="AddSite_Click" Margin="0,0,6,0" Visibility="{Binding SiteCanAdd, Converter={StaticResource Vis}}" />
-                                        <Button Style="{StaticResource BtnPri}" Height="32" Padding="14,0" Content="Включить DNS" Click="ToggleEncryptedDns_Click" Visibility="{Binding OfferEncryptedDns, Converter={StaticResource Vis}}" />
+                                        <Button Style="{StaticResource Btn}" Height="32" Padding="14,0" Content="Добавить в обход" Click="AddSite_Click" Margin="0,0,6,0" Visibility="{Binding SiteCanAdd, Converter={StaticResource Vis}}" />
+                                        <Button Style="{StaticResource Btn}" Height="32" Padding="14,0" Content="Включить DNS" Click="ToggleEncryptedDns_Click" Visibility="{Binding OfferEncryptedDns, Converter={StaticResource Vis}}" />
                                     </StackPanel>
                                 </StackPanel>
                             </Border>

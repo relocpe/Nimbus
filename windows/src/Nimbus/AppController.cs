@@ -136,6 +136,7 @@ internal sealed class AppController
         model.RestartService = () => { if (Engine.IsRunning) { RunEngineOperation(() => Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter, youtubeWsMode: SelectedYoutubeWs)); } };
         model.OpenGitHub = () => OpenShell(Updater.RepoUrl);
         model.InstallUpdate = InstallUpdate;
+        model.ConfirmLeaveEditor = () => hud.ConfirmLeaveEditor();
         model.Quit = () => { if (!hud.ConfirmLeaveEditor()) return; Application.Current.Shutdown(); };
         model.DismissNotice = () => { noticeTimer.Stop(); model.Notice = ""; model.NoticeActionTitle = ""; model.NoticeAction = null; };
         model.FindAndApply = FindAndApply;
@@ -171,6 +172,7 @@ internal sealed class AppController
         model.CommitTelegramPort = CommitTelegramPort;
         model.ToggleEncryptedDns = ToggleEncryptedDns;
         model.ToggleLanProxy = ToggleLanProxy;
+        model.AllowLanProxyFirewall = AllowLanProxyFirewall;
         model.CopyLanProxy = () =>
         {
             model.LanProxyHost = LanProxyService.LanAddress();
@@ -857,6 +859,7 @@ internal sealed class AppController
     private async void InstallUpdate()
     {
         if (availableRelease is not { } release || updating) return;
+        if (!hud.ConfirmLeaveEditor()) return;
         updating = true;
         Refresh();
         try
@@ -1097,8 +1100,16 @@ internal sealed class AppController
             return;
         }
         model.LanProxyOn = true;
+        model.LanProxyFirewallBlocked = lanProxy.FirewallBlocked;
         KeepAwake(true);
         model.LanProxyHost = LanProxyService.LanAddress();
+    }
+
+    private void AllowLanProxyFirewall()
+    {
+        if (!model.LanProxyOn) return;
+        lanProxy.EnsureFirewallRule(LanProxy.DefaultPort);
+        model.LanProxyFirewallBlocked = lanProxy.FirewallBlocked;
     }
 
     private void ToggleLanProxy()
@@ -1107,6 +1118,7 @@ internal sealed class AppController
         {
             lanProxy.Stop();
             model.LanProxyOn = false;
+            model.LanProxyFirewallBlocked = false;
             model.LanProxyHost = "";
             KeepAwake(false);
             State.Write(Paths.LanProxyEnabled, "0");

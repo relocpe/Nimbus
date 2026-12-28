@@ -126,6 +126,7 @@ internal partial class HudWindow : Window
                 break;
             case nameof(HudModel.LanProxyOn):
             case nameof(HudModel.LanProxyHost):
+            case nameof(HudModel.PhonePlatformAndroid):
                 if (model.Page == HudPage.Phone) FillPhoneHelp();
                 break;
             case nameof(HudModel.PaletteOpen):
@@ -383,7 +384,12 @@ internal partial class HudWindow : Window
         shownPage = page;
         if (page != HudPage.More && model.MoreQuery.Length > 0) model.MoreQuery = "";
         var element = PageElement(page);
-        if (IsVisible) Motion.BlurShiftIn(element, forward ? 20 : -20, 0, 0, SpringKind.Smooth);
+        if (IsVisible)
+        {
+            element.RenderTransform = Transform.Identity;
+            element.Effect = null;
+            element.BeginAnimation(OpacityProperty, Motion.Fade(0, 1, 150));
+        }
         RevealPage(page, 0.03);
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
         {
@@ -455,19 +461,19 @@ internal partial class HudWindow : Window
                 case Key.Enter: model.PerformToggle(); break;
                 case Key.F: if (model.FindEnabled) model.FindAndApply(); break;
                 case Key.T:
-                    if (model.FullTestEnabled) { model.Page = HudPage.More; model.TestStrategies(); }
+                    if (model.FullTestEnabled && ConfirmLeaveEditor()) { model.Page = HudPage.More; model.TestStrategies(); }
                     break;
                 case Key.U: if (model.CanUpdateLists) model.UpdateLists(); break;
                 case Key.R:
                     if (model.Page == HudPage.Diagnostics) { if (!model.DiagnosticsRunning) model.OpenDiagnostics(); }
                     else if (model.Running && model.CanRestart) model.RestartService();
                     break;
-                case Key.L: model.OpenLists(); break;
-                case Key.D: model.OpenDiagnostics(); break;
-                case Key.J: model.OpenLogs(); break;
+                case Key.L: if (ConfirmLeaveEditor()) model.OpenLists(); break;
+                case Key.D: if (ConfirmLeaveEditor()) model.OpenDiagnostics(); break;
+                case Key.J: if (ConfirmLeaveEditor()) model.OpenLogs(); break;
                 case Key.Q: model.Quit(); break;
-                case Key.E: model.Page = HudPage.More; break;
-                case Key.OemComma: model.OpenSettings(); break;
+                case Key.E: if (ConfirmLeaveEditor()) model.Page = HudPage.More; break;
+                case Key.OemComma: if (ConfirmLeaveEditor()) model.OpenSettings(); break;
                 case Key.S:
                     if (model.Page == HudPage.Editor) Save();
                     else e.Handled = false;
@@ -749,19 +755,10 @@ internal partial class HudWindow : Window
                 icon.Opacity = 1;
                 continue;
             }
-            spin.Visibility = Visibility.Visible;
-            icon.Opacity = 0;
-            var delay = 0.3 + i * 0.12;
-            var reveal = Motion.FromTo(0, 1, SpringKind.Snappy, delay);
-            reveal.Completed += (_, _) => spin.Visibility = Visibility.Collapsed;
-            icon.BeginAnimation(OpacityProperty, reveal);
-            spin.BeginAnimation(OpacityProperty, Motion.FromTo(1, 0, SpringKind.Snappy, delay));
-            var scale = new ScaleTransform(0.6, 0.6);
-            icon.RenderTransformOrigin = new Point(0.5, 0.5);
-            icon.RenderTransform = scale;
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, Motion.FromTo(0.6, 1, SpringKind.Snappy, delay));
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, Motion.FromTo(0.6, 1, SpringKind.Snappy, delay));
-            presenter.BeginAnimation(OpacityProperty, Motion.FromTo(0, 1, SpringKind.Smooth, Math.Min(i, 14) * Motion.StaggerStep));
+            spin.Visibility = Visibility.Collapsed;
+            icon.BeginAnimation(OpacityProperty, null);
+            icon.Opacity = 1;
+            presenter.BeginAnimation(OpacityProperty, Motion.Fade(0, 1, 150, Math.Min(i, 14) * Motion.StaggerStep));
         }
     }
 
@@ -918,6 +915,9 @@ internal partial class HudWindow : Window
     private void ToggleEncryptedDns_Click(object sender, RoutedEventArgs e) => model.ToggleEncryptedDns();
     private void ToggleLanProxy_Click(object sender, RoutedEventArgs e) => model.ToggleLanProxy();
     private void CopyLanProxy_Click(object sender, RoutedEventArgs e) { model.CopyLanProxy(); if (model.LanProxyHasHost) FlashCopied(sender as Button); }
+    private void AllowLanProxyFirewall_Click(object sender, RoutedEventArgs e) => model.AllowLanProxyFirewall();
+    private void PhonePlatformIos_Click(object sender, RoutedEventArgs e) => model.PhonePlatformAndroid = false;
+    private void PhonePlatformAndroid_Click(object sender, RoutedEventArgs e) => model.PhonePlatformAndroid = true;
     private void CheckSite_Click(object sender, RoutedEventArgs e) => model.CheckSite();
     private void AddSite_Click(object sender, RoutedEventArgs e) => model.AddSiteToList();
     private void SiteInput_KeyDown(object sender, KeyEventArgs e)

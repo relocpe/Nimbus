@@ -357,7 +357,35 @@ enum VpnProbe {
 }
 
 enum MotionSettings {
-    static var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    static let didChangeNotification = Notification.Name("NimbusAccessibilityDisplayOptionsDidChange")
+
+    private static var started = false
+    private static var cachedReduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    private static var cachedIncreaseContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+
+    static func startObserving() {
+        guard !started else { return }
+        started = true
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            cachedReduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            cachedIncreaseContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+            NotificationCenter.default.post(name: didChangeNotification, object: nil)
+        }
+    }
+
+    static var reduceMotion: Bool {
+        startObserving()
+        return cachedReduceMotion
+    }
+
+    static var increaseContrast: Bool {
+        startObserving()
+        return cachedIncreaseContrast
+    }
 }
 
 // MARK: - Panel helpers
