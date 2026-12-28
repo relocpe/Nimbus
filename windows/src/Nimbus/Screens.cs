@@ -18,6 +18,13 @@ internal static class Screens
     {
         Directory.CreateDirectory(dir);
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        var strategiesForNavigation = StrategyCatalog.Parse(Payload.ReadText("payload/strategies.tsv"));
+        var navigationFailures = CheckNavigation(dir, strategiesForNavigation);
+        if (navigationFailures > 0)
+        {
+            File.WriteAllText(Path.Combine(dir, "render-error.txt"), $"navigation check failed: {navigationFailures} problem(s), see navigation.txt");
+            return 1;
+        }
         var strategies = StrategyCatalog.Parse(Payload.ReadText("payload/strategies.tsv"));
         Theme.ForceReduceMotion = true;
         var started = DateTime.Now.AddHours(-2).AddMinutes(-14);
@@ -148,6 +155,8 @@ internal static class Screens
                 m.NoticeDiagnostics = true;
                 m.NoticeCopy = true;
             });
+            Shoot(dir, $"{theme}-18-phone", strategies, m => { On(m); m.LanProxyOn = true; m.LanProxyHost = "203.0.113.24"; m.Page = HudPage.Phone; });
+            Shoot(dir, $"{theme}-18b-phone-off", strategies, m => { On(m); m.Page = HudPage.Phone; });
             Shoot(dir, $"{theme}-15-telegram", strategies, m => { On(m); m.TelegramOn = true; m.Telegram = ServiceHealth.Ok; m.TelegramMs = 64; m.Page = HudPage.Telegram; });
             Shoot(dir, $"{theme}-15b-telegram-off", strategies, m => { On(m); m.Page = HudPage.Telegram; });
             Shoot(dir, $"{theme}-16-site-check", strategies, m =>
@@ -196,6 +205,67 @@ internal static class Screens
         }
         foreach (var light in new[] { false, true }) TraySheet(dir, light);
         return 0;
+    }
+
+    /// <summary>
+    /// Opens one window and walks through every HudPage value, checking that exactly one page is visible
+    /// and that it is the page for that value. Catches a page that stays empty after switching (v1.9.9 Telegram).
+    /// </summary>
+    private static int CheckNavigation(string dir, System.Collections.Generic.IReadOnlyList<Strategy> strategies)
+    {
+        var report = new System.Text.StringBuilder();
+        var failures = 0;
+        var model = Sample(strategies, m => { m.Running = true; m.LanProxyOn = true; m.LanProxyHost = "203.0.113.24"; });
+        var window = new HudWindow(model) { Left = -20000, Top = -20000, ShowActivated = false };
+        window.Show();
+        window.UpdateLayout();
+        var pages = (System.Windows.Controls.Panel)window.FindName("Pages")!;
+        var expected = new System.Collections.Generic.Dictionary<HudPage, string>
+        {
+            [HudPage.Main] = "MainPage",
+            [HudPage.More] = "MorePage",
+            [HudPage.Settings] = "SettingsPage",
+            [HudPage.Logs] = "LogsPage",
+            [HudPage.Lists] = "ListsPage",
+            [HudPage.Editor] = "EditorPage",
+            [HudPage.Diagnostics] = "DiagnosticsPage",
+            [HudPage.GameFilter] = "GameFilterPage",
+            [HudPage.Telegram] = "TelegramPage",
+            [HudPage.Phone] = "PhonePage",
+        };
+        // start from another page so even Main is reached by a switch
+        model.Page = HudPage.Settings;
+        foreach (var page in Enum.GetValues<HudPage>())
+        {
+            model.Page = page;
+            window.UpdateLayout();
+            Pump();
+            window.UpdateLayout();
+            if (!expected.TryGetValue(page, out var want))
+            {
+                failures++;
+                report.AppendLine($"FAIL {page}: no page element is mapped for this HudPage value");
+                continue;
+            }
+            var visible = pages.Children.OfType<FrameworkElement>()
+                .Where(e => e.Visibility == Visibility.Visible && e.Name.EndsWith("Page", StringComparison.Ordinal))
+                .ToList();
+            var names = string.Join(", ", visible.Select(e => e.Name));
+            var ok = visible.Count == 1 && visible[0].Name == want && visible[0].ActualHeight > 0 && visible[0].ActualWidth > 0;
+            if (!ok) failures++;
+            report.AppendLine($"{(ok ? "ok  " : "FAIL")} {page}: visible [{names}], expected {want}");
+        }
+        window.Close();
+        report.AppendLine($"{Enum.GetValues<HudPage>().Length} pages checked, {failures} failed");
+        File.WriteAllText(Path.Combine(dir, "navigation.txt"), report.ToString());
+        return failures;
+    }
+
+    private static void Pump()
+    {
+        var frame = new System.Windows.Threading.DispatcherFrame();
+        System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => frame.Continue = false);
+        System.Windows.Threading.Dispatcher.PushFrame(frame);
     }
 
     /// <summary>

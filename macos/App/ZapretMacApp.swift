@@ -23,11 +23,13 @@ struct Strategy: Equatable {
 struct GitHubRelease: Decodable {
     let tagName: String
     let draft: Bool?
+    let prerelease: Bool?
     let assets: [GitHubReleaseAsset]
 
     enum CodingKeys: String, CodingKey {
         case tagName = "tag_name"
         case draft
+        case prerelease
         case assets
     }
 }
@@ -896,9 +898,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                let data,
                let decoded = try? JSONDecoder().decode([GitHubRelease].self, from: data) {
                 completed = true
-                // pre-releases count too: 1.5.0 gets 1.6.0-beta.1, and the beta later gets 1.6.0
+                // only stable published releases: drafts, pre-releases and tags with a suffix are skipped
                 let candidates = decoded.map { item in
-                    (tag: item.tagName, draft: item.draft ?? false, hasAsset: item.assets.contains { $0.name == self.releaseAssetName })
+                    (tag: item.tagName, draft: item.draft ?? false, prerelease: item.prerelease ?? false,
+                     hasAsset: item.assets.contains { $0.name == self.releaseAssetName })
                 }
                 if let index = ReleaseVersion.pickUpdate(candidates, installed: self.currentVersion) {
                     release = decoded[index]

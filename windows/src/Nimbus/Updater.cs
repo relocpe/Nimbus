@@ -53,7 +53,7 @@ internal static class Updater
     public static async Task<ReleaseInfo?> CheckAsync()
     {
         using var client = Client();
-        // pre-releases count too: 1.5.0 gets 1.6.0-beta.1, and the beta later gets 1.6.0
+        // only stable published releases: drafts and pre-releases are skipped
         var json = await client.GetStringAsync($"{ReleasesUrl}?per_page=10&t={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}");
         var pick = ReleaseFeed.PickUpdate(json, AssetName, CurrentVersion);
         return pick == null ? null : new ReleaseInfo(pick.Tag, pick.DownloadUrl, pick.Digest);

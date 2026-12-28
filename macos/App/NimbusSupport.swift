@@ -550,11 +550,17 @@ enum ReleaseVersion {
         compare(candidate, installed) == .orderedDescending
     }
 
-    /// Index of the release to offer from the GitHub /releases list: the highest version above `installed`
-    /// that is not a draft and has our asset. Pre-releases count, so 1.5.0 gets a beta and the beta gets the release.
-    static func pickUpdate(_ releases: [(tag: String, draft: Bool, hasAsset: Bool)], installed: String) -> Int? {
+    /// A tag like "v1.6.0-beta.1" or "v1.6.0-rc.1": anything with a "-" suffix is a pre-release.
+    static func isPrereleaseTag(_ tag: String) -> Bool {
+        !split(tag).pre.isEmpty
+    }
+
+    /// Index of the release to offer from the GitHub /releases list: the highest stable version above `installed`
+    /// that is neither a draft nor a pre-release and has our asset.
+    static func pickUpdate(_ releases: [(tag: String, draft: Bool, prerelease: Bool, hasAsset: Bool)], installed: String) -> Int? {
         var best: Int?
-        for (index, release) in releases.enumerated() where !release.draft && release.hasAsset && isNewer(release.tag, than: installed) {
+        for (index, release) in releases.enumerated()
+        where !release.draft && !release.prerelease && !isPrereleaseTag(release.tag) && release.hasAsset && isNewer(release.tag, than: installed) {
             if let current = best, compare(release.tag, releases[current].tag) != .orderedDescending { continue }
             best = index
         }

@@ -185,14 +185,21 @@ public class ReleaseFeedTests
     private static readonly string[] AllAssets = { "Nimbus-macOS-universal.zip", Asset, "Nimbus-Windows-x64-lite.exe" };
 
     [Fact]
-    public void StableUserGetsTheBeta()
+    public void StableUserIsNotOfferedTheBeta()
     {
         var feed = Feed(Release("v1.6.0-beta.1", prerelease: true, assets: AllAssets), Release("v1.5.0", assets: AllAssets));
+        Assert.Null(ReleaseFeed.PickUpdate(feed, Asset, "1.5.0"));
+    }
+
+    [Fact]
+    public void StableUserGetsTheStableReleasePastANewerBeta()
+    {
+        var feed = Feed(Release("v1.7.0-beta.1", prerelease: true, assets: AllAssets), Release("v1.6.0", assets: AllAssets), Release("v1.5.0", assets: AllAssets));
         var pick = ReleaseFeed.PickUpdate(feed, Asset, "1.5.0");
         Assert.NotNull(pick);
-        Assert.Equal("v1.6.0-beta.1", pick!.Tag);
-        Assert.Equal("https://example.test/v1.6.0-beta.1/" + Asset, pick.DownloadUrl);
-        Assert.Equal("sha256:v1.6.0-beta.1", pick.Digest);
+        Assert.Equal("v1.6.0", pick!.Tag);
+        Assert.Equal("https://example.test/v1.6.0/" + Asset, pick.DownloadUrl);
+        Assert.Equal("sha256:v1.6.0", pick.Digest);
     }
 
     [Fact]
@@ -210,12 +217,41 @@ public class ReleaseFeedTests
     }
 
     [Fact]
-    public void PicksTheHighestVersionNotTheNewestEntry()
+    public void SkipsPreReleaseCandidatesAndReleaseCandidates()
     {
-        // a 1.5.1 hotfix published after the beta must not hide the beta from 1.5.0 users
-        var feed = Feed(Release("v1.5.1", assets: AllAssets), Release("v1.6.0-beta.1", prerelease: true, assets: AllAssets));
-        Assert.Equal("v1.6.0-beta.1", ReleaseFeed.PickUpdate(feed, Asset, "1.5.0")?.Tag);
-        Assert.Null(ReleaseFeed.PickUpdate(feed, Asset, "1.6.0-beta.1"));
+        var feed = Feed(
+            Release("v1.7.0-rc.1", prerelease: true, assets: AllAssets),
+            Release("v1.6.2-beta.2", prerelease: true, assets: AllAssets),
+            Release("v1.6.1", assets: AllAssets));
+        Assert.Equal("v1.6.1", ReleaseFeed.PickUpdate(feed, Asset, "1.5.0")?.Tag);
+    }
+
+    [Fact]
+    public void SkipsSuffixedTagEvenWhenNotMarkedPreRelease()
+    {
+        // published without the pre-release flag, but the tag says it is a beta or rc
+        var feed = Feed(
+            Release("v1.7.0-rc.1", assets: AllAssets),
+            Release("v1.6.2-beta.1", assets: AllAssets),
+            Release("v1.6.1-alpha", assets: AllAssets),
+            Release("v1.6.0", assets: AllAssets));
+        Assert.Equal("v1.6.0", ReleaseFeed.PickUpdate(feed, Asset, "1.5.0")?.Tag);
+    }
+
+    [Fact]
+    public void SkipsPreReleaseMarkedWithAPlainTag()
+    {
+        var feed = Feed(Release("v1.7.0", prerelease: true, assets: AllAssets), Release("v1.6.0", assets: AllAssets));
+        Assert.Equal("v1.6.0", ReleaseFeed.PickUpdate(feed, Asset, "1.5.0")?.Tag);
+    }
+
+    [Fact]
+    public void PicksTheHighestStableVersionNotTheNewestEntry()
+    {
+        // a newer beta or a later hotfix entry must not hide the highest stable release
+        var feed = Feed(Release("v1.5.1", assets: AllAssets), Release("v1.6.0", assets: AllAssets), Release("v1.7.0-beta.1", prerelease: true, assets: AllAssets));
+        Assert.Equal("v1.6.0", ReleaseFeed.PickUpdate(feed, Asset, "1.5.0")?.Tag);
+        Assert.Null(ReleaseFeed.PickUpdate(feed, Asset, "1.6.0"));
     }
 
     [Fact]

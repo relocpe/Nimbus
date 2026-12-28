@@ -342,6 +342,8 @@ printf '%s\n' "$TARGETS" | while IFS= read -r HOST; do
     if [ -s "$TMP/selected-$INDEX" ]; then
         OLD_IFS=$IFS
         IFS="$(printf '\t')"
+        # the line is tab-separated rank, connect time and IP; splitting it is intended
+        # shellcheck disable=SC2046
         set -- $(/bin/cat "$TMP/selected-$INDEX")
         IFS=$OLD_IFS
         RANK=$1

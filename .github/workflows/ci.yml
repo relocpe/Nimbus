@@ -1,0 +1,41 @@
+name: CI
+
+# Every pull request runs the macOS build, the Windows build and the screenshots, then ci-ok
+# collects them. Branch protection should require "ci-ok".
+on:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    uses: ./.github/workflows/macos.yml
+  windows:
+    uses: ./.github/workflows/windows.yml
+  screenshots:
+    uses: ./.github/workflows/screenshots.yml
+
+  ci-ok:
+    needs: [macos, windows, screenshots]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: All required checks passed
+        env:
+          MACOS: ${{ needs.macos.result }}
+          WINDOWS: ${{ needs.windows.result }}
+          SCREENSHOTS: ${{ needs.screenshots.result }}
+        run: |
+          echo "macos: $MACOS"
+          echo "windows: $WINDOWS"
+          echo "screenshots: $SCREENSHOTS"
+          FAILED=0
+          for result in "$MACOS" "$WINDOWS" "$SCREENSHOTS"; do
+            [ "$result" = success ] || FAILED=1
+          done
+          if [ "$FAILED" -ne 0 ]; then
+            echo "::error::a required check did not succeed"
+            exit 1
+          fi

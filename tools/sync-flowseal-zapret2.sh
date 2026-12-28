@@ -1,7 +1,7 @@
 #!/bin/sh
 # Sync Flowseal zapret-discord-youtube (zapret2 strategies) into macos/Payload.
 set -eu
-ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+ROOT=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
 FLOWSEAL_REF="${FLOWSEAL_REF:-2.0.0}"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
@@ -110,3 +110,6 @@ echo "Applying Nimbus overrides..."
 sh "$ROOT/tools/nimbus-overrides.sh" "$PAYLOAD"/strategies/*.conf.in
 count=$(wc -l <"$TSV" | tr -d ' ')
 echo "Done: $count strategies, lua, bin, lists."
+
+echo "Checking strategy invariants..."
+sh "$ROOT/macos/tests/conf-lib-test.sh"

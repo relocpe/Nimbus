@@ -70,6 +70,40 @@ public class StrategyCoverageTests
         Assert.Contains(@"--hostlist=C:\PD\Nimbus\lists\" + EngineArguments.NimbusHostlist, p["Domain TLS"]);
     }
 
+    [Theory]
+    [MemberData(nameof(Strategies))]
+    public void NimbusListComesRightAfterEveryUserHostlist(string file)
+    {
+        var args = EngineArguments.Build(File.ReadAllText(Path.Combine(PayloadDir, "strategies", file)), @"C:\PD\Nimbus", @"C:\PD\Nimbus\lists",
+            @"C:\PD\Nimbus\lua", EngineArguments.IpsetPath("loaded", @"C:\PD\Nimbus", @"C:\PD\Nimbus\lists"), youtubeWsMode: "ws-disorder");
+        var user = 0;
+        for (var i = 0; i < args.Count; i++)
+        {
+            if (!args[i].StartsWith("--hostlist=", StringComparison.Ordinal) || !args[i].EndsWith(@"\list-general-user.txt", StringComparison.Ordinal)) continue;
+            user++;
+            Assert.True(i + 1 < args.Count && args[i + 1] == @"--hostlist=C:\PD\Nimbus\lists\" + EngineArguments.NimbusHostlist,
+                $"{file}: list-nimbus does not follow {args[i]}");
+        }
+        Assert.True(user >= 1, $"{file}: no user hostlist");
+    }
+
+    [Theory]
+    [MemberData(nameof(Strategies))]
+    public void DiscordProfilesArePresent(string file)
+    {
+        var p = Profiles(file);
+        Assert.True(p.ContainsKey("Discord Voice"), $"{file}: no Discord Voice profile");
+        Assert.True(p.ContainsKey("Discord Media"), $"{file}: no Discord Media profile");
+    }
+
+    [Fact]
+    public void AllStrategiesAreListed()
+    {
+        var files = Directory.GetFiles(Path.Combine(PayloadDir, "strategies"), "*.conf.in").Select(f => Path.GetFileName(f).Replace(".conf.in", "")).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        var listed = File.ReadAllLines(Path.Combine(PayloadDir, "strategies.tsv")).Where(l => l.Length > 0).Select(l => l.Split('\t')[0]).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        Assert.Equal(listed, files);
+    }
+
     [Fact]
     public void NimbusListCoversProxyAndDnsHosts()
     {

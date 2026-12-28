@@ -53,6 +53,29 @@ runs:
           test -f "build/macos/Nimbus.app/Contents/Resources/nimbus-menubar-$name@2x.png"
         done
 
+    - name: Verify signature and bundle contents
+      shell: bash
+      run: |
+        # check the app as users get it: unpacked from the release zip
+        CHECK=$(mktemp -d)
+        ditto -x -k dist/Nimbus-macOS-universal.zip "$CHECK"
+        APP="$CHECK/Nimbus.app"
+        codesign --verify --deep --strict --verbose=2 "$APP"
+        codesign -dv "$APP" 2>&1 | grep -E '^(Signature|Identifier|Format)' || true
+        PAYLOAD="$APP/Contents/Resources/Payload"
+        COUNT=$(ls "$PAYLOAD"/strategies/*.conf.in | wc -l | tr -d ' ')
+        test "$COUNT" -eq "$(grep -c . "$PAYLOAD/strategies.tsv")"
+        test "$COUNT" -eq 24
+        for f in macos/Payload/strategies/*.conf.in; do cmp "$f" "$PAYLOAD/strategies/$(basename "$f")"; done
+        for f in macos/Payload/lua/*.lua; do cmp "$f" "$PAYLOAD/lua/$(basename "$f")"; done
+        test "$(ls "$PAYLOAD"/lua/*.lua | wc -l | tr -d ' ')" -ge 4
+        cmp macos/Payload/default-lists/list-nimbus.txt "$PAYLOAD/default-lists/list-nimbus.txt"
+        test -s "$PAYLOAD/default-lists/list-nimbus.txt"
+        test -x "$PAYLOAD/dns-guard.sh"
+        for f in run.sh conf-lib.sh pf-lib.sh install.sh watchdog.sh; do test -x "$PAYLOAD/$f"; done
+        sh macos/tests/utunws2-dry-run.sh "$PAYLOAD/bin/utunws2"
+        echo "bundle ok: $COUNT strategies"
+
     - uses: actions/upload-artifact@v4
       with:
         name: release-macos

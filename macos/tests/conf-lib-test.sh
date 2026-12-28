@@ -42,9 +42,8 @@ for FILE in "$PAYLOAD"/strategies/*.conf.in; do
     LUA_RC=1
     [ "$LUA_N" -ge 3 ] && LUA_RC=0
     ok "$NAME: lua init is present ($LUA_N)" "$LUA_RC"
-    DISC_RC=1
-    printf '%s\n' "$OUT" | grep -qi 'discord' && DISC_RC=0
-    ok "$NAME: Discord profile in template" "$DISC_RC"
+    check "$NAME: Discord Voice profile" "$(printf '%s\n' "$OUT" | grep -c '^--name="Discord Voice"$')" 1
+    check "$NAME: Discord Media profile" "$(printf '%s\n' "$OUT" | grep -c '^--name="Discord Media"$')" 1
     # youtube.com and the other Google domains are only in list-google; QUIC to them needs it too
     QUIC_GOOGLE=$(printf '%s\n' "$OUT" | awk '/^--name="Domain Quic"/ { q = 1; next } /^--new$/ { q = 0 } q && /list-google\.txt/' | grep -c .)
     check "$NAME: Domain Quic uses the Google hostlist" "$QUIC_GOOGLE" 1
@@ -56,6 +55,7 @@ for FILE in "$PAYLOAD"/strategies/*.conf.in; do
     if [ "$YT" = 1 ]; then
         check "$NAME: Youtube profile is TCP 443 on list-google" "$(printf '%s\n' "$OUT" | awk '/^--name="Youtube"$/ { q = 1; next } /^--new$/ { q = 0 } q && (/^--filter-tcp=443$/ || /list-google\.txt/)' | grep -c .)" 2
     fi
+    check "$NAME: list-nimbus comes right after every user hostlist" "$(printf '%s\n' "$OUT" | awk '/list-general-user\.txt"?$/ { getline nxt; if (nxt !~ /list-nimbus\.txt"?$/) bad++ } END { print bad + 0 }')" 0
     check "$NAME: Telegram and DoH hosts follow every user hostlist" "$(printf '%s\n' "$OUT" | grep -c "^--hostlist=\"$LISTS/list-nimbus.txt\"$")" "$(printf '%s\n' "$OUT" | grep -c 'list-general-user\.txt')"
     TLS_NIMBUS=$(printf '%s\n' "$OUT" | awk '/^--name="Domain TLS"$/ { q = 1; next } /^--new$/ { q = 0 } q && /list-nimbus\.txt/' | grep -c .)
     check "$NAME: Domain TLS covers Telegram WS and DoH" "$TLS_NIMBUS" 1
