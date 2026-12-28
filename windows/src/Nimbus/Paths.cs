@@ -44,6 +44,7 @@ internal static class Paths
     public static string ReportFaults => Path.Combine(DataRoot, "report-faults");
     public static string WizardDone => Path.Combine(DataRoot, "wizard-done");
     public static string TestReport => Path.Combine(DataRoot, "strategy-test.txt");
+    public static string StrategyTestRestore => Path.Combine(DataRoot, "strategy-test-restore");
     public static string UpdateError => Path.Combine(DataRoot, "update-error");
     /// <summary>Written before the new exe starts; the new version deletes it once it is up (Updater.Watch rolls back otherwise).</summary>
     public static string UpdatePending => Path.Combine(DataRoot, "update-pending");

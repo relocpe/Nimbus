@@ -32,6 +32,7 @@ internal sealed class StrategyTester
         string? autoApplyId = null, autoApplyName = null;
         try
         {
+            StrategyTestRestore.SaveMarker(Paths.StrategyTestRestore, new StrategyRestoreState(originalStrategy, originalIpset, originalGameFilter, originalYoutubeWs, originalRunning));
             Progress?.Invoke("Подготовка");
             await Task.Run(Engine.Stop);
             var hosts = TestTargets.Hosts.ToList();
@@ -152,6 +153,7 @@ internal sealed class StrategyTester
                 {
                     Log.Write("restore after test: " + ex.Message);
                 }
+                StrategyTestRestore.ClearMarker(Paths.StrategyTestRestore);
             });
         }
 

@@ -892,6 +892,7 @@ internal partial class HudWindow : Window
         else model.GoBack();
     }
     private void Quit_Click(object sender, RoutedEventArgs e) => model.Quit();
+    private void Uninstall_Click(object sender, RoutedEventArgs e) => model.Uninstall();
     private void DismissNotice_Click(object sender, RoutedEventArgs e) => model.DismissNotice();
     private void NoticeDiagnostics_Click(object sender, RoutedEventArgs e) { model.DismissNotice(); model.OpenWindow(HudPage.Diagnostics); }
     private void NoticeCopy_Click(object sender, RoutedEventArgs e) => model.CopyReport();

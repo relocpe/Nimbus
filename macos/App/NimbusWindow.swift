@@ -907,6 +907,11 @@ struct SettingsPage: View {
                         InkRow(symbol: "xmark", title: "Выйти")
                     }
                     .buttonStyle(.plain)
+                    RowDivider()
+                    Button(action: model.uninstall) {
+                        InkRow(symbol: "trash", title: "Удалить Nimbus…")
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             .cascadeIn(2)

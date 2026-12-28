@@ -516,6 +516,10 @@
                                     <Button Style="{StaticResource Plain}" Height="40" Click="Quit_Click" ToolTip="Выйти из Nimbus (Ctrl+Q)">
                                         <TextBlock Text="Выйти" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
                                     </Button>
+                                    <Border Height="1" Background="{DynamicResource SepBrush}" />
+                                    <Button Style="{StaticResource Plain}" Height="40" Click="Uninstall_Click">
+                                        <TextBlock Text="Удалить Nimbus…" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                                    </Button>
                                 </StackPanel>
                             </Border>
                         </StackPanel>

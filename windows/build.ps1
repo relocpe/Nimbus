@@ -8,7 +8,7 @@ $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
 # zapret2 (Flowseal 2.0 engine): winws2.exe + WinDivert from bol-van/zapret2 release
-$ZapretVersion = "v1.0.8"
+$ZapretVersion = "v1.0.9"
 $EngineFiles = @("winws2.exe", "cygwin1.dll", "WinDivert.dll", "WinDivert64.sys")
 
 $WindowsDir = $PSScriptRoot
@@ -30,7 +30,7 @@ if (-not $haveEngine) {
     New-Item -ItemType Directory -Force $EngineDir | Out-Null
     foreach ($f in $EngineFiles) { Copy-Item (Join-Path $bin $f) $EngineDir }
   $winwsHash = (Get-FileHash -Algorithm SHA256 (Join-Path $EngineDir "winws2.exe")).Hash.ToLowerInvariant()
-  if ($winwsHash -ne "9118b6b67c9f666f22c86f79323937b8f0d79f4358f1eec96f6c00cbdd61bed6") {
+  if ($winwsHash -ne "9f03a077ddf22cc5704176bd5c2bcbf54246f83bf3f04d001301f91e2408ed2d") {
     throw "winws2.exe checksum mismatch: $winwsHash"
   }
     Set-Content -NoNewline -Path $VersionFile -Value $ZapretVersion
