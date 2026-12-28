@@ -1,5 +1,11 @@
 import Foundation
 
+// NimbusSupport.swift names Strategy, which lives in the app target.
+struct Strategy: Equatable {
+    let id: String
+    let name: String
+}
+
 var failures = 0
 func check(_ ok: Bool, _ message: String, line: Int = #line) {
     if !ok { failures += 1; print("FAIL (line \(line)): \(message)") }

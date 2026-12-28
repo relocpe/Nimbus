@@ -18,7 +18,9 @@ internal static class Screens
     {
         Directory.CreateDirectory(dir);
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        Theme.ForceReduceMotion = true;
         var strategiesForNavigation = StrategyCatalog.Parse(Payload.ReadText("payload/strategies.tsv"));
+        Theme.Apply(app.Resources, false);
         var navigationFailures = CheckNavigation(dir, strategiesForNavigation);
         if (navigationFailures > 0)
         {
