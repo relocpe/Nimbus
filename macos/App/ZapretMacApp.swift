@@ -331,6 +331,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hudModel.importListFile = { [weak self] exclude in self?.importListFile(exclude: exclude) }
         hudModel.importEditorFile = { [weak self] in self?.importEditorFile() }
         hudModel.quit = { [weak self] in self?.quitApp() }
+        hudModel.uninstall = { [weak self] in self?.uninstallApp() }
         hudModel.onShown = { [weak self] in self?.probeServices(force: true) }
         hudModel.dismissNotice = { [weak self] in self?.dismissNotice() }
         hudModel.openMethods = { [weak self] in self?.openWindow(.more) }
@@ -1102,6 +1103,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func quitApp() {
         NSApp.terminate(nil)
+    }
+
+    private func uninstallApp() {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Удалить Nimbus?"
+        alert.informativeText = "Обход остановится, фоновая служба, автозапуск и настройки будут удалены, Nimbus.app переместится в Корзину, а приложение закроется."
+        alert.addButton(withTitle: "Отмена")
+        let deleteButton = alert.addButton(withTitle: "Удалить")
+        deleteButton.hasDestructiveAction = true
+        guard alert.runModal() == .alertSecondButtonReturn else { return }
+
+        stopExtras()
+        try? SMAppService.mainApp.unregister()
+        runPrivileged(script: "uninstall.sh", arguments: [dataRoot.path]) { [weak self] failure in
+            guard let self, failure == nil else { return }
+            let bundleURL = Bundle.main.bundleURL
+            if bundleURL.pathExtension == "app" {
+                try? self.fileManager.trashItem(at: bundleURL, resultingItemURL: nil)
+            }
+            self.hudModel.editorText = self.hudModel.editorOriginal
+            NSApp.terminate(nil)
+        }
     }
 
     private func runPrivileged(script: String, arguments: [String], suppressErrorUI: Bool = false, completion: ((String?) -> Void)? = nil) {

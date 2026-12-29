@@ -95,6 +95,8 @@ internal sealed class LanProxyService
         }
     }
 
+    public static void RemoveFirewallRule() => DeleteFirewallRule();
+
     private static void DeleteFirewallRule()
     {
         try

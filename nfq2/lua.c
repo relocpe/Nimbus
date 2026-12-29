@@ -1753,12 +1753,13 @@ void lua_push_ctrack(lua_State *L, const t_ctrack *ctrack, const t_ctrack_positi
 		lua_pushliteral(L, "pos");
 		lua_createtable(L, 0, 5);
 
-		// orig, reply related to connection logical direction
-		// for tcp orig is client (who connects), reply is server (who listens). 
-		// for orig is the first seen party, reply is another party
 		lua_pushf_number(L, "dt",
 			(lua_Number)tpos->t_last.tv_sec - (lua_Number)ctrack->t_start.tv_sec +
 			(tpos->t_last.tv_nsec - ctrack->t_start.tv_nsec)/1000000000.);
+
+		// orig, reply related to connection logical direction
+		// for tcp orig is client (who connects), reply is server (who listens). 
+		// for orig is the first seen party, reply is another party
 
 		lua_pushliteral(L, "client");
 		lua_newtable(L);
@@ -1821,7 +1822,7 @@ bool lua_pushf_args(lua_State *L, const struct str2_list_head *args, int idx_des
 		val = arg->str2 ? arg->str2 : "";
 		if (subst_prefix)
 		{
-			if (val[0]=='\\' && (val[1]=='%' || val[1]=='#'))
+			if (val[0]=='\\' && (val[1]=='%' || val[1]=='#' || val[1]=='-' && val[2]=='#'))
 				// escape char
 				lua_pushf_str(L, var, val+1);
 			else if (val[0]=='%')
@@ -1832,9 +1833,9 @@ bool lua_pushf_args(lua_State *L, const struct str2_list_head *args, int idx_des
 					goto err;
 				}
 			}
-			else if (val[0]=='#')
+			else if (val[0]=='#' || val[0]=='-' && val[1]=='#')
 			{
-				if (!lua_push_blob(L, idx_desync, val+1))
+				if (!lua_push_blob(L, idx_desync, val+1+(val[0]=='-')))
 				{
 					lua_pop(L,2);
 					goto err;
@@ -1842,7 +1843,7 @@ bool lua_pushf_args(lua_State *L, const struct str2_list_head *args, int idx_des
 				lua_Integer len = lua_rawlen(L, -1);
 				lua_pop(L,1);
 				lua_pushstring(L, var);
-				lua_pushinteger(L, len);
+				lua_pushinteger(L, val[0]=='-' ? -len : len);
 				lua_tostring(L,-1); // force string type in arg
 				lua_rawset(L,-3);
 			}
@@ -2050,11 +2051,11 @@ bool lua_reconstruct_ip6hdr(lua_State *L, int idx, struct ip6_hdr *ip6, size_t *
 		case LUA_TNIL:
 			break;
 		case LUA_TNUMBER:
-			ip6->ip6_ctlun.ip6_un1.ip6_un1_plen = htons((uint16_t)luaL_checkinteger(L,-1));
+			ip6->ip6_ctlun.ip6_un1.ip6_un1_plen = htons((uint16_t)lua_tointeger(L,-1));
 			have_plen = true;
 			break;
 		default:
-			luaL_error(L,"reconstruct_ip6hdr: ip6_plen wrong type");
+			goto err;
 	}
 	lua_pop(L, 1);
 
@@ -2474,13 +2475,7 @@ bool lua_reconstruct_dissect(lua_State *L, int idx, uint8_t *buf, size_t *len, b
 	idx = lua_absindex(L, idx);
 
 	lua_getfield(L,idx,"frag_off");
-	if (lua_type(L,-1)!=LUA_TNIL)
-	{
-		luaL_checkinteger(L,-1); // verify type
-		frag = true;
-	}
-	else
-		frag = false;
+	frag = lua_type(L,-1)==LUA_TNUMBER;
 	lua_pop(L, 1);
 
 	if (!ip6_preserve_next)
@@ -3307,7 +3302,7 @@ static int lua_get_ifaddrs(lua_State *L)
 #endif
 					if (index) lua_pushf_int(L, "index", index);
 					lua_pushf_int(L, "flags", a->ifa_flags);
-#ifdef HAS_FILTER_SSID
+#if HAS_FILTER_SSID == 1
 					lua_pushf_str(L, "ssid", wlan_ssid_search_ifname(ifname));
 #endif
 					memset(ifr.ifr_name,0,sizeof(ifr.ifr_name));
@@ -4237,8 +4232,9 @@ static int luaL_doZfile(lua_State *L, const char *filename)
 static bool lua_init_scripts(void)
 {
 	struct str_list *str;
-	int status;
+	int status, top;
 
+	top = lua_gettop(params.L);
 	LIST_FOREACH(str, &params.lua_init_scripts, next)
 	{
 		if (bQuit) return false;
@@ -4258,6 +4254,8 @@ static bool lua_init_scripts(void)
 			lua_perror(params.L);
 			return false;
 		}
+		// ignore all returned values
+		lua_settop(params.L, top);
 	}
 	return true;
 }
@@ -4273,7 +4271,6 @@ static void lua_sec_harden(void)
 	} bad[] = {
 		{"os","execute",NULL},
 		{"io","popen",NULL},
-		{"package","loadlib",NULL},
 		{"debug", NULL, NULL},
 		{"package", "loaded", "debug"}
 	};
@@ -4728,7 +4725,7 @@ bool lua_init(void)
 
 	LUA_STACK_GUARD_ENTER(params.L)
 
-	lua_sec_harden();
+	if (!params.no_sandbox) lua_sec_harden();
 	lua_init_blobs();
 	lua_init_const();
 	lua_init_functions();

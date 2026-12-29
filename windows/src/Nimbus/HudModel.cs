@@ -575,6 +575,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
     public Action OpenGitHub = () => { };
     public Action InstallUpdate = () => { };
     public Action Quit = () => { };
+    public Action Uninstall = () => { };
     public Action DismissNotice = () => { };
     public Action FindAndApply = () => { };
     public Action UpdateLists = () => { };

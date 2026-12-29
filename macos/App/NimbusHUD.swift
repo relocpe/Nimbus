@@ -169,6 +169,7 @@ final class HUDModel: ObservableObject {
     var openGitHub: () -> Void = {}
     var installUpdate: () -> Void = {}
     var quit: () -> Void = {}
+    var uninstall: () -> Void = {}
     var onShown: () -> Void = {}
     var dismissNotice: () -> Void = {}
     var findAndApply: () -> Void = {}

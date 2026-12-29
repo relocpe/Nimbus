@@ -46,6 +46,7 @@ internal sealed class AppController
         // a crash or a power cut can leave the adapter pointed at our resolver: give it back first
         try { DnsService.Restore(); } catch (Exception ex) { Log.Write("dns restore: " + ex.Message); }
         InitializeUserData();
+        RestoreInterruptedStrategyTestIfNeeded();
         strategies = StrategyCatalog.Parse(Payload.ReadText("payload/strategies.tsv"));
         model.Strategies = strategies;
         Updater.CleanupOldBinary();
@@ -101,6 +102,95 @@ internal sealed class AppController
         ShowWizardIfFirstRun();
     }
 
+    private void RestoreInterruptedStrategyTestIfNeeded()
+    {
+        var saved = StrategyTestRestore.ConsumeMarker(Paths.StrategyTestRestore);
+        if (saved == null) return;
+        Log.Write($"restoring strategy after interrupted test: {saved.Strategy} ({saved.Ipset})");
+        if (StrategyCatalog.IsValidId(saved.Strategy)) State.Write(Paths.SelectedStrategy, saved.Strategy);
+        State.Write(Paths.IpsetMode, IpsetModes.Normalize(saved.Ipset));
+        State.Write(Paths.GameFilterMode, GameFilterModes.Normalize(saved.GameFilter));
+        State.Write(Paths.YoutubeWsMode, YoutubeWsModes.Normalize(saved.YoutubeWs));
+        State.Write(Paths.EngineEnabled, saved.Running ? "1" : "0");
+        if (!saved.Running && Engine.IsRunning)
+        {
+            Engine.Stop();
+        }
+        else if (saved.Running && Engine.IsRunning)
+        {
+            try { Engine.Start(SelectedStrategy, SelectedIpset, gameFilterMode: SelectedGameFilter, youtubeWsMode: SelectedYoutubeWs); }
+            catch (Exception ex) { Log.Write("restore strategy restart: " + ex.Message); }
+        }
+    }
+
+    private void UninstallNimbus()
+    {
+        var owner = hud.IsVisible ? hud : null;
+        var message = "Обход остановится, правило брандмауэра, автозапуск и настройки будут удалены, а приложение закроется.";
+        var choice = owner != null
+            ? MessageBox.Show(owner, message, "Удалить Nimbus?", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel)
+            : MessageBox.Show(message, "Удалить Nimbus?", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
+        if (choice != MessageBoxResult.OK) return;
+
+        testCancel?.Cancel();
+        refreshTimer.Stop();
+        updateTimer.Stop();
+        noticeTimer.Stop();
+
+        try { telegram.Stop(); } catch { }
+        try { lanProxy.Stop(); } catch { }
+        try { LanProxyService.RemoveFirewallRule(); } catch { }
+        try { dns.Stop(); } catch { }
+        try { DnsService.Restore(); } catch { }
+        try { Engine.Stop(); } catch { }
+        StopWinDivertService();
+        try { Autostart.Disable(); } catch { }
+
+        TryDeleteDirectory(Paths.DataRoot);
+        TryDeleteDirectory(Paths.Base);
+        Application.Current.Shutdown();
+    }
+
+    private static void StopWinDivertService()
+    {
+        try
+        {
+            var psi = new ProcessStartInfo("sc.exe")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            psi.ArgumentList.Add("stop");
+            psi.ArgumentList.Add("WinDivert");
+            using var p = Process.Start(psi);
+            p?.WaitForExit(5000);
+        }
+        catch { }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        if (!Directory.Exists(path)) return;
+        try
+        {
+            Directory.Delete(path, recursive: true);
+        }
+        catch
+        {
+            foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+            {
+                try { File.Delete(file); } catch { }
+            }
+            foreach (var dir in Directory.EnumerateDirectories(path, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length))
+            {
+                try { Directory.Delete(dir, false); } catch { }
+            }
+            try { Directory.Delete(path, false); } catch { }
+        }
+    }
+
     public void ShowFromSecondInstance()
     {
         RefreshLogin();
@@ -138,6 +228,7 @@ internal sealed class AppController
         model.InstallUpdate = InstallUpdate;
         model.ConfirmLeaveEditor = () => hud.ConfirmLeaveEditor();
         model.Quit = () => { if (!hud.ConfirmLeaveEditor()) return; Application.Current.Shutdown(); };
+        model.Uninstall = UninstallNimbus;
         model.DismissNotice = () => { noticeTimer.Stop(); model.Notice = ""; model.NoticeActionTitle = ""; model.NoticeAction = null; };
         model.FindAndApply = FindAndApply;
         model.UpdateLists = UpdateLists;
