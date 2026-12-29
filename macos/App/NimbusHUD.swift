@@ -171,6 +171,7 @@ final class HUDModel: ObservableObject {
     var quit: () -> Void = {}
     var uninstall: () -> Void = {}
     var onShown: () -> Void = {}
+    var recheckServices: () -> Void = {}
     var dismissNotice: () -> Void = {}
     var findAndApply: () -> Void = {}
     var updateLists: () -> Void = {}
@@ -310,6 +311,21 @@ final class HUDModel: ObservableObject {
         if discord == .bad { out.append("Discord") }
         if youtube == .bad { out.append("YouTube") }
         return out
+    }
+
+    /// Editorial popover header title: concise state without a reserved subtitle hole.
+    var popoverStatusTitle: String {
+        switch phase {
+        case .off: return "Выключен"
+        case .on: return "Работает"
+        case .checking:
+            if testing && testIsSmart { return "Подбор" }
+            return running ? "Проверка" : "Запуск"
+        case .problem:
+            if discord == .bad && youtube != .bad { return "Discord не отвечает" }
+            if youtube == .bad && discord != .bad { return "YouTube не отвечает" }
+            return "Нет ответа"
+        }
     }
 
     /// One line, never pre-split: the hero column is 220 pt and every title fits it at 20 pt.
@@ -760,7 +776,7 @@ struct NimbusHUDView: View {
             .frame(width: NB.popoverWidth)
             .background(NB.pop)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(NB.sep, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(NB.cardStroke, lineWidth: 1))
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(Color.black.opacity(0.001))
@@ -789,78 +805,391 @@ struct NimbusHUDView: View {
 
 // MARK: - Popover
 
+/// Editorial popover (300 pt): open grid without nested cards, full-width primary capsule, 1 px hairlines.
 struct PopoverView: View {
     @ObservedObject var model: HUDModel
+    @State private var openHovered = false
+    @State private var moreHovered = false
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 20) {
-                StatusBlock(model: model, large: false)
-                    .cascadeIn(0)
-                if !model.notice.isEmpty {
-                    NoticeBanner(model: model)
-                        .transition(.toast)
-                }
-                ServicesBlock(model: model, fill: NB.popCard)
-                    .cascadeIn(2)
-                Card(fill: NB.popCard) {
-                    StrategyRow(model: model)
-                    RowDivider()
-                    TelegramRow(model: model)
-                    if model.canInstallUpdate {
-                        RowDivider()
-                        InkRow(symbol: "arrow.down", title: model.versionTitle) {
-                            InkButton(title: "Установить", height: 26, enabled: !model.busy) { model.installUpdate() }
-                        }
-                    }
-                }
-                .cascadeIn(3)
+            header
+                .cascadeIn(0)
+            if !model.notice.isEmpty {
+                Hairline()
+                NoticeBanner(model: model)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .transition(.toast)
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 12)
-            .padding(.bottom, 12)
-            .animation(Motion.cascade, value: model.phase)
-            .animation(Motion.cascade, value: model.notice)
+            Hairline()
+            servicesGrid
+                .cascadeIn(1)
+            Hairline()
+            controlsBlock
+                .cascadeIn(2)
             Hairline()
             footer
+        }
+        .animation(Motion.cascade, value: model.phase)
+        .animation(Motion.cascade, value: model.notice)
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 10) {
+                ViewThatFits(in: .horizontal) {
+                    headerTitle(22)
+                    headerTitle(18)
+                    headerTitle(16)
+                }
+                Spacer(minLength: 8)
+                MarkImage(state: model.phase, size: 24)
+            }
+            primaryAction
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
+        .padding(.bottom, 14)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(model.popoverStatusTitle)
+    }
+
+    private func headerTitle(_ size: CGFloat) -> some View {
+        Text(model.popoverStatusTitle)
+            .font(.system(size: size, weight: .bold))
+            .foregroundStyle(NB.t1)
+            .opacity(model.busy ? 0.65 : 1)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .contentTransition(.opacity)
+    }
+
+    @ViewBuilder private var primaryAction: some View {
+        if model.phase == .problem {
+            HStack(spacing: 8) {
+                PopoverCapsuleButton(
+                    title: model.autoTitle,
+                    primary: true,
+                    fullWidth: true,
+                    enabled: model.findEnabled
+                ) { model.findAndApply() }
+                PopoverCapsuleButton(
+                    title: "Выключить",
+                    primary: false,
+                    fullWidth: false,
+                    enabled: !model.busy
+                ) { model.performToggle() }
+            }
+        } else if model.testing && model.testIsSmart {
+            PopoverCapsuleButton(
+                title: model.autoTitle,
+                primary: true,
+                fullWidth: true,
+                enabled: model.findEnabled
+            ) { model.findAndApply() }
+        } else if model.switchOn {
+            PopoverCapsuleButton(
+                title: "Выключить",
+                primary: false,
+                fullWidth: true,
+                enabled: !model.busy
+            ) { model.performToggle() }
+        } else {
+            PopoverCapsuleButton(
+                title: "Включить",
+                primary: true,
+                fullWidth: true,
+                enabled: !model.busy
+            ) { model.performToggle() }
+        }
+    }
+
+    private var servicesGrid: some View {
+        HStack(spacing: 0) {
+            PopoverServiceCell(
+                name: "Discord",
+                symbol: "bubble.left.and.bubble.right.fill",
+                health: model.discord,
+                ms: model.discordMs,
+                clickable: model.running && !model.busy
+            ) { model.recheckServices() }
+            Rectangle()
+                .fill(NB.sep)
+                .frame(width: 1)
+            PopoverServiceCell(
+                name: "YouTube",
+                symbol: "play.rectangle.fill",
+                health: model.youtube,
+                ms: model.youtubeMs,
+                clickable: model.running && !model.busy
+            ) { model.recheckServices() }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var controlsBlock: some View {
+        VStack(spacing: 0) {
+            PopoverStrategyRow(model: model)
+            Rectangle()
+                .fill(NB.sep)
+                .frame(height: 1)
+                .padding(.horizontal, 16)
+            PopoverTelegramRow(model: model)
+            if model.canInstallUpdate {
+                Rectangle()
+                    .fill(NB.sep)
+                    .frame(height: 1)
+                    .padding(.horizontal, 16)
+                HStack(spacing: 10) {
+                    Image(systemName: "arrow.down")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(NB.t2)
+                        .frame(width: 18)
+                    Text(model.versionTitle)
+                        .font(NB.rowTitle)
+                        .foregroundStyle(NB.t1)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    PillButton(title: "Установить", height: 26, fill: NB.popButton, enabled: !model.busy) {
+                        model.installUpdate()
+                    }
+                }
+                .padding(.horizontal, 16)
+                .frame(height: 38)
+            }
         }
     }
 
     private var footer: some View {
         HStack(spacing: 8) {
             Button { model.openWindow(.main) } label: {
-                Text("Открыть Nimbus").font(NB.rowTitle)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
+                Text("Открыть")
+                    .font(NB.rowTitle)
+                    .foregroundStyle(NB.t1)
+                    .padding(.horizontal, 8)
+                    .frame(height: 28)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(openHovered ? NB.card2 : Color.clear))
+                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             .buttonStyle(.plain)
+            .onHover { openHovered = $0 }
+            Spacer()
             Menu {
-                Button(model.running ? "Перезапустить" : "Включить") {
-                    model.running ? model.restartService() : model.performToggle()
-                }
-                .disabled(model.busy)
+                Button(model.autoTitle) { model.findAndApply() }
+                    .disabled(!model.findEnabled)
                 Button(model.updatingLists ? "Обновление списков…" : "Обновить списки") { model.updateLists() }
                     .disabled(!model.canUpdateLists)
+                Button("Диагностика") { model.openWindow(.diagnostics) }
                 Divider()
-                Button("Настройки…") { model.openWindow(.settings) }
-                Button("Сообщить о проблеме") { model.openIssue() }
-                Divider()
-                Button("Выйти из Nimbus") { model.quit() }
+                Button("Выйти") { model.quit() }
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(NB.t1)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(NB.t2)
                     .frame(width: 28, height: 28)
-                    .background(Circle().fill(NB.popButton))
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(moreHovered ? NB.card2 : Color.clear))
+                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
+            .onHover { moreHovered = $0 }
             .accessibilityLabel("Ещё")
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 10)
-        .frame(height: 44)
+        .padding(.horizontal, 8)
+        .frame(height: 38)
+    }
+}
+
+/// Full-width or compact capsule action in the editorial popover header.
+private struct PopoverCapsuleButton: View {
+    let title: String
+    let primary: Bool
+    var fullWidth = true
+    var enabled = true
+    let action: () -> Void
+    @State private var hovered = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(NB.buttonFont)
+                .lineLimit(1)
+                .padding(.horizontal, 14)
+                .frame(maxWidth: fullWidth ? .infinity : nil)
+                .frame(height: 34)
+                .foregroundStyle(primary ? NB.onInk : NB.t1)
+                .background(
+                    Capsule().fill(
+                        primary
+                            ? NB.ink.opacity(hovered && enabled ? 0.88 : 1)
+                            : (hovered && enabled ? NB.card2 : NB.popButton)
+                    )
+                )
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressStyle())
+        .onHover { hovered = $0 }
+        .focused($focused)
+        .overlay(
+            Capsule()
+                .strokeBorder(NB.focusRing, lineWidth: 2)
+                .padding(-3)
+                .opacity(focused ? 1 : 0)
+        )
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.45)
+    }
+}
+
+/// Open service column in the editorial popover: clean glyph + label on top, tabular ms / «нет ответа» / «—» below.
+private struct PopoverServiceCell: View {
+    let name: String
+    let symbol: String
+    let health: ServiceHealth
+    let ms: Int?
+    let clickable: Bool
+    let action: () -> Void
+    @State private var hovered = false
+    @Environment(\.accessibilityReduceMotion) private var envReduceMotion
+
+    private var reduce: Bool { Motion.reduce || envReduceMotion }
+
+    private var value: String {
+        switch health {
+        case .off, .unknown, .checking: return "—"
+        case .ok: return ms.map { "\($0) мс" } ?? "—"
+        case .bad: return "нет ответа"
+        }
+    }
+
+    private var isLive: Bool {
+        (health == .ok && ms != nil) || health == .bad
+    }
+
+    private var valueFont: Font {
+        health == .bad
+            ? .system(size: 14, weight: .semibold)
+            : .system(size: 18, weight: .semibold)
+    }
+
+    var body: some View {
+        Button { if clickable { action() } } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Image(systemName: symbol)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(NB.t2)
+                    Text(name)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(NB.t2)
+                        .lineLimit(1)
+                    Spacer(minLength: 2)
+                    if health == .checking {
+                        ArcSpinner(size: 10)
+                    }
+                }
+                Text(value)
+                    .font(valueFont)
+                    .monospacedDigit()
+                    .foregroundStyle(isLive ? NB.t1 : NB.t2)
+                    .lineLimit(1)
+                    .contentTransition(reduce ? .opacity : .numericText())
+                    .animation(reduce ? Motion.reduced : Motion.selection(0.24), value: value)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(clickable && hovered ? NB.card2.opacity(0.6) : Color.clear)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!clickable)
+        .onHover { hovered = $0 }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(name), \(value)")
+    }
+}
+
+/// Flat strategy row directly on NB.pop; click opens native NSMenu with all strategies + «Подобрать…».
+private struct PopoverStrategyRow: View {
+    @ObservedObject var model: HUDModel
+    @State private var hovered = false
+
+    var body: some View {
+        Button { popMenu() } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.triangle.branch")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(NB.t2)
+                    .frame(width: 18)
+                Text("Способ")
+                    .font(NB.rowTitle)
+                    .foregroundStyle(NB.t1)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                HStack(spacing: 4) {
+                    Text(model.strategyName)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(NB.t2)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(NB.t2)
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 38)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hovered && model.canChange ? NB.card2 : Color.clear))
+            .padding(.horizontal, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!model.canChange)
+        .opacity(model.canChange ? 1 : 0.5)
+        .onHover { hovered = $0 }
+        .accessibilityLabel("Способ: \(model.strategyName)")
+    }
+
+    private func popMenu() {
+        let menu = NSMenu()
+        for s in model.strategies {
+            let id = s.id
+            let item = ClosureMenuItem(title: s.name) { model.selectStrategy(id) }
+            item.state = s.id == model.selectedStrategyID ? .on : .off
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        let auto = ClosureMenuItem(title: model.autoTitle + "…") { model.findAndApply() }
+        auto.isEnabled = model.findEnabled
+        menu.addItem(auto)
+        menu.autoenablesItems = false
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+}
+
+/// Flat Telegram row directly on NB.pop with the calm monochrome PopoverSwitch.
+private struct PopoverTelegramRow: View {
+    @ObservedObject var model: HUDModel
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "paperplane")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(NB.t2)
+                .frame(width: 18)
+            Text("Telegram")
+                .font(NB.rowTitle)
+                .foregroundStyle(NB.t1)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            PopoverSwitch(isOn: model.telegramOn, label: "Telegram") { model.toggleTelegram() }
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 38)
     }
 }
 

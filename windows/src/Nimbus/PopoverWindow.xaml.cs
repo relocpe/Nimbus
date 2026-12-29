@@ -7,9 +7,8 @@ using Nimbus.Core;
 namespace Nimbus;
 
 /// <summary>
-/// The tray popover (B «Инверсия», 360 wide): status in one word on a block that inverts with the state, the two
-/// services, «Обход для игр», and «Открыть Nimbus» for the window. Anchored to the taskbar corner, closes when it
-/// loses focus.
+/// Editorial tray popover (300 px wide): open grid without nested cards, full-width primary capsule, 1 px hairlines,
+/// Discord / YouTube columns, flat control rows («Способ», «Telegram», «Игры»), and compact footer.
 /// </summary>
 internal partial class PopoverWindow : Window
 {
@@ -31,19 +30,16 @@ internal partial class PopoverWindow : Window
         UpdateHero();
     }
 
-    /// <summary>Fault: «Выключить» and «Подобрать» under the status. Otherwise the toggle next to it.</summary>
     private void UpdateHero()
     {
         var problem = model.IsProblem;
         var picking = model.Testing && model.TestIsSmart;
-        // a fault offers both on their own row; while auto-picking, show «Стоп» right next to the status word
         HeroActions.Visibility = problem ? Visibility.Collapsed : Visibility.Visible;
         FaultActions.Visibility = problem ? Visibility.Visible : Visibility.Collapsed;
         HeroToggle.Visibility = picking ? Visibility.Collapsed : Visibility.Visible;
         HeroPick.Visibility = picking ? Visibility.Visible : Visibility.Collapsed;
-        var len = model.StatusWord.Length;
-        var wordSize = len >= 9 ? 19.0 : len >= 7 ? 22.0 : 26.0;
-        System.Windows.Documents.TextElement.SetFontSize(HeroWord, wordSize);
+        var len = model.PopoverStatusWord.Length;
+        HeroWord.FontSize = len >= 14 ? 17.0 : len >= 10 ? 19.0 : 22.0;
         HeroWord.Opacity = model.NotBusy ? 1.0 : 0.65;
         HeroMark.Reload();
     }
@@ -136,6 +132,7 @@ internal partial class PopoverWindow : Window
     }
 
     private void Toggle_Click(object sender, RoutedEventArgs e) => model.PerformToggle();
+    private void Recheck_Click(object sender, RoutedEventArgs e) => model.RecheckServices();
     private void GameBypass_Click(object sender, RoutedEventArgs e) => model.ToggleGameBypass();
     private void Telegram_Click(object sender, RoutedEventArgs e) => model.ToggleTelegram();
     private void NoticeMethods_Click(object sender, RoutedEventArgs e) { model.DismissNotice(); model.OpenMethods(); }
@@ -143,10 +140,7 @@ internal partial class PopoverWindow : Window
     private void NoticeAction_Click(object sender, RoutedEventArgs e) { var action = model.NoticeAction; model.DismissNotice(); action?.Invoke(); }
     private void DismissNotice_Click(object sender, RoutedEventArgs e) => model.DismissNotice();
     private void Open_Click(object sender, RoutedEventArgs e) => model.OpenWindow(HudPage.Main);
-    private void Settings_Click(object sender, RoutedEventArgs e) => model.OpenWindow(HudPage.Settings);
     private void Pick_Click(object sender, RoutedEventArgs e) => model.FindAndApply();
-    private void Report_Click(object sender, RoutedEventArgs e) => model.ReportProblem();
-    private void Quit_Click(object sender, RoutedEventArgs e) => model.Quit();
 
     private void Strategy_Click(object sender, RoutedEventArgs e)
     {
@@ -158,24 +152,28 @@ internal partial class PopoverWindow : Window
             item.Click += (_, _) => model.SelectStrategy(id);
             menu.Items.Add(item);
         }
+        menu.Items.Add(new System.Windows.Controls.Separator());
+        var auto = new System.Windows.Controls.MenuItem { Header = model.AutoTitle + "…", IsEnabled = model.FindEnabled };
+        auto.Click += (_, _) => model.FindAndApply();
+        menu.Items.Add(auto);
         menu.PlacementTarget = (UIElement)sender;
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
         menu.IsOpen = true;
     }
 
-    /// <summary>The «…» menu: Settings, report, restart, quit.</summary>
+    /// <summary>The «…» menu: Подобрать, Обновить списки, Диагностика, Выйти.</summary>
     private void More_Click(object sender, RoutedEventArgs e)
     {
         var menu = new System.Windows.Controls.ContextMenu();
-        void Add(string title, Action run)
+        void Add(string title, Action run, bool enabled = true)
         {
-            var item = new System.Windows.Controls.MenuItem { Header = title };
+            var item = new System.Windows.Controls.MenuItem { Header = title, IsEnabled = enabled };
             item.Click += (_, _) => run();
             menu.Items.Add(item);
         }
-        Add("Настройки", () => model.OpenWindow(HudPage.Settings));
-        Add("Сообщить о проблеме", () => model.ReportProblem());
-        if (model.Running) Add("Перезапустить", () => model.RestartService());
+        Add(model.AutoTitle, () => model.FindAndApply(), model.FindEnabled);
+        Add(model.UpdateListsTitle, () => model.UpdateLists(), model.CanUpdateLists);
+        Add("Диагностика", () => model.OpenWindow(HudPage.Diagnostics));
         menu.Items.Add(new System.Windows.Controls.Separator());
         Add("Выйти", () => model.Quit());
         menu.PlacementTarget = (UIElement)sender;

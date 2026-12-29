@@ -131,7 +131,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
     public bool Running { get => running; set { if (Set(ref running, value)) Raise(nameof(StatusTitle), nameof(ShowRestart)); } }
     public bool Busy { get => busy; set { if (Set(ref busy, value)) Raise(nameof(NotBusy), nameof(CanRestart), nameof(CanApplyRow), nameof(CanSubmitList), nameof(CanUpdateLists), nameof(FindEnabled), nameof(FullTestEnabled)); } }
     public bool NotBusy => !busy;
-    public bool Testing { get => testing; set { if (Set(ref testing, value)) Raise(nameof(HasTestPanel), nameof(CanApplyRow), nameof(FindTitle), nameof(PickTitle), nameof(FindEnabled), nameof(FullTestEnabled), nameof(CanUpdateLists), nameof(ShowTestBar), nameof(AutoTitle), nameof(ShowPickAction), nameof(ToggleDetail)); } }
+    public bool Testing { get => testing; set { if (Set(ref testing, value)) Raise(nameof(HasTestPanel), nameof(CanApplyRow), nameof(FindTitle), nameof(PickTitle), nameof(FindEnabled), nameof(FullTestEnabled), nameof(CanUpdateLists), nameof(ShowTestBar), nameof(AutoTitle), nameof(ShowPickAction), nameof(ToggleDetail), nameof(PopoverStatusWord)); } }
     public bool CancellingTest { get => cancellingTest; set { if (Set(ref cancellingTest, value)) Raise(nameof(FindTitle), nameof(PickTitle)); } }
     public bool Updating { get => updating; set { if (Set(ref updating, value)) Raise(nameof(ShowUpdateRow), nameof(UpdateRowTitle), nameof(UpdateRowEnabled)); } }
     public string StrategyName { get => strategyName; set => Set(ref strategyName, value); }
@@ -205,7 +205,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
     public IReadOnlyList<DiagnosticViewRow> Diagnostics { get => diagnostics; set => Set(ref diagnostics, value); }
     public string DiagnosticText { get => diagnosticText; set { if (Set(ref diagnosticText, value)) Raise(nameof(HasDiagnosticText)); } }
     public bool UpdatingLists { get => updatingLists; set { if (Set(ref updatingLists, value)) Raise(nameof(UpdateListsTitle), nameof(CanUpdateLists)); } }
-    public bool TestIsSmart { get => testIsSmart; set { if (Set(ref testIsSmart, value)) Raise(nameof(FindTitle), nameof(PickTitle), nameof(FindEnabled), nameof(FullTestEnabled), nameof(AutoTitle), nameof(ShowPickAction), nameof(ToggleDetail)); } }
+    public bool TestIsSmart { get => testIsSmart; set { if (Set(ref testIsSmart, value)) Raise(nameof(FindTitle), nameof(PickTitle), nameof(FindEnabled), nameof(FullTestEnabled), nameof(AutoTitle), nameof(ShowPickAction), nameof(ToggleDetail), nameof(PopoverStatusWord)); } }
     public bool StrategyAutomatic { get => strategyAutomatic; set => Set(ref strategyAutomatic, value); }
     public int? DiscordMs { get => discordMs; set => Set(ref discordMs, value); }
     public int? YouTubeMs { get => youTubeMs; set => Set(ref youTubeMs, value); }
@@ -553,6 +553,17 @@ internal sealed partial class HudModel : INotifyPropertyChanged
         _ => "Выключен",
     };
 
+    /// <summary>Editorial popover header title: concise state without a reserved subtitle hole.</summary>
+    public string PopoverStatusWord => Phase switch
+    {
+        MarkState.On => "Работает",
+        MarkState.Checking => testing && testIsSmart ? "Подбор" : running ? "Проверка" : "Запуск",
+        MarkState.Problem => discord == ServiceHealth.Bad && youtube != ServiceHealth.Bad ? "Discord не отвечает"
+            : youtube == ServiceHealth.Bad && discord != ServiceHealth.Bad ? "YouTube не отвечает"
+            : "Нет ответа",
+        _ => "Выключен",
+    };
+
     public string ToggleText => SwitchOn ? "Выключить" : "Включить";
 
     public Action ToggleService = () => { };
@@ -579,6 +590,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
     public Action DismissNotice = () => { };
     public Action FindAndApply = () => { };
     public Action UpdateLists = () => { };
+    public Action RecheckServices = () => { };
     public Action OpenDiagnostics = () => { };
     public Action FixTcpTimestamps = () => { };
     public Action CopyDiagnostics = () => { };
@@ -614,7 +626,7 @@ internal sealed partial class HudModel : INotifyPropertyChanged
 
     private static readonly string[] Derived =
     {
-        nameof(Phase), nameof(PhaseOn), nameof(PhaseChecking), nameof(StatusWord), nameof(ToggleText), nameof(SwitchOn), nameof(DiscordShape), nameof(YouTubeShape), nameof(DiscordText), nameof(YouTubeText), nameof(DiscordMeasured), nameof(YouTubeMeasured), nameof(SinceText), nameof(IsProblem), nameof(ShowPickAction), nameof(ShowFaultOffer), nameof(IsOff), nameof(HeroTitle), nameof(HeroSubtitle), nameof(ToggleDetail), nameof(StrategyHint), nameof(AutoTitle), nameof(DiscordMeter), nameof(YouTubeMeter), nameof(UptimeText),
+        nameof(Phase), nameof(PhaseOn), nameof(PhaseChecking), nameof(StatusWord), nameof(PopoverStatusWord), nameof(ToggleText), nameof(SwitchOn), nameof(DiscordShape), nameof(YouTubeShape), nameof(DiscordText), nameof(YouTubeText), nameof(DiscordMeasured), nameof(YouTubeMeasured), nameof(SinceText), nameof(IsProblem), nameof(ShowPickAction), nameof(ShowFaultOffer), nameof(IsOff), nameof(HeroTitle), nameof(HeroSubtitle), nameof(ToggleDetail), nameof(StrategyHint), nameof(AutoTitle), nameof(DiscordMeter), nameof(YouTubeMeter), nameof(UptimeText),
         nameof(LatencySummary), nameof(ChartSamples), nameof(ProbeSince), nameof(LatencyMeta), nameof(DiscordBad), nameof(YouTubeBad), nameof(DiscordValue), nameof(YouTubeValue), nameof(DiscordOk), nameof(YouTubeOk),
         nameof(NetworkLabel), nameof(VpnLabel), nameof(FooterStatusText), nameof(FooterStatusBrush), nameof(FooterPulsing), nameof(ShowFindFooter),
         nameof(FooterVersionLine), nameof(NimbusVersion), nameof(AutoPauseLabel), nameof(LoginLabel), nameof(StrategyCountText), nameof(ListsCountText), nameof(DiagnosticsHaveFail), nameof(DiagnosticsHaveWarn),

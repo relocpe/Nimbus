@@ -117,6 +117,9 @@ internal static class Theme
         Set(resources, "SwitchOffTrackBrush", light ? Colors.Transparent : Hex(0x27272B));
         Set(resources, "SwitchOffRingBrush", L(0x86868B, 0x8E8E93));
         Set(resources, "SwitchOffKnobBrush", L(0x86868B, 0x8E8E93));
+        // editorial popover switch: calm monochrome on-state so it never competes with the primary ink capsule
+        Set(resources, "PopSwitchOnTrackBrush", L(0x1D1D1F, 0x3E3E45));
+        Set(resources, "PopSwitchOnKnobBrush", L(0xFFFFFF, 0xF5F5F7));
         resources["PanelCornerRadius"] = new CornerRadius(PanelRadius);
         resources["RowCornerRadius"] = new CornerRadius(18);
         resources["IsLightTheme"] = light;
