@@ -215,7 +215,9 @@ for LIST in "$PAYLOAD"/default-lists/*.txt "$PAYLOAD"/ipset-any.txt "$PAYLOAD"/i
         ipset*) KIND=ipset ;;
         *) KIND=hostlist ;;
     esac
-    awk -v kind="$KIND" -v user="$(case "$BASE_NAME" in *-user.txt) echo 1 ;; *) echo 0 ;; esac)" '
+    USER_LIST=0
+    case "$BASE_NAME" in *-user.txt) USER_LIST=1 ;; esac
+    awk -v kind="$KIND" -v user="$USER_LIST" '
         function bad_ip(s,    a, n, i, p, max) {
             if (s ~ /:/) {
                 if (s !~ /^[0-9A-Fa-f:.]+(\/[0-9]+)?$/) return 1
