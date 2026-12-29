@@ -90,6 +90,10 @@ jobs:
           sudo pfctl -a com.apple/nimbus-ci -F all
       - name: Install LuaJIT for utunws2
         run: brew install luajit
+      - name: Strategy bundle checks (files, lua syntax, blobs, lists, names)
+        run: sh macos/tests/strategy-bundle-test.sh
+      - name: Flowseal sync keeps Nimbus changes
+        run: sh macos/tests/sync-flowseal-test.sh
       - name: Build
         run: bash ./macos/build.sh
       - name: utunws2 --dry-run for every strategy
