@@ -105,11 +105,13 @@ internal partial class PopoverWindow : Window
         Root.BeginAnimation(OpacityProperty, fade);
     }
 
+    public void RefreshThemeBrushes() => InvalidateVisual();
+
+    /// <summary>Next to the notification area, on the monitor with the taskbar.</summary>
     private void Reposition()
     {
-        var bar = Taskbar.Query();
-        var screen = System.Windows.Forms.Screen.PrimaryScreen;
-        if (screen == null) return;
+        var bar = TaskbarInfo.Query();
+        var screen = TaskbarInfo.ScreenOf(bar);
         var source = PresentationSource.FromVisual(this);
         var sx = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
         var sy = source?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
