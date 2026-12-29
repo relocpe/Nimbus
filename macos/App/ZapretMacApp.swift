@@ -1123,7 +1123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if bundleURL.pathExtension == "app" {
                 try? self.fileManager.trashItem(at: bundleURL, resultingItemURL: nil)
             }
-            self.hudModel.editorDirty = false
+            self.hudModel.editorText = self.hudModel.editorOriginal
             NSApp.terminate(nil)
         }
     }

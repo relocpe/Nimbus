@@ -6,7 +6,7 @@ public class StrategyTestRestoreTests
     [Fact]
     public void RoundTripsValidState()
     {
-        var original = new StrategyRestoreState("general-alt3", IpsetModes.Loaded, GameFilterModes.Games, YoutubeWsModes.Disorder, true);
+        var original = new StrategyRestoreState("general-alt3", IpsetModes.Loaded, GameFilterModes.Games, YoutubeWsModes.WsDisorder, true);
         var parsed = StrategyTestRestore.Parse(StrategyTestRestore.Serialize(original));
         Assert.Equal(original, parsed);
     }
@@ -18,8 +18,8 @@ public class StrategyTestRestoreTests
         var marker = Path.Combine(dir, "strategy-test-restore");
         try
         {
-            var first = new StrategyRestoreState("general-alt3", IpsetModes.Loaded, GameFilterModes.Off, YoutubeWsModes.Disorder, true);
-            var second = new StrategyRestoreState("general-alt5", IpsetModes.Any, GameFilterModes.Wide, YoutubeWsModes.Off, false);
+            var first = new StrategyRestoreState("general-alt3", IpsetModes.Loaded, GameFilterModes.Off, YoutubeWsModes.WsDisorder, true);
+            var second = new StrategyRestoreState("general-alt5", IpsetModes.Any, GameFilterModes.Wide, YoutubeWsModes.Disabled, false);
             StrategyTestRestore.SaveMarker(marker, first);
             StrategyTestRestore.SaveMarker(marker, second);
 
@@ -59,7 +59,7 @@ public class StrategyTestRestoreTests
         var marker = Path.Combine(dir, "strategy-test-restore");
         try
         {
-            StrategyTestRestore.SaveMarker(marker, new StrategyRestoreState("general-alt3", IpsetModes.None, GameFilterModes.Off, YoutubeWsModes.Disorder, false));
+            StrategyTestRestore.SaveMarker(marker, new StrategyRestoreState("general-alt3", IpsetModes.None, GameFilterModes.Off, YoutubeWsModes.WsDisorder, false));
             Assert.True(File.Exists(marker));
             StrategyTestRestore.ClearMarker(marker);
             Assert.False(File.Exists(marker));
@@ -79,7 +79,7 @@ public class StrategyTestRestoreTests
         Assert.Equal("general-alt3", parsed!.Strategy);
         Assert.Equal(IpsetModes.None, parsed.Ipset);
         Assert.Equal(GameFilterModes.Off, parsed.GameFilter);
-        Assert.Equal(YoutubeWsModes.Disorder, parsed.YoutubeWs);
+        Assert.Equal(YoutubeWsModes.WsDisorder, parsed.YoutubeWs);
         Assert.False(parsed.Running);
     }
 }
