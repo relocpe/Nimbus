@@ -72,7 +72,9 @@ runs:
         cmp macos/Payload/default-lists/list-nimbus.txt "$PAYLOAD/default-lists/list-nimbus.txt"
         test -s "$PAYLOAD/default-lists/list-nimbus.txt"
         test -x "$PAYLOAD/dns-guard.sh"
-        for f in run.sh conf-lib.sh pf-lib.sh install.sh watchdog.sh; do test -x "$PAYLOAD/$f"; done
+        for f in run.sh install.sh watchdog.sh; do test -x "$PAYLOAD/$f" || { echo "missing or not executable: $f"; exit 1; }; done
+        # libraries are sourced by run.sh, not executed directly
+        for f in conf-lib.sh pf-lib.sh; do test -r "$PAYLOAD/$f" && test -s "$PAYLOAD/$f" || { echo "missing library: $f"; exit 1; }; done
         sh macos/tests/utunws2-dry-run.sh "$PAYLOAD/bin/utunws2"
         echo "bundle ok: $COUNT strategies"
 
