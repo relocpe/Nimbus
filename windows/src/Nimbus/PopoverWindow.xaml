@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:Nimbus"
         Title="Nimbus"
-        Width="356"
+        Width="336"
         SizeToContent="Height"
         WindowStyle="None"
         AllowsTransparency="True"
@@ -22,25 +22,22 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Styles.xaml" />
             </ResourceDictionary.MergedDictionaries>
-            <Style x:Key="PopTile" TargetType="Border">
-                <Setter Property="Background" Value="{DynamicResource PopCardBrush}" />
-                <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeBrush}" />
-                <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="CornerRadius" Value="12" />
-                <Setter Property="Padding" Value="12,10" />
-            </Style>
-            <Style x:Key="PopTileValue" TargetType="TextBlock">
+            <Style x:Key="PopEditorialValue" TargetType="TextBlock">
                 <Setter Property="FontFamily" Value="{StaticResource HeadingFont}" />
-                <Setter Property="FontWeight" Value="Bold" />
-                <Setter Property="FontSize" Value="22" />
-                <Setter Property="Margin" Value="0,8,0,0" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="FontSize" Value="18" />
+                <Setter Property="Margin" Value="0,6,0,0" />
+                <Setter Property="Foreground" Value="{DynamicResource T1Brush}" />
                 <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
                 <Setter Property="TextTrimming" Value="CharacterEllipsis" />
                 <Style.Triggers>
+                    <Trigger Property="Text" Value="—">
+                        <Setter Property="Foreground" Value="{DynamicResource T2Brush}" />
+                    </Trigger>
                     <Trigger Property="Text" Value="нет ответа">
                         <Setter Property="FontFamily" Value="{StaticResource TextFont}" />
                         <Setter Property="FontWeight" Value="SemiBold" />
-                        <Setter Property="FontSize" Value="15.5" />
+                        <Setter Property="FontSize" Value="14" />
                     </Trigger>
                 </Style.Triggers>
             </Style>
@@ -53,114 +50,111 @@
                 <DropShadowEffect BlurRadius="28" ShadowDepth="10" Opacity="{DynamicResource ShadowOpacity}" Direction="270" />
             </Border.Effect>
         </Border>
-        <Border CornerRadius="14" Background="{DynamicResource PopBrush}" BorderBrush="{DynamicResource SepBrush}" BorderThickness="1">
-            <DockPanel Width="320">
-                <!-- footer 44: «Открыть Nimbus» and «…» -->
-                <Border DockPanel.Dock="Bottom" Height="44" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,1,0,0" Padding="14,0,10,0">
+        <Border CornerRadius="14" Background="{DynamicResource PopBrush}" BorderBrush="{DynamicResource CardStrokeBrush}" BorderThickness="1">
+            <DockPanel Width="300">
+                <!-- footer 38: «Открыть» and «…» -->
+                <Border DockPanel.Dock="Bottom" Height="38" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,1,0,0" Padding="8,0">
                     <DockPanel>
-                        <Button x:Name="MoreButton" DockPanel.Dock="Right" Style="{StaticResource HeadIcon}" Click="More_Click" ToolTip="Ещё" AutomationProperties.Name="Ещё" VerticalAlignment="Center">
+                        <Button x:Name="MoreButton" DockPanel.Dock="Right" Style="{StaticResource PopFooterBtn}" Width="28" Padding="0" Foreground="{DynamicResource T2Brush}" Click="More_Click" ToolTip="Ещё" AutomationProperties.Name="Ещё" VerticalAlignment="Center">
                             <TextBlock Text="&#xE712;" FontFamily="{StaticResource IconFont}" FontSize="14" />
                         </Button>
-                        <Button Style="{StaticResource FooterAction}" Click="Open_Click" HorizontalAlignment="Left" VerticalAlignment="Center" Content="Открыть Nimbus" />
+                        <Button Style="{StaticResource PopFooterBtn}" Click="Open_Click" HorizontalAlignment="Left" VerticalAlignment="Center" Content="Открыть" />
                     </DockPanel>
                 </Border>
-                <StackPanel Margin="12,16,12,12">
-                <!-- notes that need an answer: a pick that changed nothing, an engine error -->
-                <Border Background="{DynamicResource PopCardBrush}" CornerRadius="12" Padding="12,10" Margin="0,0,0,14" Visibility="{Binding HasNotice, Converter={StaticResource Vis}}">
-                    <StackPanel>
+                <StackPanel>
+                    <!-- header: status title + pixel N on one axis, full-width primary capsule below -->
+                    <StackPanel Margin="16,16,16,14">
                         <DockPanel>
-                            <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Click="DismissNotice_Click" VerticalAlignment="Top" AutomationProperties.Name="Закрыть уведомление">
-                                <TextBlock Text="&#xE711;" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{DynamicResource T3Brush}" Width="16" />
-                            </Button>
-                            <TextBlock Text="{Binding Notice}" FontSize="12" TextWrapping="Wrap" />
+                            <local:PixelMark x:Name="HeroMark" DockPanel.Dock="Right" State="{Binding Phase}" Width="24" Height="24" Margin="10,0,0,0" VerticalAlignment="Center" />
+                            <TextBlock x:Name="HeroWord" Text="{Binding PopoverStatusWord}" FontFamily="{StaticResource HeadingFont}" FontWeight="Bold" FontSize="22" Foreground="{DynamicResource T1Brush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                            <Button Style="{StaticResource Btn}" Height="28" Content="Открыть Способы" Click="NoticeMethods_Click" Margin="0,0,6,0" Visibility="{Binding NoticeMethods, Converter={StaticResource Vis}}" />
-                            <Button Style="{StaticResource Btn}" Height="28" Content="Открыть диагностику" Click="NoticeDiagnostics_Click" Margin="0,0,6,0" Visibility="{Binding NoticeDiagnostics, Converter={StaticResource Vis}}" />
-                            <Button Style="{StaticResource Btn}" Height="28" Content="{Binding NoticeActionTitle}" Click="NoticeAction_Click" Visibility="{Binding HasNoticeAction, Converter={StaticResource Vis}}" />
-                        </StackPanel>
+                        <Grid x:Name="HeroActions" Margin="0,12,0,0">
+                            <Button x:Name="HeroToggle" Style="{StaticResource PopHeroBtn}" Content="{Binding ToggleText}" IsEnabled="{Binding NotBusy}" Click="Toggle_Click" />
+                            <Button x:Name="HeroPick" Style="{StaticResource BtnPri}" Height="34" HorizontalAlignment="Stretch" Content="{Binding AutoTitle}" IsEnabled="{Binding FindEnabled}" Click="Pick_Click" Visibility="Collapsed" />
+                        </Grid>
+                        <Grid x:Name="FaultActions" Margin="0,12,0,0" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Button Grid.Column="0" Style="{StaticResource BtnPri}" Height="34" HorizontalAlignment="Stretch" Content="{Binding AutoTitle}" IsEnabled="{Binding FindEnabled}" Click="Pick_Click" />
+                            <Button Grid.Column="2" Style="{StaticResource Btn}" Background="{DynamicResource PopButtonBrush}" Height="34" Padding="14,0" Content="Выключить" IsEnabled="{Binding NotBusy}" Click="Toggle_Click" />
+                        </Grid>
                     </StackPanel>
-                </Border>
-                    <!-- hero A «Без плашки»: pixel N, word, uptime, button -->
-                    <DockPanel Margin="4,0,2,0">
-                        <StackPanel x:Name="HeroActions" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="HeroToggle" Style="{StaticResource HeroToggleBtn}" Height="32" MinWidth="96" Content="{Binding ToggleText}" IsEnabled="{Binding NotBusy}" Click="Toggle_Click" />
-                            <Button x:Name="HeroPick" Style="{StaticResource BtnPri}" Height="32" MinWidth="96" Content="{Binding AutoTitle}" IsEnabled="{Binding FindEnabled}" Click="Pick_Click" Visibility="Collapsed" />
-                        </StackPanel>
-                        <local:PixelMark x:Name="HeroMark" DockPanel.Dock="Left" State="{Binding Phase}" Width="36" Height="36" Margin="0,0,12,0" VerticalAlignment="Center" />
-                        <StackPanel VerticalAlignment="Center">
-                            <local:SwapText x:Name="HeroWord" Text="{Binding StatusWord}" Height="32" VerticalAlignment="Center"
-                                            TextElement.FontFamily="{StaticResource HeadingFont}" TextElement.FontWeight="Bold" TextElement.FontSize="26" />
-                            <TextBlock x:Name="HeroDetail" Text="{Binding ToggleDetail}" FontSize="13" Foreground="{DynamicResource T2Brush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
-                    </DockPanel>
-                    <!-- a fault: both buttons on their own row, the popover is too narrow for them next to the word -->
-                    <StackPanel x:Name="FaultActions" Orientation="Horizontal" Margin="4,12,0,0" Visibility="Collapsed">
-                        <Button Style="{StaticResource Btn}" Height="32" Padding="16,0" Margin="0,0,6,0" Content="Выключить" IsEnabled="{Binding NotBusy}" Click="Toggle_Click" />
-                        <Button Style="{StaticResource BtnPri}" Height="32" Padding="16,0" Content="{Binding AutoTitle}" IsEnabled="{Binding FindEnabled}" Click="Pick_Click" />
-                    </StackPanel>
-                    <!-- services -->
-                    <DockPanel Margin="4,20,4,8">
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding ProbeSince}" FontSize="12" Foreground="{DynamicResource T2Brush}" />
-                        <TextBlock Text="Сервисы" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource T2Brush}" />
-                    </DockPanel>
-                    <UniformGrid Columns="2">
-                        <Border Style="{StaticResource PopTile}" Margin="0,0,4,0">
-                            <StackPanel>
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Grid Width="20" Height="20" Margin="0,0,8,0"><Border CornerRadius="6" Background="{DynamicResource TileBrush}" /><Path Data="{StaticResource GlyphDiscord}" Fill="{DynamicResource TileGlyphBrush}" Width="12.4" Height="12.4" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" /></Grid>
-                                    <TextBlock Text="Discord" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
-                                </StackPanel>
-                                <TextBlock Text="{Binding DiscordText}" Style="{StaticResource PopTileValue}" />
-                            </StackPanel>
-                        </Border>
-                        <Border x:Name="YouTubeTile" Style="{StaticResource PopTile}" Margin="4,0,0,0">
-                            <StackPanel>
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Grid Width="20" Height="20" Margin="0,0,8,0"><Border CornerRadius="6" Background="{DynamicResource TileBrush}" /><Path Data="{StaticResource GlyphYouTubePlay}" Fill="{DynamicResource TileGlyphBrush}" Width="12.4" Height="12.4" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" /></Grid>
-                                    <TextBlock Text="YouTube" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
-                                </StackPanel>
-                                <TextBlock Text="{Binding YouTubeText}" Style="{StaticResource PopTileValue}" />
-                            </StackPanel>
-                        </Border>
-                    </UniformGrid>
-                    <!-- «Способ» and «Обход для игр» -->
-                    <Border Background="{DynamicResource PopCardBrush}" BorderBrush="{DynamicResource CardStrokeBrush}" BorderThickness="1" CornerRadius="12" Margin="0,16,0,0">
+
+                    <!-- notice banner when present -->
+                    <Border BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,1,0,0" Padding="16,10" Visibility="{Binding HasNotice, Converter={StaticResource Vis}}">
                         <StackPanel>
-                            <Button Style="{StaticResource Row}" Height="44" Padding="12,0" Click="Strategy_Click" IsEnabled="{Binding CanChange}">
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" Margin="8,0,0,0" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding StrategyName}" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="150" />
-                                    <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,10,0" VerticalAlignment="Center">
-                                        <Border CornerRadius="6" Background="{DynamicResource TileBrush}" />
-                                        <Path Data="{StaticResource GlyphBranch}" Fill="{DynamicResource TileGlyphBrush}" Width="12.5" Height="12.5" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Grid>
-                                    <TextBlock Text="Способ" FontWeight="Medium" VerticalAlignment="Center" />
-                                </DockPanel>
-                            </Button>
-                            <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="42,0,12,0" />
-                            <DockPanel Height="44" Margin="12,0">
-                                <local:NimbusSwitch DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding GameBypassOn, Mode=OneWay}" IsEnabled="{Binding CanChange}" Click="GameBypass_Click" AutomationProperties.Name="Обход для игр" />
-                                <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,10,0">
-                                    <Border CornerRadius="6" Background="{DynamicResource TileBrush}" />
-                                    <Path Data="{StaticResource GlyphGamepad}" Fill="{DynamicResource TileGlyphBrush}" Width="12.5" Height="12.5" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Grid>
-                                <TextBlock Text="Обход для игр" FontWeight="Medium" VerticalAlignment="Center" />
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Click="DismissNotice_Click" VerticalAlignment="Top" AutomationProperties.Name="Закрыть уведомление">
+                                    <TextBlock Text="&#xE711;" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{DynamicResource T2Brush}" Width="16" />
+                                </Button>
+                                <TextBlock Text="{Binding Notice}" FontSize="12" TextWrapping="Wrap" />
                             </DockPanel>
-                        <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="42,0,12,0" />
-                        <DockPanel Height="44" Margin="12,0">
-                            <local:NimbusSwitch DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding TelegramOn, Mode=OneWay}" Click="Telegram_Click" AutomationProperties.Name="Telegram" />
-                            <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,10,0">
-                                <Border CornerRadius="6" Background="{DynamicResource TileBrush}" />
-                                <Path Data="{StaticResource GlyphTelegram}" Fill="{DynamicResource TileGlyphBrush}" Width="12.5" Height="12.5" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Grid>
-                            <TextBlock Text="Telegram" FontWeight="Medium" VerticalAlignment="Center" />
-                        </DockPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Button Style="{StaticResource Btn}" Height="26" Content="Открыть Способы" Click="NoticeMethods_Click" Margin="0,0,6,0" Visibility="{Binding NoticeMethods, Converter={StaticResource Vis}}" />
+                                <Button Style="{StaticResource Btn}" Height="26" Content="Открыть диагностику" Click="NoticeDiagnostics_Click" Margin="0,0,6,0" Visibility="{Binding NoticeDiagnostics, Converter={StaticResource Vis}}" />
+                                <Button Style="{StaticResource Btn}" Height="26" Content="{Binding NoticeActionTitle}" Click="NoticeAction_Click" Visibility="{Binding HasNoticeAction, Converter={StaticResource Vis}}" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
+
+                    <!-- Discord / YouTube open 2-column grid between 1 px hairlines -->
+                    <Border BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,1,0,1">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="1" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button Grid.Column="0" Style="{StaticResource PopCellBtn}" Click="Recheck_Click" IsEnabled="{Binding Running}" AutomationProperties.Name="Discord">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Data="{StaticResource GlyphDiscord}" Fill="{DynamicResource T2Brush}" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                        <TextBlock Text="Discord" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding DiscordText}" Style="{StaticResource PopEditorialValue}" />
+                                </StackPanel>
+                            </Button>
+                            <Border Grid.Column="1" Background="{DynamicResource SepBrush}" />
+                            <Button x:Name="YouTubeTile" Grid.Column="2" Style="{StaticResource PopCellBtn}" Click="Recheck_Click" IsEnabled="{Binding Running}" AutomationProperties.Name="YouTube">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Data="{StaticResource GlyphYouTubePlay}" Fill="{DynamicResource T2Brush}" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                        <TextBlock Text="YouTube" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding YouTubeText}" Style="{StaticResource PopEditorialValue}" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                    </Border>
+
+                    <!-- flat control rows directly on PopBrush -->
+                    <StackPanel>
+                        <Button Style="{StaticResource PopRowBtn}" Click="Strategy_Click" IsEnabled="{Binding CanChange}">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" Margin="5,0,0,0" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding StrategyName}" FontSize="12.5" Foreground="{DynamicResource T2Brush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="165" />
+                                <Path DockPanel.Dock="Left" Data="{StaticResource GlyphBranch}" Fill="{DynamicResource T2Brush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <TextBlock Text="Способ" FontWeight="Medium" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Button>
+                        <Border Height="1" Background="{DynamicResource SepBrush}" Margin="16,0" />
+                        <DockPanel Height="38" Margin="16,0">
+                            <local:NimbusSwitch DockPanel.Dock="Right" Style="{StaticResource PopSwitch}" IsChecked="{Binding TelegramOn, Mode=OneWay}" Click="Telegram_Click" AutomationProperties.Name="Telegram" />
+                            <Path DockPanel.Dock="Left" Data="{StaticResource GlyphTelegram}" Fill="{DynamicResource T2Brush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="Telegram" FontWeight="Medium" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <Border Height="1" Background="{DynamicResource SepBrush}" Margin="16,0" />
+                        <DockPanel Height="38" Margin="16,0">
+                            <local:NimbusSwitch DockPanel.Dock="Right" Style="{StaticResource PopSwitch}" IsChecked="{Binding GameBypassOn, Mode=OneWay}" IsEnabled="{Binding CanChange}" Click="GameBypass_Click" AutomationProperties.Name="Игры" />
+                            <Path DockPanel.Dock="Left" Data="{StaticResource GlyphGamepad}" Fill="{DynamicResource T2Brush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="Игры" FontWeight="Medium" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </StackPanel>
                 </StackPanel>
             </DockPanel>
         </Border>
     </Grid>
 </Window>
-

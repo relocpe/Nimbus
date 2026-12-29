@@ -232,6 +232,7 @@ internal sealed class AppController
         model.DismissNotice = () => { noticeTimer.Stop(); model.Notice = ""; model.NoticeActionTitle = ""; model.NoticeAction = null; };
         model.FindAndApply = FindAndApply;
         model.UpdateLists = UpdateLists;
+        model.RecheckServices = () => { if (Engine.IsRunning) ProbeServices(force: true); };
         model.OpenDiagnostics = OpenDiagnostics;
         model.FixTcpTimestamps = FixTcpTimestamps;
         model.OpenLogs = () => { LoadLogs(); model.Page = HudPage.Diagnostics; };

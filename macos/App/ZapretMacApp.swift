@@ -333,6 +333,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hudModel.quit = { [weak self] in self?.quitApp() }
         hudModel.uninstall = { [weak self] in self?.uninstallApp() }
         hudModel.onShown = { [weak self] in self?.probeServices(force: true) }
+        hudModel.recheckServices = { [weak self] in self?.probeServices(force: true) }
         hudModel.dismissNotice = { [weak self] in self?.dismissNotice() }
         hudModel.openMethods = { [weak self] in self?.openWindow(.more) }
         hudModel.copyReport = { [weak self] in self?.copyErrorReport() }

@@ -67,8 +67,10 @@ enum NB {
     static let toggleOnKnob = c(InkTokens.toggleOnKnob)
     static let toggleOffFill = c(InkTokens.toggleOffFill)
     static let toggleOffLine = c(InkTokens.toggleOffLine)
+    static let popoverToggleOnTrack = c(InkTokens.popoverToggleOnTrack)
+    static let popoverToggleOnKnob = c(InkTokens.popoverToggleOnKnob)
 
-    static let popoverWidth: CGFloat = 320
+    static let popoverWidth: CGFloat = 300
     /// The popover hugs its content up to this height, then scrolls inside.
     static let maxPanelHeight: CGFloat = 560
     static let sidebarWidth: CGFloat = 196
@@ -681,6 +683,68 @@ private struct SwitchButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         SwitchTrack(isOn: isOn, reduce: reduce, pressed: configuration.isPressed)
+    }
+}
+
+/// Compact calm monochrome switch for the popover (36×20, 14 pt knob): never competes with the primary ink capsule.
+struct PopoverSwitch: View {
+    let isOn: Bool
+    var enabled = true
+    var label: String = ""
+    let action: () -> Void
+    @FocusState private var focused: Bool
+    @Environment(\.accessibilityReduceMotion) private var envReduceMotion
+
+    private var reduce: Bool { Motion.reduce || envReduceMotion }
+
+    var body: some View {
+        Button { if enabled { action() } } label: {
+            PopoverSwitchTrack(isOn: isOn, reduce: reduce)
+        }
+        .buttonStyle(PopoverSwitchButtonStyle(isOn: isOn, reduce: reduce))
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.45)
+        .focused($focused)
+        .overlay(
+            Capsule()
+                .strokeBorder(NB.focusRing, lineWidth: 2)
+                .padding(-3)
+                .opacity(focused ? 1 : 0)
+        )
+        .accessibilityLabel(label.isEmpty ? "Переключатель" : label)
+        .accessibilityValue(isOn ? "Вкл" : "Выкл")
+    }
+}
+
+private struct PopoverSwitchTrack: View {
+    let isOn: Bool
+    let reduce: Bool
+    var pressed = false
+
+    var body: some View {
+        let knobWidth: CGFloat = pressed && !reduce ? 17 : 14
+        ZStack(alignment: isOn ? .trailing : .leading) {
+            Capsule()
+                .fill(isOn ? NB.popoverToggleOnTrack : NB.toggleOffFill)
+                .overlay(Capsule().strokeBorder(isOn ? Color.clear : NB.toggleOffLine, lineWidth: 1))
+            Capsule()
+                .fill(isOn ? NB.popoverToggleOnKnob : NB.line)
+                .frame(width: knobWidth, height: 14)
+                .padding(3)
+        }
+        .frame(width: 36, height: 20)
+        .contentShape(Capsule())
+        .animation(reduce ? Motion.reduced : Motion.toggle, value: isOn)
+        .animation(reduce ? Motion.reduced : Motion.press, value: pressed)
+    }
+}
+
+private struct PopoverSwitchButtonStyle: ButtonStyle {
+    let isOn: Bool
+    let reduce: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        PopoverSwitchTrack(isOn: isOn, reduce: reduce, pressed: configuration.isPressed)
     }
 }
 

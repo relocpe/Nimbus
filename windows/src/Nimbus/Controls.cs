@@ -742,6 +742,15 @@ internal sealed class KeyCaps : StackPanel
 /// </summary>
 internal sealed class NimbusSwitch : System.Windows.Controls.Primitives.ToggleButton
 {
+    public static readonly DependencyProperty KnobTravelProperty =
+        DependencyProperty.Register(nameof(KnobTravel), typeof(double), typeof(NimbusSwitch), new PropertyMetadata(14.0));
+
+    public double KnobTravel
+    {
+        get => (double)GetValue(KnobTravelProperty);
+        set => SetValue(KnobTravelProperty, value);
+    }
+
     private TranslateTransform? knobShift;
     private bool initialized;
 
@@ -769,13 +778,13 @@ internal sealed class NimbusSwitch : System.Windows.Controls.Primitives.ToggleBu
     {
         if (knobShift == null) return;
         knobShift.BeginAnimation(TranslateTransform.XProperty, null);
-        knobShift.X = IsChecked == true ? 14 : 0;
+        knobShift.X = IsChecked == true ? KnobTravel : 0;
     }
 
     private void UpdateKnob(bool animate)
     {
         if (knobShift == null) return;
-        var target = IsChecked == true ? 14.0 : 0.0;
+        var target = IsChecked == true ? KnobTravel : 0.0;
         if (!animate || Theme.ForceReduceMotion)
         {
             SnapKnob();

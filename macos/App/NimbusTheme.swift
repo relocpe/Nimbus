@@ -42,6 +42,8 @@ enum InkTokens {
     static let toggleOnKnob = ThemeColor(light: 0xFFFFFF, dark: 0x0A0A0A)
     static let toggleOffFill = ThemeColor(light: 0xFFFFFF, dark: 0x27272B, lightAlpha: 0, darkAlpha: 1)
     static let toggleOffLine = ThemeColor(light: 0x86868B, dark: 0x8E8E93)
+    static let popoverToggleOnTrack = ThemeColor(light: 0x1D1D1F, dark: 0x3E3E45)
+    static let popoverToggleOnKnob = ThemeColor(light: 0xFFFFFF, dark: 0xF5F5F7)
 }
 
 /// One look; light and dark follow the system. Drops the theme choice older builds stored.
