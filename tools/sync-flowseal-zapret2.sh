@@ -13,14 +13,47 @@ PAYLOAD="$ROOT/macos/Payload"
 /bin/mkdir -p "$PAYLOAD/lua" "$PAYLOAD/strategies" "$PAYLOAD/bin"
 
 echo "Copying lua/ and bin/..."
-/usr/bin/ditto "$TMP/flow/lua" "$PAYLOAD/lua"
-/usr/bin/ditto "$TMP/flow/bin" "$PAYLOAD/bin"
+# ditto is macOS; on Linux cp does the same copy of the directory contents
+copy_tree() {
+    if [ -x /usr/bin/ditto ]; then
+        /usr/bin/ditto "$1" "$2"
+    else
+        /bin/mkdir -p "$2"
+        /bin/cp -R "$1"/. "$2"/
+    fi
+}
+copy_tree "$TMP/flow/lua" "$PAYLOAD/lua"
+copy_tree "$TMP/flow/bin" "$PAYLOAD/bin"
 # winws2 and WinDivert come from the zapret2 release (windows/build.ps1), not from Flowseal
 /bin/rm -f "$PAYLOAD"/bin/*.exe "$PAYLOAD"/bin/*.dll "$PAYLOAD"/bin/*.sys
+
+# Flowseal ships CRLF; the repo keeps LF
+strip_cr() {
+    for f in "$@"; do
+        [ -f "$f" ] || continue
+        /usr/bin/tr -d '\r' <"$f" >"$f.lf" && /bin/mv "$f.lf" "$f"
+    done
+}
+strip_cr "$PAYLOAD"/lua/*.lua
+
+# zapret-lib.lua from Flowseal calls gettid() directly; keep the Nimbus guard for builds where gettid is nil
+LIB="$PAYLOAD/lua/zapret-lib.lua"
+if ! grep -q 'gettid() or 0' "$LIB" && grep -q '^math.randomseed(bitxor(getpid(),gettid(),clock_gettime()))$' "$LIB"; then
+    awk '
+        $0 == "-- xor pid,tid,sec,nsec" { print "-- xor pid,tid,sec,nsec. gettid is nil on macOS builds that predate pthread_threadid_np."; next }
+        $0 == "math.randomseed(bitxor(getpid(),gettid(),clock_gettime()))" {
+            print "local sec, nsec = clock_gettime()"
+            print "math.randomseed(bitxor(getpid() or 0, gettid() or 0, sec or 0, nsec or 0))"
+            next
+        }
+        { print }
+    ' "$LIB" >"$LIB.nimbus" && /bin/mv "$LIB.nimbus" "$LIB"
+fi
 
 echo "Updating default lists from Flowseal lists/..."
 for f in list-general.txt list-google.txt list-exclude.txt ipset-all.txt ipset-exclude.txt; do
     /bin/cp "$TMP/flow/lists/$f" "$PAYLOAD/default-lists/$f"
+    strip_cr "$PAYLOAD/default-lists/$f"
 done
 
 bat_to_id() {
@@ -99,7 +132,7 @@ for bat in "$TMP/flow"/general*.bat; do
             sub(/^[ \t]+/, "", line)
             if (length(line) > 0) print line
         }
-    ' "$bat" >"$out"
+    ' "$bat" | /usr/bin/tr -d '\r' >"$out"
 
     printf '%s\t%s\n' "$id" "$display" >>"$TSV"
 done

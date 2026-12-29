@@ -1,6 +1,7 @@
 #!/bin/sh
 # Nimbus changes on top of Flowseal strategies. Runs after every sync and can be run again safely:
 #  - "Domain Quic" also takes list-google (youtube.com over QUIC is only in that list)
+#  - ALT5 from Flowseal has no "Discord Media" profile, Nimbus adds the same one the other strategies use
 #  - Google domains over TCP: the "Youtube" profile on list-google, unless Domain TLS already takes that list
 # Usage: nimbus-overrides.sh file.conf.in...
 set -eu
@@ -54,4 +55,28 @@ for FILE in "$@"; do
         { print }
     ' "$FILE" >"$TMP"
     if cmp -s "$FILE" "$TMP"; then rm -f "$TMP"; else mv "$TMP" "$FILE"; fi
+done
+
+# Flowseal ALT5 has no Discord Media profile; put it back after Discord Voice
+for FILE in "$@"; do
+    [ "$(basename "$FILE")" = general-alt5.conf.in ] || continue
+    grep -q '^--name="Discord Media"' "$FILE" && continue
+    grep -q '^--name="Discord Voice"' "$FILE" || continue
+    TMP="$FILE.tmp.$"
+    awk '
+        { print }
+        /^--name="Discord Voice"/ { voice = 1 }
+        voice && /^--new/ && !done {
+            print ""
+            print "--name=\"Discord Media\" "
+            print "--filter-tcp=2053,2083,2087,2096,8443 "
+            print "--hostlist-domains=discord.media "
+            print "--payload=tls_client_hello "
+            print "--lua-desync=fake:blob=tls_google:tcp_ts=-600000:repeats=6 "
+            print "--new "
+            done = 1
+            voice = 0
+        }
+    ' "$FILE" >"$TMP"
+    mv "$TMP" "$FILE"
 done
