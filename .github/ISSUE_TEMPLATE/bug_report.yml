@@ -1,49 +1,49 @@
-name: Баг
-description: Что-то не работает
+name: Bug
+description: Something doesn't work
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Перед отправкой уберите из логов имя пользователя, реальные IP и названия рабочих VPN. Для примера IP берите адреса из сети 203.0.113.0/24.
+        Before submitting, remove your user name, real IPs and work VPN names from the logs. For example addresses, use addresses from 203.0.113.0/24.
 
-        В разделе «Ещё» откройте «Логи» и нажмите «Копировать». Файлы:
+        In «Ещё», open «Логи» and click «Копировать». Files:
 
-        - macOS: `/Library/Application Support/ZapretMac/engine.log` и `zapret.log`
-        - Windows: `C:\ProgramData\Nimbus\engine.log` и `nimbus.log`
+        - macOS: `/Library/Application Support/ZapretMac/engine.log` and `zapret.log`
+        - Windows: `C:\ProgramData\Nimbus\engine.log` and `nimbus.log`
   - type: input
     id: os
     attributes:
-      label: Система
-      placeholder: macOS 15.1, Apple Silicon; или Windows 11 24H2, x64
+      label: System
+      placeholder: macOS 15.1, Apple Silicon; or Windows 11 24H2, x64
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: Версия Nimbus
-      description: Номер в заголовке окна и внизу раздела «Ещё».
+      label: Nimbus version
+      description: Number in the window title and at the bottom of «Ещё».
     validations:
       required: true
   - type: input
     id: service
     attributes:
-      label: Что не работает
-      placeholder: YouTube, Discord, конкретный сайт
+      label: What doesn't work
+      placeholder: YouTube, Discord, specific website
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: Что происходит
-      description: Что вы делали, что ожидали, что получилось. Если есть VPN или DNS не от системы, укажите.
+      label: What happens
+      description: What you did, what you expected, and what happened. Mention any VPN or non-system DNS.
     validations:
       required: true
   - type: textarea
     id: logs
     attributes:
-      label: Логи
-      description: Вставьте фрагмент или укажите путь к файлу. Личные данные удалите.
+      label: Logs
+      description: Paste an excerpt or give the file path. Remove personal data.
       render: text
     validations:
       required: true
