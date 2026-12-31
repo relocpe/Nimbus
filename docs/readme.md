@@ -1,6 +1,6 @@
-# Документация
+# Documentation
 
-- [Устройство, настройка и проблемы](details.md)
-- [Сборка](build.md)
+- [Internals, setup and troubleshooting](details.md)
+- [Build](build.md)
 
-Краткое описание и установка — в корневом [README.md](../README.md).
+Short description and installation are in the root [README.md](../README.md).

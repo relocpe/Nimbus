@@ -1,108 +1,108 @@
-# Устройство, настройка и проблемы
+# Internals, setup and troubleshooting
 
-## Требования
+## Requirements
 
 ### macOS
 
-- macOS 14 или новее, Intel или Apple Silicon.
-- При первом запуске понадобятся права администратора: устанавливается системный сервис.
-- Выключите Cloudflare WARP: он перехватывает все соединения. Обычные VPN (OpenVPN, WireGuard и подобные) можно оставить.
-- DNS должен быть не от провайдера, например `1.1.1.1` или `8.8.8.8`.
+- macOS 14 or later, Intel or Apple Silicon.
+- Administrator rights are needed on first launch: a system service is installed.
+- Turn off Cloudflare WARP: it intercepts all connections. Regular VPNs (OpenVPN, WireGuard and similar) can stay on.
+- DNS should not be the provider's, for example `1.1.1.1` or `8.8.8.8`.
 
-Если вы обновляетесь с версии 1.4.0 или старше на macOS 27, одно обновление нужно поставить вручную: из-за бага `lipo -verify_arch` встроенный установщик старой копии не принимает универсальный бинарник. Распакуйте `Nimbus-macOS-universal.zip` и перетащите `Nimbus.app` в «Программы». Следующие обновления из меню снова встанут сами.
+If you update from version 1.4.0 or older on macOS 27, one update has to be installed manually: because of a `lipo -verify_arch` bug, the built-in installer of the old copy rejects the universal binary. Unpack `Nimbus-macOS-universal.zip` and drag `Nimbus.app` to Applications. Later updates from the menu install on their own again.
 
 ### Windows
 
-- Windows 10 или 11, 64-бит.
-- Права администратора: WinDivert загружает сетевой драйвер.
-- Выключите Cloudflare WARP, GoodbyeDPI и другие сборки zapret. Обычные VPN можно оставить.
-- DNS должен быть не от провайдера, например `1.1.1.1` или `8.8.8.8`.
+- Windows 10 or 11, 64-bit.
+- Administrator rights: WinDivert loads a network driver.
+- Turn off Cloudflare WARP, GoodbyeDPI and other zapret builds. Regular VPNs can stay on.
+- DNS should not be the provider's, for example `1.1.1.1` or `8.8.8.8`.
 
-Положите `Nimbus-Windows-x64.exe` в постоянную папку, например `C:\Program Files\Nimbus` или `C:\Users\<имя>\Apps`, и не удаляйте оттуда: на этот путь ссылаются автозапуск и обновления.
+Put `Nimbus-Windows-x64.exe` in a permanent folder, for example `C:\Program Files\Nimbus` or `C:\Users\<name>\Apps`, and keep it there: autostart and updates use that path.
 
-Панель после первого запуска открывается по клику на красную пиксельную иконку `N` в области уведомлений; если значка не видно, он может быть спрятан под стрелкой `^`.
+After the first launch, the panel opens by clicking the red pixel `N` icon in the notification area. If the icon is not visible, it may be hidden under the `^` arrow.
 
-Windows Defender и другие антивирусы часто помечают WinDivert (`WinDivert64.sys`) и `winws2.exe` как `HackTool`/`RiskWare`. Это ложное срабатывание: драйвер перехватывает пакеты, поэтому его так классифицируют. Если файл удалён или заблокирован, добавьте в исключения антивируса `Nimbus-Windows-x64.exe` и папку `C:\ProgramData\Nimbus`. Скачивайте Nimbus только со страницы релизов этого репозитория.
+Windows Defender and other antivirus programs often flag WinDivert (`WinDivert64.sys`) and `winws2.exe` as `HackTool`/`RiskWare`. This is a false positive: the driver intercepts packets, which is why it is classified this way. If the file was deleted or blocked, add `Nimbus-Windows-x64.exe` and the `C:\ProgramData\Nimbus` folder to the antivirus exclusions. Download Nimbus only from the releases page of this repository.
 
-Движок Windows-версии: `winws2.exe` (zapret2 v1.0.9) и драйвер WinDivert.
+Windows engine: `winws2.exe` (zapret2 v1.0.9) and the WinDivert driver.
 
-## Стратегии и списки
+## Strategies and lists
 
-Стратегия выбирается в окне Nimbus, раздел «Способы». «Подобрать» пробует текущую и несколько проверенных стратегий и останавливается на первой, где открываются Discord и YouTube. Все стратегии подряд можно прогнать там же, в «Способах».
+The strategy is selected in the Nimbus window, in the «Способы» section. «Подобрать» tries the current strategy and several proven ones and stops at the first one where Discord and YouTube open. You can run all strategies in a row there as well, in «Способы».
 
-В разделе «Списки» можно вставить ссылку, домен или IP. Nimbus уберёт `https://` и путь и переведёт кириллицу в punycode. Там же «Обновить списки» подтягивает общие списки и не трогает ваши `*-user.txt`. Файлы можно править и вручную. Они лежат в `~/Library/Application Support/ZapretMac/lists/` на macOS и в `%APPDATA%\Nimbus\lists` на Windows:
+In the «Списки» section you can paste a link, a domain or an IP. Nimbus strips `https://` and the path and converts Cyrillic to punycode. «Обновить списки» in the same section pulls the shared lists and leaves your `*-user.txt` files alone. The files can also be edited by hand. They are in `~/Library/Application Support/ZapretMac/lists/` on macOS and in `%APPDATA%\Nimbus\lists` on Windows:
 
-| Файл | Назначение |
+| File | Purpose |
 | --- | --- |
-| `list-general-user.txt` | Дополнительные домены |
-| `list-exclude-user.txt` | Исключённые домены |
-| `ipset-all-user.txt` | Дополнительные IP-адреса |
-| `ipset-exclude-user.txt` | Исключённые IP-адреса |
+| `list-general-user.txt` | Extra domains |
+| `list-exclude-user.txt` | Excluded domains |
+| `ipset-all-user.txt` | Extra IP addresses |
+| `ipset-exclude-user.txt` | Excluded IP addresses |
 
-Если вы правили файлы вручную, выберите стратегию заново, чтобы сервис перезапустился. Запись, добавленная в панели, перезапускает сервис сама.
+If you edited the files by hand, select the strategy again so the service restarts. An entry added in the panel restarts the service by itself.
 
-«Запускать при входе» включается в «Настройках». На Windows это создаёт задачу планировщика `Nimbus` с наивысшими правами, поэтому при входе в систему UAC не спрашивает. Если движок был включён, Nimbus запустит его снова после перезагрузки или обновления.
+«Запускать при входе» is enabled in «Настройки». On Windows it creates the `Nimbus` scheduled task with highest privileges, so UAC does not ask at login. If the engine was on, Nimbus starts it again after a reboot or an update.
 
-Там же, в самом низу «Настроек», есть пункт «Удалить Nimbus…»: он останавливает обход, убирает фоновую службу/правило брандмауэра, автозапуск и настройки и закрывает приложение (на macOS также перемещает `Nimbus.app` в Корзину).
+At the very bottom of «Настройки» there is «Удалить Nimbus…»: it stops the bypass, removes the background service or firewall rule, autostart and settings, and closes the app (on macOS it also moves `Nimbus.app` to the Trash).
 
 ## VPN
 
-Nimbus не трогает трафик обычных VPN. Cloudflare WARP выключите: он перехватывает все соединения, и обход не сработает.
+Nimbus does not touch the traffic of regular VPNs. Turn off Cloudflare WARP: it intercepts all connections, and the bypass will not work.
 
-На macOS правила `pf` привязаны к физическому интерфейсу и пропускают без изменений туннели (`utun*`, `ipsec*`, `ppp*`, `tun*`, `tap*`, `wg*`), адреса серверов, к которым подключены VPN-клиенты, и адреса из поля «Настройки» → «Не трогать» (IP или сеть через запятую, например `203.0.113.7, 203.0.113.0/24`). Список меняется на лету: движок не перезапускается, обновляется только якорь `pf`. Сервер VPN, у которого нет постоянного сокета (UDP без `connect`), Nimbus может не увидеть: тогда добавьте его адрес в это поле.
+On macOS the `pf` rules are bound to the physical interface and pass through tunnels (`utun*`, `ipsec*`, `ppp*`, `tun*`, `tap*`, `wg*`), the addresses of servers that VPN clients are connected to, and the addresses from «Настройки» → «Не трогать» (an IP or network, comma-separated, for example `203.0.113.7, 203.0.113.0/24`). The list changes on the fly: the engine is not restarted, only the `pf` anchor is updated. Nimbus may not see a VPN server that has no permanent socket (UDP without `connect`); in that case add its address to this field.
 
-На Windows, пока VPN-адаптер активен, движок привязывается к физическому интерфейсу и исключает адреса серверов VPN и адреса из того же поля «Не трогать». При появлении или исчезновении VPN-адаптера движок перезапускается один раз.
+On Windows, while a VPN adapter is active, the engine binds to the physical interface and excludes the VPN server addresses and the addresses from the same «Не трогать» field. When a VPN adapter appears or disappears, the engine restarts once.
 
-Раздел «Диагностика» есть на обеих платформах. На macOS она проверяет `pf`, якорь `com.apple/zapret-macos`, `utun50`, маршрут и MAC шлюза, состояние IPv6 и активный VPN. На Windows: процесс `winws2`, TCP timestamps, чужие сборки zapret, VPN, DNS и HTTPS. Если VPN включён, в шапке появляется пометка «не трогаем». Для клиентов, которые перехватывают все соединения (WARP), показывается предупреждение. «Автопауза при VPN» по желанию ставит Nimbus на паузу, пока весь трафик идёт через VPN.
+The «Диагностика» section exists on both platforms. On macOS it checks `pf`, the `com.apple/zapret-macos` anchor, `utun50`, the route and gateway MAC, the IPv6 state and an active VPN. On Windows: the `winws2` process, TCP timestamps, other zapret builds, VPN, DNS and HTTPS. If a VPN is on, the header shows «не трогаем». For clients that intercept all connections (WARP), a warning is shown. «Автопауза при VPN» optionally pauses Nimbus while all traffic goes through a VPN.
 
-## Игровой фильтр
+## Game filter
 
-Раздел «Игры» есть на обеих платформах (на Windows переключатель также доступен в поповере и трее). Игровой фильтр работает поверх выбранной стратегии и нужен, когда Discord и YouTube открываются, а игра (Call of Duty, Steam, Battle.net) не подключается: игровой трафик идёт не на 443-й порт.
+The «Игры» section exists on both platforms (on Windows the switch is also available in the popover and the tray). The game filter works on top of the selected strategy and is needed when Discord and YouTube open but a game (Call of Duty, Steam, Battle.net) does not connect: game traffic does not go to port 443.
 
-| Режим | Что делает |
+| Mode | What it does |
 | --- | --- |
-| **Выкл** | Как раньше, только веб и голос Discord. Так и оставьте, если игры не трогаете. |
-| **Игры** | Узкий набор портов под CoD, Steam и Battle.net: UDP `3074, 3075, 3478–3480, 3659, 4379–4380, 27000–27050` и TCP `3074, 3075, 1119, 3724`. |
-| **Широкий** | Все порты `1024–65535` по TCP и UDP. Сильнее грузит систему и чаще задевает посторонние программы. |
+| **Выкл** | As before, only web and Discord voice. Leave it this way if you don't use games. |
+| **Игры** | A narrow set of ports for CoD, Steam and Battle.net: UDP `3074, 3075, 3478–3480, 3659, 4379–4380, 27000–27050` and TCP `3074, 3075, 1119, 3724`. |
+| **Широкий** | All ports `1024–65535` over TCP and UDP. It loads the system more and more often affects other programs. |
 
-Обход на этих портах идёт только по IP из текущих адресов обхода (`--ipset`). Поэтому если включить «Игры» или «Широкий», когда выбрано «Только списки», Nimbus сам переключит режим на «Стандартные»: иначе фильтр ничего не сделает. Режим «Все» помогает, если адреса игры нет в списке, но его лучше не оставлять постоянно: могут отвалиться банки, Госуслуги и вырасти пинг. Свои адреса добавляйте в «Списки» или вручную в `ipset-all-user.txt` / `list-general-user.txt`, исключения — в `ipset-exclude-user.txt`.
+On these ports the bypass applies only to IPs from the current bypass addresses (`--ipset`). So if you turn on «Игры» or «Широкий» while «Только списки» is selected, Nimbus switches the mode to «Стандартные» itself; otherwise the filter does nothing. The «Все» mode helps if the game's addresses are not in the list, but it is better not to leave it on all the time: banks and Gosuslugi may stop opening, and ping may go up. Add your own addresses in «Списки» or by hand in `ipset-all-user.txt` / `list-general-user.txt`, and exclusions in `ipset-exclude-user.txt`.
 
-На Windows античит Call of Duty (Ricochet) иногда не даёт игре запуститься, если загружен WinDivert, или может расценить подмену пакетов как постороннее ПО. Nimbus **не** скрывает драйвер. Если игра запускается без Nimbus и ломается с ним, выключите игровой фильтр или весь движок.
+On Windows the Call of Duty anti-cheat (Ricochet) sometimes prevents the game from starting if WinDivert is loaded, or may treat packet modification as third-party software. Nimbus does **not** hide the driver. If the game starts without Nimbus and breaks with it, turn off the game filter or the whole engine.
 
-## Как это устроено
+## How it works
 
 ### macOS
 
-Приложение устанавливает LaunchDaemon `io.github.nimbus.engine` и файлы сервиса в `/Library/Application Support/ZapretMac`. Сервис запускает движок `utunws2` (zapret2 v1.0.9) на интерфейсе `utun50` и через правила `pf` (якорь `com.apple/zapret-macos`) направляет в него трафик на порты HTTP/HTTPS, Discord и QUIC. Если у системы есть IPv6-маршрут и MAC шлюза, Nimbus добавляет адрес `fd77::1` на `utun50` и такие же правила `inet6`; иначе остаётся только IPv4. Если движок останавливается или меняется сеть, правила `pf` снимаются.
+The app installs the LaunchDaemon `io.github.nimbus.engine` and the service files in `/Library/Application Support/ZapretMac`. The service runs the `utunws2` engine (zapret2 v1.0.9) on the `utun50` interface and uses `pf` rules (anchor `com.apple/zapret-macos`) to send HTTP/HTTPS, Discord and QUIC traffic to it. If the system has an IPv6 route and a gateway MAC, Nimbus adds the `fd77::1` address on `utun50` and the same `inet6` rules; otherwise only IPv4 is used. If the engine stops or the network changes, the `pf` rules are removed.
 
-«Выйти» закрывает только приложение в строке меню, сервис продолжает работать. Обход выключается переключателем на главной.
+«Выйти» closes only the menu bar app; the service keeps running. The bypass is turned off with the switch on the main screen.
 
 ### Windows
 
-При запуске движка Nimbus распаковывает `winws2.exe` (zapret2 v1.0.9), WinDivert и файлы стратегий в `C:\ProgramData\Nimbus` и запускает `winws2` в фоне. По умолчанию перехватываются те же порты, что и на Mac: TCP 80, 443, 2053, 2083, 2087, 2096, 8443 и UDP 443, 19294–19344, 50000–50100. «Игровой фильтр» расширяет этот набор.
+When the engine starts, Nimbus unpacks `winws2.exe` (zapret2 v1.0.9), WinDivert and the strategy files into `C:\ProgramData\Nimbus` and runs `winws2` in the background. By default the same ports are intercepted as on Mac: TCP 80, 443, 2053, 2083, 2087, 2096, 8443 and UDP 443, 19294–19344, 50000–50100. The game filter extends this set.
 
-Стратегии, бинарные заготовки и списки общие с Mac-версией (`macos/Payload`). Настройки и списки хранятся в `%APPDATA%\Nimbus`.
+Strategies, binary payloads and lists are shared with the Mac version (`macos/Payload`). Settings and lists are stored in `%APPDATA%\Nimbus`.
 
-При запуске движка Nimbus включает TCP timestamps: `netsh interface tcp set global timestamps=enabled`. Без них стратегии с `fooling=ts` не работают.
+When the engine starts, Nimbus enables TCP timestamps: `netsh interface tcp set global timestamps=enabled`. Without them, strategies with `fooling=ts` do not work.
 
-«Выйти» закрывает панель, но движок продолжает работать. Обход выключается переключателем на главной.
+«Выйти» closes the panel, but the engine keeps running. The bypass is turned off with the switch on the main screen.
 
-Обновления: Nimbus берёт из списка релизов `relocpe/Nimbus` стабильный релиз с самой высокой версией новее установленной; черновики и пререлизы пропускаются. Полная сборка скачивает `Nimbus-Windows-x64.exe`, lite-сборка скачивает `Nimbus-Windows-x64-lite.exe`. Если в релизе указан SHA-256, сумма сверяется, затем файл заменяет текущий.
+Updates: from the `relocpe/Nimbus` release list, Nimbus takes the stable release with the highest version newer than the installed one; drafts and prereleases are skipped. The full build downloads `Nimbus-Windows-x64.exe`, the lite build downloads `Nimbus-Windows-x64-lite.exe`. If the release lists a SHA-256, the checksum is verified, then the file replaces the current one.
 
-## Если что-то сломалось
+## Troubleshooting
 
-Журнал открывается из раздела «Диагностика». На macOS основной файл: `engine.log`. На Windows: `C:\ProgramData\Nimbus\engine.log`.
+The log is opened from the «Диагностика» section. On macOS the main file is `engine.log`. On Windows: `C:\ProgramData\Nimbus\engine.log`.
 
 macOS:
 
-- **Сервис не запускается.** Проверьте `engine.log`. Чаще всего причина в Cloudflare WARP или другой сборке zapret.
-- **Индикатор красный при запущенном сервисе.** Выберите другую стратегию и проверьте, что используется DNS не от провайдера.
-- **После сбоя сервиса пропал интернет.** Остановите сервис вручную:
+- **The service does not start.** Check `engine.log`. The most common cause is Cloudflare WARP or another zapret build.
+- **The indicator is red while the service is running.** Pick another strategy and check that DNS is not the provider's.
+- **Internet is gone after a service failure.** Stop the service manually:
 
   ```bash
   sudo "/Library/Application Support/ZapretMac/stop.sh"
   ```
 
-Windows: если пропал интернет, выключите движок в Nimbus или завершите процесс `winws2.exe` в диспетчере задач.
+Windows: if internet is gone, turn off the engine in Nimbus or end the `winws2.exe` process in Task Manager.
 
-Если это не помогло, откройте issue и приложите логи («Диагностика» → «Скопировать журнал»), убрав из них имя пользователя, реальные IP и названия VPN.
+If that did not help, open an issue and attach the logs («Диагностика» → «Скопировать журнал»), after removing your user name, real IPs and VPN names.

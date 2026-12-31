@@ -1,4 +1,4 @@
-# Сборка
+# Build
 
 ```bash
 git clone https://github.com/relocpe/Nimbus.git
@@ -6,22 +6,22 @@ cd Nimbus
 ./macos/build.sh
 ```
 
-Нужны `swiftc`, `clang`, `make` и LuaJIT для `utunws2` (zapret2):
+You need `swiftc`, `clang`, `make` and LuaJIT for `utunws2` (zapret2):
 
 ```bash
 brew install luajit
 ```
 
-Результат: `build/macos/Nimbus.app` и архив `dist/Nimbus-macOS-universal.zip`. Сборка подписывается ad-hoc.
+Output: `build/macos/Nimbus.app` and the `dist/Nimbus-macOS-universal.zip` archive. The build is ad-hoc signed.
 
-При сборке в `Payload/engine-generation` попадает метка `zapret2-<git>`. После установки новой версии приложения при запуске Nimbus сам синхронизирует `Payload` в `/Library/Application Support/ZapretMac` (запрос пароля администратора) и при необходимости перезапускает движок.
+At build time `Payload/engine-generation` gets a `zapret2-<git>` stamp. After a new app version is installed, Nimbus syncs `Payload` to `/Library/Application Support/ZapretMac` on launch (administrator password prompt) and restarts the engine if needed.
 
-Windows-версия (C#/.NET 8, WPF) собирается на Windows с установленным .NET 8 SDK:
+The Windows version (C#/.NET 8, WPF) is built on Windows with the .NET 8 SDK installed:
 
 ```powershell
 pwsh ./windows/build.ps1
 ```
 
-Стратегии и Lua-скрипты синхронизируются с [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube) через `./tools/sync-flowseal-zapret2.sh` (zapret2 / Flowseal 2.0).
+Strategies and Lua scripts are synced with [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube) by `./tools/sync-flowseal-zapret2.sh` (zapret2 / Flowseal 2.0).
 
-Скрипт скачивает `winws2.exe` и WinDivert из релиза [zapret2](https://github.com/bol-van/zapret2) с проверкой SHA-256, прогоняет тесты и собирает два файла: `dist/Nimbus-Windows-x64.exe` (работает сразу, .NET ставить не нужно) и `dist/Nimbus-Windows-x64-lite.exe` (меньше, нужен установленный .NET 8 Desktop Runtime). Тег `v*` запускает workflow `Release`, который собирает macOS и обе Windows-сборки и прикладывает их к релизу.
+The script downloads `winws2.exe` and WinDivert from the [zapret2](https://github.com/bol-van/zapret2) release with a SHA-256 check, runs the tests and builds two files: `dist/Nimbus-Windows-x64.exe` (runs as is, no .NET install needed) and `dist/Nimbus-Windows-x64-lite.exe` (smaller, requires the .NET 8 Desktop Runtime). A `v*` tag starts the `Release` workflow, which builds the macOS app and both Windows builds and attaches them to the release.
