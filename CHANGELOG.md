@@ -2,199 +2,199 @@
 
 ## 2.0.0
 
-- Новый поповер «Редакция»: без вложенных коробок и пустых строк, способ можно сменить прямо из поповера, тумблер Telegram стал монохромным, Discord и YouTube перепроверяются по клику.
-- Переделано основное окно на macOS и Windows: единые токены `design/tokens.json`, одна акцентная капсула на экран, белый quiet-zone у QR Telegram. На Windows добавлены переключатель `iPhone / Android` и проверка правила брандмауэра `netsh`, на Mac в «Свои» видны `*-user.txt`. Закрыты дыры, из-за которых можно было уйти с несохранённым списком.
-- Движок `zapret2` обновлён до `v1.0.9`.
-- Windows: если тест стратегий оборвался, при следующем запуске возвращается исходная стратегия.
-- В «Настройках» на macOS и Windows появилось «Удалить Nimbus…».
-- Апдейтеры больше не предлагают черновики и пререлизы.
-- CI: гейт `ci-ok`, проверка всех скриптов, dry-run всех 24 стратегий. В релизе теперь есть `SHA256SUMS`.
+- New «Редакция» popover: no nested boxes or empty rows, the strategy can be changed right from the popover, the Telegram toggle is monochrome, and Discord and YouTube are rechecked on click.
+- Reworked main window on macOS and Windows: shared tokens in `design/tokens.json`, one accent capsule per screen, a white quiet zone around the Telegram QR. Windows got an `iPhone / Android` switch and a check of the `netsh` firewall rule; on Mac, «Свои» shows `*-user.txt`. Fixed the cases where you could leave a list without saving it.
+- `zapret2` engine updated to `v1.0.9`.
+- Windows: if the strategy test was interrupted, the original strategy is restored on the next launch.
+- «Удалить Nimbus…» added to «Настройки» on macOS and Windows.
+- Updaters no longer offer drafts and prereleases.
+- CI: `ci-ok` gate, check of all scripts, dry run of all 24 strategies. The release now includes `SHA256SUMS`.
 
 ## 1.9.13
 
-- Зашифрованный DNS: поддержка UDP на `::1` (Mac), DNS over TCP на 53 порту (Mac и Windows) и фоновый watchdog на Windows для возврата DNS после аварийного закрытия.
-- Умный DNS для YouTube: отсев неработающих узлов `googlevideo.com` отключён при выключенном обходе, перед вердиктом делается повтор и сверка с контрольным хостом, кэш сбрасывается после сна и смены сети.
-- Подбор способа: для `googlevideo.com` проверяется реальная загрузка фрагмента данных; на Mac добавлен автооткат настроек после прерванного теста.
-- UX и тексты: кнопка «Вернуть» при удалении домена, предупреждение о несохранённом списке при закрытии на Windows, «Стоп» и прогресс автоподбора на «Обзоре» и в поповере, единые формулировки без сырых системных ошибок.
-- Интерфейс и анимации: исправлена пружина `SpringEase` и перелёт `Opacity` на Windows, выровнены радиусы и анимация поповера, обновлены плитки сервисов на «Обзоре» Windows, добавлены фокус с клавиатуры и a11y-имена.
+- Encrypted DNS: UDP on `::1` (Mac), DNS over TCP on port 53 (Mac and Windows), and a background watchdog on Windows that restores DNS after a crash.
+- Smart DNS for YouTube: filtering out dead `googlevideo.com` nodes is disabled when the bypass is off, a retry and a check against a control host run before a verdict, and the cache is cleared after sleep and a network change.
+- Strategy selection: `googlevideo.com` is checked by actually downloading a chunk of data; Mac got automatic rollback of settings after an interrupted test.
+- UX and text: «Вернуть» button when a domain is deleted, warning about an unsaved list on close on Windows, «Стоп» and selection progress on «Обзор» and in the popover, consistent wording without raw system errors.
+- Interface and animations: fixed the `SpringEase` spring and the `Opacity` overshoot on Windows, aligned corner radii and the popover animation, updated service tiles on «Обзор» on Windows, added keyboard focus and a11y names.
 
 ## 1.9.12
 
-- CI: сборка macOS в проверках и в релизе переведена на Intel-раннер, релизы собираются без ожидания в очереди arm64.
-- CI: shellcheck ставится готовым бинарником из релиза, а не через Homebrew.
+- CI: macOS builds in checks and in the release moved to an Intel runner, so releases build without waiting in the arm64 queue.
+- CI: shellcheck is installed from a release binary instead of Homebrew.
 
 ## 1.9.11
 
-- Страница «Телефон»: шаги и QR показываются только при включённом прокси и активной сети, инструкции стали короче.
-- Плитки сервисов стали компактнее, «нет ответа» больше не обрезается.
-- Windows: поправлен мастер первого запуска, кнопка «Включить» стала инвертированной как на Mac, в «Диагностике» появилась кнопка включения TCP timestamps, добавлены скользящая капсула бокового меню и фокус с клавиатуры.
-- Правки текстов, контраста и анимаций на обеих платформах, строка «DNS для YouTube» в «Диагностике».
+- «Телефон» page: steps and the QR code are shown only when the proxy is on and the network is active; the instructions are shorter.
+- Service tiles are more compact, and «нет ответа» is no longer cut off.
+- Windows: fixed the first-run wizard, the «Включить» button is inverted like on Mac, «Диагностика» got a button to enable TCP timestamps, and the sliding sidebar capsule and keyboard focus were added.
+- Text, contrast and animation fixes on both platforms; «DNS для YouTube» row in «Диагностика».
 
 ## 1.9.10
 
-- Зашифрованный DNS: живые адреса Google для YouTube и отсев неработающих кэшей googlevideo.com (Mac и Windows).
-- Тест стратегий больше не завышает оценку, если часть доменов не ответила.
+- Encrypted DNS: live Google addresses for YouTube and filtering out dead googlevideo.com caches (Mac and Windows).
+- The strategy test no longer overrates a strategy when some domains did not respond.
 
 ## 1.9.9
 
-- Windows: страница Telegram снова открывается.
-- Windows: у выбранного пункта бокового меню снова видна иконка.
+- Windows: the Telegram page opens again.
+- Windows: the selected sidebar item shows its icon again.
 
 ## 1.9.8
 
-- Пока включён прокси для телефона, компьютер не уходит в сон. Экран гаснет как обычно.
-- Instagram в списках по умолчанию.
+- While the phone proxy is on, the computer does not go to sleep. The screen turns off as usual.
+- Instagram added to the default lists.
 
 ## 1.9.7
 
-- У прокси для телефона своя страница «Телефон» в боковом меню: там переключатель, адрес, инструкция и QR для Telegram.
+- The phone proxy has its own «Телефон» page in the sidebar: switch, address, instructions and a QR code for Telegram.
 
 ## 1.9.6
 
-- Прокси для телефона: YouTube и Telegram на iPhone и Android через компьютер. Включается в настройках, там же «Как подключить» и QR для Telegram.
-- Mac: тест стратегий больше не проверяет без обхода, если правила pf слетели после перезапуска.
+- Phone proxy: YouTube and Telegram on iPhone and Android through the computer. It is turned on in settings, which also have «Как подключить» and a QR code for Telegram.
+- Mac: the strategy test no longer runs without the bypass if the pf rules were lost after a restart.
 
 ## 1.9.5
 
-- Mac: обход снова запускается. В 1.9.4 скрипт запуска падал сразу после старта.
-- Mac: диагностика больше не зависает на «Проверяем систему…» и всегда заканчивается результатом.
-- Mac: проверка DNS в диагностике снова работает.
-- Mac: исправлена вероятная причина, по которой не работал прокси для Telegram.
+- Mac: the bypass starts again. In 1.9.4 the start script crashed right after launch.
+- Mac: diagnostics no longer hang on «Проверяем систему…» and always finish with a result.
+- Mac: the DNS check in diagnostics works again.
+- Mac: fixed the likely cause of the Telegram proxy not working.
 
 ## 1.9.4
 
-- Прокси для Telegram с отдельным переключателем в панели. Работает и при выключенном обходе.
-- Зашифрованный DNS в настройках, по умолчанию выключен. Прежний DNS возвращается при выключении, выходе, сбое, сне и смене сети.
-- Проверка «Не открывается сайт» в диагностике: показывает, где обрывается связь, и добавляет сайт в обход одной кнопкой.
-- Сбои в фоне проверяются реже и без ложных тревог: значок меняется после двух неудач подряд.
-- При сбое можно сразу нажать «Выключить», не только «Подобрать».
-- Если новая версия после обновления не запустилась, возвращается прежняя. Обновление без контрольной суммы не ставится.
-- Ошибки стали короче и понятнее: что случилось и что сделать.
-- Остальные правки по ревью: «Игры» на Mac, списки, мастер первого запуска, результаты подбора.
+- Telegram proxy with its own switch in the panel. It works even when the bypass is off.
+- Encrypted DNS in settings, off by default. The previous DNS is restored on turn-off, quit, failure, sleep and network change.
+- «Не открывается сайт» check in diagnostics: shows where the connection breaks and adds the site to the bypass with one button.
+- Background failure checks run less often and without false alarms: the icon changes after two failures in a row.
+- On failure you can press «Выключить» right away, not only «Подобрать».
+- If the new version did not start after an update, the previous one is restored. An update without a checksum is not installed.
+- Errors are shorter and clearer: what happened and what to do.
+- Other review fixes: «Игры» on Mac, lists, first-run wizard, selection results.
 
 ## 1.9.3
 
-- YouTube снова работает через обход: профиль QUIC теперь берёт и список Google.
-- Windows: после проверки стратегий и мастера первого запуска выбранный режим YouTube больше не сбрасывается.
-- Windows: у карточек Discord и YouTube появились значки.
-- Windows: кнопку пуска и остановки внизу бокового меню видно в светлой теме.
+- YouTube works through the bypass again: the QUIC profile now also uses the Google list.
+- Windows: the selected YouTube mode is no longer reset after the strategy check and the first-run wizard.
+- Windows: Discord and YouTube cards got icons.
+- Windows: the start/stop button at the bottom of the sidebar is visible in the light theme.
 
 ## 1.9.2
 
-- Новый вид панели и окна: крупная пиксельная N, статус и время работы под ним, без плашки.
-- Mac и Windows выглядят одинаково. «Игры» теперь в боковом меню, журнал переехал в «Диагностику».
-- Проверка DNS в «Диагностике» и на «Обзоре»: показывает, если адреса подменяются.
-- Переключатель «Сообщать о сбое» в настройках. Ничего не отправляется само.
-- Первый запуск на Windows теперь с мастером, как на Mac.
+- New look of the panel and window: large pixel N, status and uptime under it, no plate.
+- Mac and Windows look the same. «Игры» is now in the sidebar, and the log moved to «Диагностика».
+- DNS check in «Диагностика» and on «Обзор»: shows when addresses are spoofed.
+- «Сообщать о сбое» switch in settings. Nothing is sent automatically.
+- First launch on Windows now has a wizard, like on Mac.
 
 ## 1.9.1
 
-- Новый вид на Mac и Windows. В строке меню и в трее короткая панель, всё остальное в окне с боковым меню, там же «Настройки».
-- Статус одним словом, а блок статуса меняет заливку вместе с состоянием.
-- Новый значок: пиксельная N. Серая, когда выключено, красная, когда работает, бежит ступеньками во время проверки, ломается при сбое.
-- «Обход для игр» включается прямо из панели, на Windows ещё и из меню по правому клику на значке.
-- Способы называются как в оригинале, например general (ALT3).
+- New look on Mac and Windows. The menu bar and tray show a short panel; everything else is in a window with a sidebar, including «Настройки».
+- Status is one word, and the status block changes its fill with the state.
+- New icon: pixel N. Gray when off, red when running, moves in steps during a check, breaks on failure.
+- «Обход для игр» can be turned on right from the panel, and on Windows also from the right-click menu on the icon.
+- Strategies keep their original names, for example general (ALT3).
 
 ## 1.9.0
 
-- Компактная панель в строке меню: статус, включить, Discord/YouTube и «Открыть Nimbus».
-- Окно с боковым меню в духе Dictator: обзор, списки, способы, диагностика, настройки. На Windows отдельно «Игровой фильтр».
-- Иконки — системные SF Symbols / Segoe Fluent, не плейсхолдеры с макета. Версия в настройках совпадает на Mac и Windows.
+- Compact menu bar panel: status, on/off, Discord/YouTube and «Открыть Nimbus».
+- Window with a sidebar in the style of Dictator: overview, lists, strategies, diagnostics, settings. Windows also has «Игровой фильтр».
+- Icons are system SF Symbols / Segoe Fluent, not placeholders from the mockup. The version in settings matches on Mac and Windows.
 
 ## 1.8.13
 
-- YouTube и Discord снова обходятся, если в своём IP-списке есть хоть один адрес или включён пресет игры. Раньше эти IP попадали во все профили по доменам, и обход работал только для них.
-- Проверка стратегий смотрит не только youtube.com, но и сервер, с которого идёт видео (`rrN---sn-*.googlevideo.com`). Умный режим не выберет стратегию, при которой видео не грузится.
-- Windows: режим IP-списка («Нет», «Загруженный», «Все») снова доходит до движка, раньше всегда брался `ipset-all.txt`.
-- Списки: кнопка «Выбрать файл…» (Windows и macOS) и вставка сразу нескольких записей, домены и IP раскладываются по файлам сами. Windows: в Game Filter появились пресеты игр, первый — Battlefield 6.
-- Стратегии, Lua и списки сверены с Flowseal zapret-discord-youtube 2.0.0 (тег `2.0.0`): изменений относительно 1.8.12 нет, `tools/sync-flowseal-zapret2.sh` закреплён на теге.
-- Windows: запускается `winws2.exe` из zapret2 v1.0.8, как и заявлено. Раньше его при каждом старте перезаписывала копия v1.0.7 из общего пейлоада. WinDivert не менялся.
-- macOS: из пейлоада убраны ненужные на Mac `winws2.exe`, `cygwin1.dll` и WinDivert.
-- Windows: если `winws2.exe` на старте падает с кодом 0xC0000142 (DLL init failed), Nimbus запускает его ещё раз, до трёх попыток. Из-за этого иногда падал CI.
+- YouTube and Discord are bypassed again if your own IP list has at least one address or a game preset is on. Before, these IPs went into all domain profiles, and the bypass worked only for them.
+- The strategy check looks not only at youtube.com but also at the server that serves the video (`rrN---sn-*.googlevideo.com`). Smart mode will not pick a strategy where the video does not load.
+- Windows: the IP list mode («Нет», «Загруженный», «Все») reaches the engine again; before, `ipset-all.txt` was always used.
+- Lists: «Выбрать файл…» button (Windows and macOS) and pasting several entries at once; domains and IPs are sorted into files automatically. Windows: Game Filter got game presets, the first one is Battlefield 6.
+- Strategies, Lua and lists checked against Flowseal zapret-discord-youtube 2.0.0 (tag `2.0.0`): no changes compared to 1.8.12, `tools/sync-flowseal-zapret2.sh` is pinned to the tag.
+- Windows: `winws2.exe` from zapret2 v1.0.8 is launched, as stated. Before, a v1.0.7 copy from the shared payload overwrote it on every start. WinDivert did not change.
+- macOS: `winws2.exe`, `cygwin1.dll` and WinDivert, which are not needed on Mac, were removed from the payload.
+- Windows: if `winws2.exe` crashes on start with code 0xC0000142 (DLL init failed), Nimbus starts it again, up to three attempts. This sometimes broke CI.
 
 ## 1.8.12
 
-- Режим «Все» больше не отдаёт пустой ipset: в файле сети `0.0.0.0/0` и `::/0`. Из‑за пустого файла Windows self-test падал и релиз не собирался.
-- Обновлены скриншоты панели.
+- The «Все» mode no longer produces an empty ipset: the file contains `0.0.0.0/0` and `::/0`. Because of the empty file the Windows self-test failed and the release did not build.
+- Updated panel screenshots.
 
 ## 1.8.11
 
-- Панель на ширине 300 pt больше не обрезает ошибку движка, часы, счётчики диагностики и кнопку «Применить».
+- At 300 pt width the panel no longer cuts off the engine error, the clock, diagnostics counters and the «Применить» button.
 
 ## 1.8.10
 
-- macOS: режим YouTube WS подгружает `wssize-retry.lua` и `wssize-compensate.lua`, иначе движок падает с «wssize_first_retry does not exist».
+- macOS: YouTube WS mode loads `wssize-retry.lua` and `wssize-compensate.lua`; otherwise the engine crashes with "wssize_first_retry does not exist".
 
 ## 1.8.9
 
-- Windows-сборки снова попадают в релиз: `ACTIVE_GAME_UDP.bin` больше не встраивается дважды.
+- Windows builds are attached to the release again: `ACTIVE_GAME_UDP.bin` is no longer embedded twice.
 
 ## 1.8.8
 
-- Lua больше не падает, если `gettid()` пустой: сид случайных чисел берёт 0.
-- В стратегии ALT5 есть профиль Discord Media, как в остальных.
+- Lua no longer crashes if `gettid()` is empty: the random seed uses 0.
+- Strategy ALT5 has the Discord Media profile, like the others.
 
 ## 1.8.7
 
-- macOS: `utunws2` больше не падает на старте Lua (`gettid` был nil, `bitxor` в `zapret-lib.lua`).
-- Окно ошибки показывает конец лога, где лежит настоящая причина, а не первые строки запуска.
-- Доступное обновление видно на главной панели, не только в настройках.
+- macOS: `utunws2` no longer crashes on Lua start (`gettid` was nil, `bitxor` in `zapret-lib.lua`).
+- The error window shows the end of the log, where the real cause is, instead of the first lines of the launch.
+- An available update is shown on the main panel, not only in settings.
 
 ## 1.8.6
 
-- Главная: убрана сетка действий и шестерёнка. «Ещё» — единственное место для теста, списков, диагностики, логов и настроек.
-- Диагностика больше не обрезает ошибку посередине строки: короткий статус справа, предупреждение и ошибка переносятся под название.
-- Тест стратегий стартует после перехода на «Ещё», а не одновременно со сдвигом страницы.
-- Windows: при выключенном игровом фильтре в WinDivert больше не добавляется порт 12.
+- Main screen: removed the action grid and the gear. «Ещё» is the only place for the test, lists, diagnostics, logs and settings.
+- Diagnostics no longer cuts an error in the middle of a line: a short status on the right, and warnings and errors wrap under the name.
+- The strategy test starts after switching to «Ещё», not at the same time as the page slide.
+- Windows: port 12 is no longer added to WinDivert when the game filter is off.
 
 ## 1.8.5
 
-- macOS: `utunws2` больше не требует divert `--port` (на Apple `BSD` тоже определён). Без этого движок сразу писал «Need divert port» и выходил.
+- macOS: `utunws2` no longer requires the divert `--port` (on Apple `BSD` is defined too). Without this the engine printed "Need divert port" and exited right away.
 
 ## 1.8.4
 
-- macOS: кавычки в путях `--ipset` для `/Library/Application Support/…` (режим «Только списки»), иначе `utunws2` не стартует.
+- macOS: quotes around `--ipset` paths for `/Library/Application Support/…` («Только списки» mode); otherwise `utunws2` does not start.
 
 ## 1.8.3
 
-- macOS: CI собирает `utunws2` отдельно на arm64 и x86_64 и склеивает lipo (исправление релиза 1.8.2).
+- macOS: CI builds `utunws2` separately for arm64 and x86_64 and joins them with lipo (fix for release 1.8.2).
 
 ## 1.8.2
 
-- macOS: `utunws2` в релизе снова universal (arm64 + x86_64) — на Apple Silicon движок больше не падает с «Bad CPU type».
-- Авто-обновление payload при запуске больше не всплывает ошибкой, если вы отменили пароль или миграция не удалась.
+- macOS: `utunws2` in the release is universal again (arm64 + x86_64), so the engine no longer crashes on Apple Silicon with "Bad CPU type".
+- Automatic payload update on launch no longer shows an error if you cancelled the password prompt or the migration failed.
 
 ## 1.8.1
 
-- Исправлена публикация релиза в GitHub (macOS выходит даже если Windows-сборка временно падает).
-- Windows: корректный разбор `--name="…"` в стратегиях zapret2.
+- Fixed release publishing on GitHub (macOS is published even if the Windows build fails for a while).
+- Windows: correct parsing of `--name="…"` in zapret2 strategies.
 
 ## 1.8.0
 
-- Интеграция Flowseal 2.0 / zapret2: Lua-профили, обновлённые стратегии и списки; режим YouTube WS по умолчанию `ws-disorder`.
-- macOS: движок `utunws2`, авто-синхронизация payload при запуске приложения (`engine-generation`).
-- Windows: `winws2.exe` из zapret2 v1.0.8, обновлённая сборка аргументов движка.
+- Flowseal 2.0 / zapret2 integration: Lua profiles, updated strategies and lists; default YouTube WS mode is `ws-disorder`.
+- macOS: `utunws2` engine, automatic payload sync on app launch (`engine-generation`).
+- Windows: `winws2.exe` from zapret2 v1.0.8, updated engine argument building.
 
 ## 1.7.2
 
-- Новое оформление «Сигнал» вместо тем Raycast и Minimal Glow; светлая и тёмная тема берутся из системы.
-- Новая точечная N в строке меню и трее; во время проверки по ней пробегает волна, не дольше 20 с.
-- Главная панель переделана: системные шрифты, одна колонка, шапка с «⋯» и настройками, действия сеткой 2×2.
-- Discord: голос и демонстрация экрана идут через отдельный профиль по IP-адресам Discord, при любой стратегии.
-- CS2: сети Valve больше не попадают в обход и игровой фильтр, из-за этого были лаги.
+- New «Сигнал» look instead of the Raycast and Minimal Glow themes; light and dark follow the system.
+- New dotted N in the menu bar and tray; a wave runs across it during a check, for no more than 20 s.
+- Main panel reworked: system fonts, one column, header with «⋯» and settings, actions in a 2×2 grid.
+- Discord: voice and screen sharing go through a separate profile by Discord IP addresses, with any strategy.
+- CS2: Valve networks no longer go into the bypass and the game filter, which caused lag.
 
 ## 1.7.1
 
-- macOS: переключение темы больше не закрывает панель; выбранная тема сразу применяется.
-- Новый знак N в строке меню, трее и шапке панели; анимация подключения.
-- Высота панели фиксирована, страницы прокручиваются.
-- Упрощены главная и настройки: один статус, время проверки, настройки в двух группах, выход в подвале.
-- Поднят контраст подписей, предупреждений и темы Minimal Glow.
-- README сокращён, технические заметки перенесены в docs.
+- macOS: switching the theme no longer closes the panel; the selected theme applies immediately.
+- New N mark in the menu bar, tray and panel header; connection animation.
+- Panel height is fixed, pages scroll.
+- Simplified main screen and settings: one status, check time, settings in two groups, quit in the footer.
+- Higher contrast of labels, warnings and the Minimal Glow theme.
+- README shortened, technical notes moved to docs.
 
 ## 1.7.0
 
-- Две темы панели: Raycast и Minimal Glow.
-- Пункт «Тема» в настройках: темы переключаются без перезапуска.
-- macOS: новый глиф в строке меню, дуга с бегущей точкой.
-- Windows: при запуске второго экземпляра окно уже работающего выходит на передний план.
+- Two panel themes: Raycast and Minimal Glow.
+- «Тема» item in settings: themes switch without a restart.
+- macOS: new menu bar glyph, an arc with a moving dot.
+- Windows: launching a second instance brings the already running window to the front.
