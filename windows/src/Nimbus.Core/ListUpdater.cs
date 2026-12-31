@@ -31,7 +31,7 @@ public static class ListUpdater
 
     public static ListValidation Validate(string name, byte[] bytes)
     {
-        if (IsUser(name)) return ListValidation.Fail("Пользовательские списки не обновляются из upstream.");
+        if (IsUser(name)) return ListValidation.Fail("Свои списки не обновляются вместе со встроенными.");
         if (!IsUpstream(name)) return ListValidation.Fail("Неизвестный список: " + name);
         if (bytes.Length == 0) return ListValidation.Fail(name + ": пустой ответ.");
         if (bytes.Length > MaxBytes) return ListValidation.Fail(name + ": слишком большой файл.");
@@ -41,7 +41,7 @@ public static class ListUpdater
 
     public static ListValidation Validate(string name, string text)
     {
-        if (IsUser(name)) return ListValidation.Fail("Пользовательские списки не обновляются из upstream.");
+        if (IsUser(name)) return ListValidation.Fail("Свои списки не обновляются вместе со встроенными.");
         if (!IsUpstream(name)) return ListValidation.Fail("Неизвестный список: " + name);
         if (string.IsNullOrWhiteSpace(text)) return ListValidation.Fail(name + ": пустой файл.");
         var lower = text.TrimStart().ToLowerInvariant();

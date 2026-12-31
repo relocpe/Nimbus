@@ -224,7 +224,7 @@ enum UpstreamLists {
     static func isUpstream(_ name: String) -> Bool { files.contains(name) }
 
     static func validate(name: String, text: String) -> String? {
-        if isUser(name) { return "Пользовательские списки не обновляются из upstream." }
+        if isUser(name) { return "Свои списки не обновляются вместе со встроенными." }
         if !isUpstream(name) { return "Неизвестный список: \(name)" }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return "\(name): пустой файл." }
